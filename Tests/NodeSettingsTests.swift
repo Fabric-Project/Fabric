@@ -138,6 +138,7 @@ struct NodeSettingsTests
             ("Stream Math", StreamMathNode(context: context), StrategyNodeSettings(strategy: PortType.Vector4.rawValue)),
             ("Stream Select", StreamSelectNode(context: context), StrategyNodeSettings(strategy: PortType.Int.rawValue)),
             ("Random Stream", RandomStreamNode(context: context), StrategyNodeSettings(strategy: PortType.Vector2.rawValue)),
+            ("Stream Noise", StreamNoiseNode(context: context), StrategyNodeSettings(strategy: PortType.Vector2.rawValue)),
             ("Points to Streams", PointsToStreamsNode(context: context),
              PointsSettings(hasNormals: false, hasColors: true, hasSizes: false, hasTexcoords: true, hasStrips: true,
                             customAttributes: [PointsCustomAttribute(name: "age", components: 2)])),

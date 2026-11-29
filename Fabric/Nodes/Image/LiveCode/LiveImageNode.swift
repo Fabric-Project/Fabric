@@ -175,6 +175,8 @@ public class LiveImageNode: BaseImageNode
         .Custom(size: CGSize(width: 900, height: 620))
     }
 
+    override public var settingsViewScrolls: Bool { false }
+
     @MainActor
     func updateShaderSource(_ source: String) {
         self.shaderSource = source

@@ -449,6 +449,8 @@ public class MathExpressionNode: Node
             ? .Custom(size: CGSize(width: 760, height: 540))
             : .Custom(size: CGSize(width: 480, height: 210))
     }
+    /// The code editor fills the panel; the single-line field scrolls like any form.
+    override public var settingsViewScrolls: Bool { !performOnMainSync { _settingsModel.showsCode } }
 
     // MARK: - Compilation & port sync
 

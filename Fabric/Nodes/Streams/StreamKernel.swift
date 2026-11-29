@@ -278,11 +278,19 @@ enum StreamKernel
     static func bind(_ inputs: [(any GPUStreamPort)?], encoder: MTLComputeCommandEncoder, firstBuffer: Int, placeholder: MTLBuffer,
                      layouts: inout ContiguousArray<Layout>)
     {
+        bind(streams: inputs.map { $0?.currentStream }, encoder: encoder, firstBuffer: firstBuffer, placeholder: placeholder, layouts: &layouts)
+    }
+
+    /// Binds `streams` as `bind(_:…)` binds the streams on ports.
+    static func bind(streams: [AnyGPUStream?], encoder: MTLComputeCommandEncoder, firstBuffer: Int, placeholder: MTLBuffer,
+                     layouts: inout ContiguousArray<Layout>)
+    {
+        let inputs = streams
         guard !inputs.isEmpty else { return }
         layouts.removeAll(keepingCapacity: true)
         for (index, input) in inputs.enumerated()
         {
-            guard let stream = input?.currentStream else
+            guard let stream = input else
             {
                 encoder.setBuffer(placeholder, offset: 0, index: firstBuffer + 2 * index)
                 encoder.setBuffer(placeholder, offset: 0, index: firstBuffer + 2 * index + 1)
@@ -335,7 +343,19 @@ enum StreamKernel
         syncPorts(of: node, prefix: "outputStream.", wanted: fields.map { (outputPortName($0), $0, PortKind.Outlet) })
     }
 
-    private static func syncPorts(of node: Node, prefix: String, wanted: [(name: String, field: StreamKernelField, kind: PortKind)])
+    /// Adds a stream port named `prefix + field.name + "." + elementTypeName` for each of `fields`,
+    /// shown as `displayPrefix + field.name`, and removes the ports with `prefix` no field names,
+    /// keeping each surviving port.
+    static func syncPorts(of node: Node, prefix: String, fields: [StreamKernelField], kind: PortKind, displayPrefix: String = "",
+                          description: (StreamKernelField) -> String = { "The \($0.name) stream" })
+    {
+        syncPorts(of: node, prefix: prefix,
+                  wanted: fields.map { (prefix + $0.name + "." + $0.elementTypeName, $0, kind) },
+                  displayPrefix: displayPrefix, description: description)
+    }
+
+    private static func syncPorts(of node: Node, prefix: String, wanted: [(name: String, field: StreamKernelField, kind: PortKind)],
+                                  displayPrefix: String = "", description: (StreamKernelField) -> String = { "The \($0.name) stream" })
     {
         let wantedNames = Set(wanted.map(\.name))
         for port in node.ports
@@ -346,7 +366,8 @@ enum StreamKernel
         for port in wanted where (node.findPort(named: port.name) as Port?) == nil
         {
             let type = PortType.Stream(elementType: port.field.elementType)
-            node.addDynamicPort(type.makeFreshPort(name: port.field.name, kind: port.kind, description: "The \(port.field.name) stream"), name: port.name)
+            node.addDynamicPort(type.makeFreshPort(name: displayPrefix + port.field.name, kind: port.kind, description: description(port.field)),
+                                name: port.name)
         }
     }
 }

@@ -11,8 +11,8 @@ import Satin
 /// this node's output back into its Stream input. It runs before the nodes that feed it, since it
 /// never pulls its Stream input, so it sends what that input received last frame, which no one
 /// writes again because a published stream never changes. With nothing received yet, or while
-/// Reset is on, it sends Initial instead. Inside an Iterator each iteration keeps its own loop, so
-/// one iteration's particles never feed another's.
+/// Reset is on, it sends Initial instead. Inside an Iterator it keeps one state, as in Quartz
+/// Composer: each iteration receives what the iteration before it computed.
 public final class StreamFeedbackNode: StrategyNode
 {
     override public class var name: String { "Stream Feedback" }
@@ -41,20 +41,19 @@ public final class StreamFeedbackNode: StrategyNode
     /// Every inlet but Stream: what each pass pulls before this node runs.
     private var pulledPorts: [Port] = []
 
-    /// Each iteration's last received stream, indexed by the enclosing Iterator's current iteration,
-    /// or 0 outside one. Only the innermost Iterator's index is known, so nested Iterators share.
-    private var history = ContiguousArray<AnyGPUStream?>()
-    /// The iteration this node last ran for: what its Stream input received since belongs to it.
-    private var lastIteration: Int?
-    /// Stream as it was when this node last ran, so a stream is credited to one iteration only.
+    /// Stream as it was when this node last ran.
     private var lastSeenInput: AnyGPUStream?
+
+    /// Runs whenever its Stream input has received since it last ran, even if an enclosing
+    /// Iterator cleared that change.
+    override public var isDirty: Bool
+    {
+        super.isDirty || resolvedInput?.currentStream != lastSeenInput
+    }
 
     override public func rebuildPorts(forStrategy strategy: (any NodeStrategyOption)?)
     {
         super.rebuildPorts(forStrategy: strategy)
-        // Streams of the old element type can't be sent on the new ports.
-        history.removeAll()
-        lastIteration = nil
         lastSeenInput = nil
         guard let elementType = strategy as? PortType else { return }
 
@@ -93,20 +92,10 @@ public final class StreamFeedbackNode: StrategyNode
     {
         guard let output = resolvedOutput else { return }
 
-        // Stream holds what the loop computed after this node last ran, for the iteration it ran
-        // for, unless nothing has arrived since.
         let received = resolvedInput?.currentStream
-        if let lastIteration, received != lastSeenInput
-        {
-            while history.count <= lastIteration { history.append(nil) }
-            history[lastIteration] = received
-        }
         lastSeenInput = received
 
-        let iteration = executionInfo.iterationInfo?.currentIteration ?? 0
-        lastIteration = iteration
-
-        let previous = (inputReset.value ?? false) || iteration >= history.count ? nil : history[iteration]
+        let previous = (inputReset.value ?? false) ? nil : received
         guard let stream = previous ?? resolvedInitial?.currentStream else
         {
             output.clearStream()

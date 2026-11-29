@@ -242,4 +242,105 @@ struct StreamPortTests
         #expect((reopened.findPort(named: "inputValue") as NodePort<GPUStream<simd_float3>>?)?.id == input.id)
         #expect((reopened.findPort(named: "outputValue") as NodePort<GPUStream<simd_float3>>?)?.id == output.id)
     }
+
+    // MARK: - Routing
+
+    /// A source wired into `inlet` and a target wired from `outlet`, both typed Vector 3 streams.
+    private func wire(into inlet: Fabric.Port, from outlet: Fabric.Port, in graph: Graph, context: Context)
+        -> (source: PassThroughNode<GPUStream<simd_float3>>, target: PassThroughNode<GPUStream<simd_float3>>)
+    {
+        let source = PassThroughNode<GPUStream<simd_float3>>(context: context)
+        let target = PassThroughNode<GPUStream<simd_float3>>(context: context)
+        graph.addNode(source)
+        graph.addNode(target)
+        graph.connect(source.output, to: inlet)
+        graph.connect(outlet, to: target.input)
+        return (source, target)
+    }
+
+    @Test("Switch routes the selected stream, typed or Virtual", arguments: [PortType.Stream(elementType: .Vector3), .Virtual])
+    func switchRoutesStreams(portType: PortType) throws
+    {
+        guard let harness = GraphExecutionTestHarness(renderWidth: 16, renderHeight: 16) else { return }
+        let context = harness.context
+        let graph = Graph(context: context)
+        let node = SwitchNode(context: context, routeCount: 2, portType: portType)
+        graph.addNode(node)
+        let first = PassThroughNode<GPUStream<simd_float3>>(context: context)
+        graph.addNode(first)
+        graph.connect(first.output, to: node.port(named: "input0"))
+        let (second, target) = wire(into: node.port(named: "input1"), from: node.output, in: graph, context: context)
+
+        let firstStream = try GPUStream<simd_float3>(attribute: try positions(context))
+        let secondStream = try GPUStream<simd_float3>(attribute: try positions(context, count: 5))
+        first.output.send(firstStream)
+        second.output.send(secondStream)
+
+        node.inputIndex.value = 1
+        try harness.execute(node)
+        #expect(target.input.value == secondStream)
+
+        node.inputIndex.value = 0
+        try harness.execute(node)
+        #expect(target.input.value == firstStream)
+    }
+
+    @Test("Gate sends a stream to the selected output, typed or Virtual", arguments: [PortType.Stream(elementType: .Vector3), .Virtual])
+    func gateRoutesStreams(portType: PortType) throws
+    {
+        guard let harness = GraphExecutionTestHarness(renderWidth: 16, renderHeight: 16) else { return }
+        let context = harness.context
+        let graph = Graph(context: context)
+        let node = GateNode(context: context, routeCount: 2, portType: portType)
+        graph.addNode(node)
+        let (source, target) = wire(into: node.input, from: node.port(named: "output1"), in: graph, context: context)
+
+        let stream = try GPUStream<simd_float3>(attribute: try positions(context))
+        source.output.send(stream)
+        node.inputIndex.value = 1
+        try harness.execute(node)
+        #expect(target.input.value == stream)
+    }
+
+    @Test("Matrix Switch sends each stream to the output its map names, typed or Virtual", arguments: [PortType.Stream(elementType: .Vector3), .Virtual])
+    func matrixSwitchRoutesStreams(portType: PortType) throws
+    {
+        guard let harness = GraphExecutionTestHarness(renderWidth: 16, renderHeight: 16) else { return }
+        let context = harness.context
+        let graph = Graph(context: context)
+        let node = MatrixSwitchNode(context: context, routeCount: 2, portType: portType)
+        graph.addNode(node)
+        let (first, toOutput1) = wire(into: node.port(named: "input0"), from: node.port(named: "output1"), in: graph, context: context)
+        let (second, toOutput0) = wire(into: node.port(named: "input1"), from: node.port(named: "output0"), in: graph, context: context)
+
+        let firstStream = try GPUStream<simd_float3>(attribute: try positions(context))
+        let secondStream = try GPUStream<simd_float3>(attribute: try positions(context, count: 5))
+        first.output.send(firstStream)
+        second.output.send(secondStream)
+        node.inputMap.value = ["0": 1, "1": 0]
+        try harness.execute(node)
+        #expect(toOutput1.input.value == firstStream)
+        #expect(toOutput0.input.value == secondStream)
+    }
+
+    @Test("Sample and Hold holds a stream while Sample is off, typed or Virtual", arguments: [PortType.Stream(elementType: .Vector3), .Virtual])
+    func sampleAndHoldHoldsStreams(portType: PortType) throws
+    {
+        guard let harness = GraphExecutionTestHarness(renderWidth: 16, renderHeight: 16) else { return }
+        let context = harness.context
+        let graph = Graph(context: context)
+        let node = SampleAndHoldNode(context: context, portType: portType)
+        graph.addNode(node)
+        let (source, target) = wire(into: node.port(named: "inputValue"), from: node.port(named: "outputValue"), in: graph, context: context)
+
+        let held = try GPUStream<simd_float3>(attribute: try positions(context))
+        source.output.send(held)
+        try harness.execute(node)
+        #expect(target.input.value == held)
+
+        node.inputSample.value = false
+        source.output.send(try GPUStream<simd_float3>(attribute: try positions(context, count: 5)))
+        try harness.execute(node)
+        #expect(target.input.value == held)
+    }
 }

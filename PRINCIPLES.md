@@ -57,7 +57,8 @@ Satin has opinions about its engine architecture, but it must support custom wor
 
 Fabric supports Iterator-style rendering (as in Quartz Composer): one subgraph drawn many times a frame. That needs care with Metal buffers and command submission, and Satin must support it.
 
-- Each iteration's values and GPU work stay independent and in order, for Satin objects (meshes, geometry, materials) and raw-Metal nodes alike.
+- What each iteration produces (its values, uniforms, buffers and draws) is recorded as it was at that iteration, in order; a later iteration never changes what an earlier one recorded. This holds for Satin objects (meshes, geometry, materials) and raw-Metal nodes alike.
+- A node keeps one state across iterations, as in Quartz Composer: a stateful node inside an Iterator (Sample and Hold, Queue, Stream Feedback) carries its state from one iteration to the next. State per iteration may come later as a node setting.
 - That holds when iterating inside Render to Image, and when rendering to an image inside an Iterator.
 - Ideally a node doesn't need to know it's inside an Iterator.
 

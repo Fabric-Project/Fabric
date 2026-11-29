@@ -164,6 +164,7 @@ struct LocalLLMNodeSettingsView: View {
     }
 
     override public var settingsSize: SettingsViewSize { .Large }
+    override public var settingsViewScrolls: Bool { false }
 
     override public func execute(
         renderer: GraphRenderer,

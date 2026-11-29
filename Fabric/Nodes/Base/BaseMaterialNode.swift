@@ -51,16 +51,16 @@ public struct MaterialSettings: NodeSettings
     }
 }
 
-public class BaseMaterialNode : Node
+open class BaseMaterialNode : Node
 {
-    override public class var name:String {  "Material" }
-    override public class var nodeType:Node.NodeType { .Material }
-    override public class var nodeExecutionMode: Node.ExecutionMode { .Processor }
-    override public class var nodeTimeMode: Node.TimeMode { .None }
-    override public class var nodeDescription: String { "Base class for material nodes" }
+    override open class var name:String {  "Material" }
+    override open class var nodeType:Node.NodeType { .Material }
+    override open class var nodeExecutionMode: Node.ExecutionMode { .Processor }
+    override open class var nodeTimeMode: Node.TimeMode { .None }
+    override open class var nodeDescription: String { "Base class for material nodes" }
 
     // Port Registration
-    override public class func registerPorts(context: Context) -> [(name: String, port: Port)] {
+    override open class func registerPorts(context: Context) -> [(name: String, port: Port)] {
         let ports = super.registerPorts(context: context)
         
         return ports +
@@ -276,7 +276,7 @@ public class BaseMaterialNode : Node
         }
     }
         
-    public func evaluate(material:Satin.Material, atTime:TimeInterval) -> Bool
+    open func evaluate(material:Satin.Material, atTime:TimeInterval) -> Bool
     {
         var shouldOutput = false
         

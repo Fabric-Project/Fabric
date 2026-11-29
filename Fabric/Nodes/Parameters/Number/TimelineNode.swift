@@ -871,6 +871,7 @@ public class TimelineNode: Node
     }
 
     override public var settingsSize: SettingsViewSize { .Custom(size: CGSize(width: 800, height: 500)) }
+    override public var settingsViewScrolls: Bool { false }
 
     // MARK: - Settings Model
 

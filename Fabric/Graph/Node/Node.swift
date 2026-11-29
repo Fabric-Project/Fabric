@@ -706,6 +706,11 @@ open class Node : Codable, Equatable, Identifiable, Hashable, Copyable, CustomDe
 
     open var settingsSize:SettingsViewSize { .Small }
 
+    /// Whether the settings panel scrolls the settings view when it outgrows the panel. Override
+    /// with false for a view that fills the panel or scrolls itself, such as a code editor: in a
+    /// scroller it would shrink to its natural height.
+    open var settingsViewScrolls: Bool { true }
+
     /// The node's settings, nil for a node without. See NodeSettings.
     open var settings: (any NodeSettings)? { nil }
 

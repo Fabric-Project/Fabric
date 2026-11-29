@@ -405,6 +405,8 @@ public final class PointsComputeNode: BaseGPUPointsNode
     {
         .Custom(size: CGSize(width: 980, height: 700))
     }
+
+    override public var settingsViewScrolls: Bool { false }
 }
 
 extension PointsComputeNode: MetalKernelSourceEditing

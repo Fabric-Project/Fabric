@@ -62,9 +62,15 @@ public struct PointsSettings: NodeSettings
     public var hasStrips: Bool
     /// In order: they take the custom slots in this order.
     public var customAttributes: [PointsCustomAttribute]
+    /// Gives each point where it was last frame, for velocity and motion blur: last frame's
+    /// positions, matched by index, unless Previous Positions is wired.
+    public var tracksMotion: Bool
+    /// Adds a Previous Positions input, for points whose indices don't stay put from frame to
+    /// frame, such as particles Stream Compact packs: carry each one's previous position alongside it.
+    public var hasPreviousPositions: Bool
 
     public init(hasNormals: Bool, hasColors: Bool, hasSizes: Bool, hasTexcoords: Bool, hasStrips: Bool,
-                customAttributes: [PointsCustomAttribute])
+                customAttributes: [PointsCustomAttribute], tracksMotion: Bool = true, hasPreviousPositions: Bool = false)
     {
         self.hasNormals = hasNormals
         self.hasColors = hasColors
@@ -72,6 +78,22 @@ public struct PointsSettings: NodeSettings
         self.hasTexcoords = hasTexcoords
         self.hasStrips = hasStrips
         self.customAttributes = customAttributes
+        self.tracksMotion = tracksMotion
+        self.hasPreviousPositions = hasPreviousPositions
+    }
+
+    // Saved before motion tracking existed: tracked, with no Previous Positions input.
+    public init(from decoder: any Decoder) throws
+    {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.hasNormals = try container.decode(Bool.self, forKey: .hasNormals)
+        self.hasColors = try container.decode(Bool.self, forKey: .hasColors)
+        self.hasSizes = try container.decode(Bool.self, forKey: .hasSizes)
+        self.hasTexcoords = try container.decode(Bool.self, forKey: .hasTexcoords)
+        self.hasStrips = try container.decode(Bool.self, forKey: .hasStrips)
+        self.customAttributes = try container.decode([PointsCustomAttribute].self, forKey: .customAttributes)
+        self.tracksMotion = try container.decodeIfPresent(Bool.self, forKey: .tracksMotion) ?? true
+        self.hasPreviousPositions = try container.decodeIfPresent(Bool.self, forKey: .hasPreviousPositions) ?? false
     }
 
     /// Positions only.
@@ -96,7 +118,7 @@ public final class PointsNode: Node
     override public class var nodeType: Node.NodeType { .Points }
     override public class var nodeExecutionMode: Node.ExecutionMode { .Processor }
     override public class var nodeTimeMode: Node.TimeMode { .None }
-    override public class var nodeDescription: String { "Builds points from streams without copying them: positions, and the normals, colors, sizes, texture coordinates, custom attributes and topology its settings add. Every stream must have the same count; an unwired attribute is left out. Turn arrays into streams with Array to Stream. Draw the points with Points Geometry." }
+    override public class var nodeDescription: String { "Builds points from streams without copying them: positions, and the normals, colors, sizes, texture coordinates, custom attributes and topology its settings add. Every stream must have the same count; an unwired attribute is left out. Turn arrays into streams with Array to Stream. Draw the points with Points Geometry. Track Motion gives each point last frame's position by index, for velocity and motion blur; for points whose order changes, such as packed particles, wire Previous Positions instead." }
 
     override public class func registerPorts(context: Context) -> [(name: String, port: Port)]
     {
@@ -113,6 +135,7 @@ public final class PointsNode: Node
     private static let colorsPortName = "inputColors"
     private static let sizesPortName = "inputSizes"
     private static let texcoordsPortName = "inputTexcoords"
+    private static let previousPositionsPortName = "inputPreviousPositions"
     private static let stripStartsPortName = "inputStripStarts"
     private static let stripLengthsPortName = "inputStripLengths"
     private static let stripsClosedPortName = "inputStripsClosed"
@@ -184,6 +207,11 @@ public final class PointsNode: Node
         if settings.hasColors { wanted.append((Self.colorsPortName, "Colors", .Stream(elementType: .Vector4), "One color per point")) }
         if settings.hasSizes { wanted.append((Self.sizesPortName, "Sizes", .Stream(elementType: .Float), "One size per point, multiplying a material's point size")) }
         if settings.hasTexcoords { wanted.append((Self.texcoordsPortName, "Texture Coordinates", .Stream(elementType: .Vector2), "One texture coordinate per point")) }
+        if settings.hasPreviousPositions
+        {
+            wanted.append((Self.previousPositionsPortName, "Previous Positions", .Stream(elementType: .Vector3),
+                           "Where each point was last frame, for velocity and motion blur. Unwired, Track Motion matches last frame's positions by index"))
+        }
         for attribute in settings.customAttributes
         {
             wanted.append((Self.customPortName(attribute), attribute.name, Self.streamType(components: attribute.components),
@@ -202,7 +230,7 @@ public final class PointsNode: Node
         }
 
         let wantedNames = Set(wanted.map({ $0.name }))
-        let dynamicNames = [Self.normalsPortName, Self.colorsPortName, Self.sizesPortName, Self.texcoordsPortName,
+        let dynamicNames = [Self.normalsPortName, Self.colorsPortName, Self.sizesPortName, Self.texcoordsPortName, Self.previousPositionsPortName,
                             Self.stripStartsPortName, Self.stripLengthsPortName, Self.stripsClosedPortName, Self.indicesPortName]
         for port in ports
         {
@@ -260,11 +288,13 @@ public final class PointsNode: Node
                                  renderPassDescriptor: MTLRenderPassDescriptor,
                                  commandBuffer: MTLCommandBuffer) throws
     {
-        guard settingsChanged || ports.contains(where: { $0.kind == .Inlet && $0.valueDidChange }) else { return }
+        let path = executionInfo.iterationInfo?.iterationPath ?? []
+        guard settingsChanged || ports.contains(where: { $0.kind == .Inlet && $0.valueDidChange }) || unsettledPaths.contains(path) else { return }
         settingsChanged = false
 
         guard let positions = inputPositions.value, positions.count.capacity > 0 else
         {
+            forgetMotion(at: path)
             setExecutionStatus(nil)
             outputPoints.send(nil)
             return
@@ -272,7 +302,7 @@ public final class PointsNode: Node
 
         do
         {
-            outputPoints.send(try makePoints(positions: positions))
+            outputPoints.send(try makePoints(positions: positions, path: path, commandBuffer: commandBuffer))
             setExecutionStatus(nil)
         }
         catch let problem as AssemblyProblem
@@ -291,7 +321,7 @@ public final class PointsNode: Node
         }
     }
 
-    private func makePoints(positions: GPUStream<simd_float3>) throws -> Satin.Points
+    private func makePoints(positions: GPUStream<simd_float3>, path: [Int], commandBuffer: MTLCommandBuffer) throws -> Satin.Points
     {
         // Points count every element of the position attribute; a shorter view needs a count it lacks.
         let count = positions.count
@@ -315,6 +345,7 @@ public final class PointsNode: Node
         {
             try appendAttribute(.texcoord, portName: Self.texcoordsPortName, displayName: "Texture Coordinates", as: simd_float2.self, count: count, to: &attributes)
         }
+        try appendPreviousPositions(positions: positions, path: path, commandBuffer: commandBuffer, to: &attributes)
         for custom in settings.customAttributes
         {
             let portName = Self.customPortName(custom)
@@ -352,6 +383,120 @@ public final class PointsNode: Node
         guard stream.count == count else { throw AssemblyProblem.countsDiffer(displayName) }
         attributes.append((key, stream.attribute))
     }
+
+    // MARK: Motion
+
+    /// Last frame's positions for each Iterator iteration (or [] outside one), which Track Motion
+    /// gives as each point's previous position.
+    private var lastPositions: [[Int]: AnyGPUStream] = [:]
+    /// Iterations whose published points still give a previous position other than the current
+    /// one: they run once more, though nothing changed, so still points stop moving.
+    private var unsettledPaths = Set<[Int]>()
+    private let motionKernel = ComputeKernel()
+    private lazy var motionPlaceholder: MTLBuffer? = context.device.makeBuffer(length: 16, options: .storageModeShared)
+    private var motionLayoutScratch = ContiguousArray<StreamKernel.Layout>()
+
+    /// Runs once more after its positions stop changing, so the points it published last stop moving.
+    override public var isDirty: Bool { super.isDirty || !unsettledPaths.isEmpty }
+
+    override public func enableExecution(renderer: GraphRenderer) throws
+    {
+        motionKernel.compile(source: Self.motionKernelSource, functionNames: ["pointsTrackMotion"], device: context.device)
+        try super.enableExecution(renderer: renderer)
+    }
+
+    override public func disableExecution(renderer: GraphRenderer) throws
+    {
+        motionKernel.release()
+        lastPositions.removeAll()
+        unsettledPaths.removeAll()
+        try super.disableExecution(renderer: renderer)
+    }
+
+    private func forgetMotion(at path: [Int])
+    {
+        lastPositions.removeValue(forKey: path)
+        unsettledPaths.remove(path)
+    }
+
+    /// Previous Positions when wired; else, with Track Motion, last frame's positions by index.
+    private func appendPreviousPositions(positions: GPUStream<simd_float3>, path: [Int], commandBuffer: MTLCommandBuffer,
+                                         to attributes: inout [(PointAttribute, PublishedAttribute)]) throws
+    {
+        let settings = pointsSettings
+        if settings.hasPreviousPositions,
+           let wired = (findPort(named: Self.previousPositionsPortName) as NodePort<GPUStream<simd_float3>>?)?.value
+        {
+            forgetMotion(at: path)
+            guard wired.count == positions.count else { throw AssemblyProblem.countsDiffer("Previous Positions") }
+            attributes.append((.previousPosition, wired.attribute))
+            return
+        }
+        guard settings.tracksMotion else
+        {
+            forgetMotion(at: path)
+            return
+        }
+
+        let previous = try trackedPrevious(for: positions, path: path, commandBuffer: commandBuffer)
+        lastPositions[path] = positions.anyStream
+        if previous === positions.attribute { unsettledPaths.remove(path) } else { unsettledPaths.insert(path) }
+        attributes.append((.previousPosition, previous))
+    }
+
+    /// Where each point was when this iteration last ran: the same index of last frame's positions.
+    /// A point past last frame's count is new, so it comes from where it is. With nothing to
+    /// compare, or the same positions, it's the positions themselves: no motion.
+    private func trackedPrevious(for positions: GPUStream<simd_float3>, path: [Int], commandBuffer: MTLCommandBuffer) throws -> PublishedAttribute
+    {
+        guard let last = lastPositions[path], last.attribute !== positions.attribute else { return positions.attribute }
+
+        // Last frame's buffer as it is, when it covers every point and every point it covers was live.
+        if case .known = last.count, case .known = positions.count, last.attribute.count >= positions.attribute.count
+        {
+            return last.attribute
+        }
+
+        // Otherwise, merged on the GPU: last frame's live points, then this frame's beyond them.
+        guard let pipeline = motionKernel.pipelines?.first, let placeholder = motionPlaceholder else { return positions.attribute }
+        let capacity = positions.attribute.count
+        let buffer = try context.gpuAllocator.makeBuffer(length: max(capacity, 1) * 16, memoryClass: .gpuOnly, label: "Points Previous Positions")
+        guard let encoder = commandBuffer.makeComputeCommandEncoder() else
+        {
+            throw FabricError(.execution(.gpu), severity: .recoverable, message: "Unable to encode Points motion")
+        }
+        var length = UInt32(capacity)
+        encoder.label = "Points Motion"
+        encoder.setBytes(&length, length: 4, index: 0)
+        encoder.setBuffer(buffer, offset: 0, index: 1)
+        StreamKernel.bind(streams: [last, positions.anyStream], encoder: encoder, firstBuffer: 2, placeholder: placeholder,
+                          layouts: &motionLayoutScratch)
+        BaseGPUPointsNode.dispatchPerPoint(encoder, pipeline: pipeline, count: capacity)
+        encoder.endEncoding()
+        return PublishedAttribute(adopting: buffer, layout: AttributeLayout(scalar: .float32, components: 3, byteOffset: 0, byteStride: 16),
+                                  count: capacity)
+    }
+
+    private static let motionFields = [StreamKernelField(name: "last", elementType: .Vector3),
+                                       StreamKernelField(name: "current", elementType: .Vector3)]
+
+    private static let motionKernelSource = """
+    #include <metal_stdlib>
+    using namespace metal;
+
+    \(StreamKernel.preamble)
+
+    \(StreamKernel.inputsStruct(named: "PointsMotionInputs", fields: motionFields))
+
+    kernel void pointsTrackMotion(constant uint &capacity [[buffer(0)]],
+        device float4 *previous [[buffer(1)]],
+    \(StreamKernel.inputParameters(motionFields, firstBuffer: 2))
+        uint id [[thread_position_in_grid]]) {
+    \(StreamKernel.inputsInitializer(structName: "PointsMotionInputs", fields: motionFields))
+        if (id >= capacity) { return; }
+        previous[id] = float4(id < inputs.last.count() ? inputs.last.read(id) : inputs.current.read(id), 1.0);
+    }
+    """
 
     /// Indices when there are any; else strips from Strip Starts, Strip Lengths and Strips Closed;
     /// else every point in order. Points rejects strips out of order or range, and indices past the end.
@@ -444,7 +589,8 @@ struct PointsSettingsView: View
     var body: some View
     {
         PointsSettingsForm(settings: $model.settings,
-                           caption: "Positions are always an input. Turn on the other per-point streams these points carry.")
+                           caption: "Positions are always an input. Turn on the other per-point streams these points carry.",
+                           showsMotion: true)
     }
 }
 
@@ -453,6 +599,8 @@ struct PointsSettingsForm: View
 {
     @Binding var settings: PointsSettings
     let caption: String
+    /// Track Motion and Previous Positions, for a node that publishes points.
+    var showsMotion = false
 
     var body: some View
     {
@@ -469,10 +617,20 @@ struct PointsSettingsForm: View
             Toggle("Texture Coordinates", isOn: $settings.hasTexcoords)
             Toggle("Strips", isOn: $settings.hasStrips)
 
+            if showsMotion
+            {
+                Divider()
+                Toggle("Track Motion", isOn: $settings.tracksMotion)
+                    .help("Gives each point where it was last frame, matched by index, for velocity and motion blur")
+                Toggle("Previous Positions", isOn: $settings.hasPreviousPositions)
+                    .help("An input for each point's previous position, for points whose order changes, such as particles Stream Compact packs")
+            }
+
             Divider()
 
             PointsCustomAttributesEditor(attributes: $settings.customAttributes)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding()
     }
 }

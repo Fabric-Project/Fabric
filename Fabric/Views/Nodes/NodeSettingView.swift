@@ -33,11 +33,27 @@ struct NodeSettingView: View
                 .controlSize(.small)
             }
 
-            Spacer()
-
             if nodeViewModel.providesSettingsView()
             {
-                nodeViewModel.settingsView()
+                // The title and Close stay put; only the node's view scrolls.
+                if nodeViewModel.settingsViewScrolls
+                {
+                    ScrollView(.vertical)
+                    {
+                        nodeViewModel.settingsView()
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .scrollBounceBehavior(.basedOnSize)
+                }
+                else
+                {
+                    Spacer()
+                    nodeViewModel.settingsView()
+                }
+            }
+            else
+            {
+                Spacer()
             }
         }
         .padding()

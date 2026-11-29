@@ -681,6 +681,8 @@ public final class JavaScriptNode: Node
         .Custom(size: CGSize(width: 980, height: 700))
     }
 
+    override public var settingsViewScrolls: Bool { false }
+
     @MainActor
     func updateScriptSource(_ source: String)
     {

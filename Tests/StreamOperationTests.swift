@@ -5,7 +5,7 @@ import simd
 @testable import Fabric
 import Satin
 
-@Suite("Stream Feedback, Math, Select, Random, Noise and Ramp", .serialized)
+@Suite("Stream Feedback, Math, Select, Random and Noise", .serialized)
 struct StreamOperationTests
 {
     /// Pulls whatever it is wired to, so the nodes before it run.
@@ -21,12 +21,6 @@ struct StreamOperationTests
             super.registerPorts(context: context) + [("input", NodePort<PortValue>(name: "Value", kind: .Inlet))]
         }
         var input: NodePort<PortValue> { port(named: "input") }
-        var recorded: [PortValue?] = []
-        override func execute(renderer: GraphRenderer, executionInfo: GraphExecutionInfo,
-                              renderPassDescriptor: MTLRenderPassDescriptor, commandBuffer: MTLCommandBuffer) throws
-        {
-            recorded.append(input.value)
-        }
     }
 
     private func stream<Element: GPUStreamElement>(_ values: ContiguousArray<Element>, _ harness: GraphExecutionTestHarness) throws -> GPUStream<Element>
@@ -143,36 +137,92 @@ struct StreamOperationTests
         #expect((random.findPort(named: "inputMaximum") as ParameterPort<simd_float2>?)?.value == [1, 1])
     }
 
-    @Test("Stream Ramp blends from Start Color at Minimum to End Color at Maximum, clamped")
-    func rampColors() throws
+    /// Noise at `count` positions of `elementType`, read back as its components, one array per position.
+    private func noise(_ elementType: PortType, count: Int = 32, curl: Bool = true, time: Float = 0,
+                       _ harness: GraphExecutionTestHarness) throws -> [[Float]]
     {
-        guard let harness = GraphExecutionTestHarness(renderWidth: 16, renderHeight: 16) else { return }
         let graph = Graph(context: harness.context)
-        let ramp = StreamRampNode(context: harness.context)
-        ramp.inputValues.value = try stream([-1, 0, 0.5, 1, 2], harness)
-        ramp.inputStartColor.value = [0, 0, 0, 0]
-        ramp.inputEndColor.value = [1, 1, 1, 1]
-        graph.addNode(ramp)
-        #expect(try readBack(ramp.outputColors, as: simd_float4.self, type: .Vector4, in: graph, harness)
-                == [.zero, .zero, simd_float4(repeating: 0.5), .one, .one])
+        let noise = StreamNoiseNode(context: harness.context, strategy: elementType)
+        noise.inputCurl.value = curl
+        noise.inputTime.value = time
+        graph.addNode(noise)
+        let outlet: Fabric.Port = noise.port(named: "outputNoise")
+        func coordinate(_ index: Int, _ axis: Int) -> Float { Float(index) * [0.37, 0.11, 0.23, 0.29][axis] + 0.5 }
+
+        switch elementType
+        {
+        case .Float:
+            (noise.findPort(named: "inputPositions") as NodePort<GPUStream<Float>>?)?.value =
+                try stream(ContiguousArray((0 ..< count).map { coordinate($0, 0) }), harness)
+            return try #require(try readBack(outlet, as: Float.self, type: .Float, in: graph, harness)).map { [$0] }
+        case .Vector2:
+            (noise.findPort(named: "inputPositions") as NodePort<GPUStream<simd_float2>>?)?.value =
+                try stream(ContiguousArray((0 ..< count).map { simd_float2(coordinate($0, 0), coordinate($0, 1)) }), harness)
+            return try #require(try readBack(outlet, as: simd_float2.self, type: .Vector2, in: graph, harness)).map { [$0.x, $0.y] }
+        case .Vector4:
+            (noise.findPort(named: "inputPositions") as NodePort<GPUStream<simd_float4>>?)?.value =
+                try stream(ContiguousArray((0 ..< count).map { simd_float4(coordinate($0, 0), coordinate($0, 1), coordinate($0, 2), coordinate($0, 3)) }), harness)
+            return try #require(try readBack(outlet, as: simd_float4.self, type: .Vector4, in: graph, harness)).map { [$0.x, $0.y, $0.z, $0.w] }
+        default:
+            (noise.findPort(named: "inputPositions") as NodePort<GPUStream<simd_float3>>?)?.value =
+                try stream(ContiguousArray((0 ..< count).map { simd_float3(coordinate($0, 0), coordinate($0, 1), coordinate($0, 2)) }), harness)
+            return try #require(try readBack(outlet, as: simd_float3.self, type: .Vector3, in: graph, harness)).map { [$0.x, $0.y, $0.z] }
+        }
     }
 
-    @Test("Stream Noise gives one finite, varying vector per position, curl or not")
-    func noiseSamples() throws
+    @Test("Stream Noise gives one finite, varying value per position, with 1 to 4 components, curl or not",
+          arguments: [PortType.Float, .Vector2, .Vector3, .Vector4])
+    func noiseSamples(elementType: PortType) throws
     {
         guard let harness = GraphExecutionTestHarness(renderWidth: 16, renderHeight: 16) else { return }
         for curl in [true, false]
         {
-            let graph = Graph(context: harness.context)
-            let noise = StreamNoiseNode(context: harness.context)
-            noise.inputPositions.value = try stream(ContiguousArray((0 ..< 32).map { simd_float3(Float($0) * 0.37, Float($0) * 0.11, 0.5) }), harness)
-            noise.inputCurl.value = curl
-            graph.addNode(noise)
-            let vectors = try #require(try readBack(noise.outputNoise, as: simd_float3.self, type: .Vector3, in: graph, harness))
-            #expect(vectors.count == 32)
-            #expect(vectors.allSatisfy { $0.x.isFinite && $0.y.isFinite && $0.z.isFinite })
-            #expect(Set(vectors.map(\.x)).count > 16, "curl \(curl): values vary")
+            let values = try noise(elementType, curl: curl, harness)
+            #expect(values.count == 32)
+            #expect(values.allSatisfy { $0.allSatisfy(\.isFinite) })
+            for component in values[0].indices
+            {
+                #expect(Set(values.map { $0[component] }).count > 16, "\(elementType.rawValue), curl \(curl): component \(component) varies")
+            }
         }
+    }
+
+    @Test("Stream Noise's curl is a unit vector in 2 and 3 components, and in the first three of 4",
+          arguments: [PortType.Vector2, .Vector3, .Vector4])
+    func noiseCurlIsNormalized(elementType: PortType) throws
+    {
+        guard let harness = GraphExecutionTestHarness(renderWidth: 16, renderHeight: 16) else { return }
+        for value in try noise(elementType, harness)
+        {
+            let length = value.prefix(3).reduce(0) { $0 + $1 * $1 }.squareRoot()
+            #expect(abs(length - 1) < 0.001)
+        }
+    }
+
+    @Test("Stream Noise starts at 3 components and keeps its setting through a save")
+    func noiseComponentsSaveAndOpen() throws
+    {
+        guard let harness = GraphExecutionTestHarness(renderWidth: 16, renderHeight: 16) else { return }
+        #expect(StreamNoiseNode(context: harness.context).elementType == .Vector3)
+
+        let node = StreamNoiseNode(context: harness.context, strategy: PortType.Vector2)
+        let positions = try #require(node.findPort(named: "inputPositions") as NodePort<GPUStream<simd_float2>>?)
+        let data = try JSONEncoder().encode(node)
+        let decoder = JSONDecoder()
+        decoder.context = DecoderContext(documentContext: harness.context)
+        let reopened = try decoder.decode(StreamNoiseNode.self, from: data)
+        #expect(reopened.elementType == .Vector2)
+        #expect((reopened.findPort(named: "inputPositions") as NodePort<GPUStream<simd_float2>>?)?.id == positions.id)
+        #expect((reopened.findPort(named: "outputNoise") as Fabric.Port?)?.portType == .Stream(elementType: .Vector2))
+    }
+
+    @Test("Stream Noise is fixed at a Time and changes only when Time does")
+    func noiseFollowsTime() throws
+    {
+        guard let harness = GraphExecutionTestHarness(renderWidth: 16, renderHeight: 16) else { return }
+        let early = try noise(.Vector3, count: 16, time: 0, harness)
+        #expect(try noise(.Vector3, count: 16, time: 0, harness) == early, "the same Time gives the same field")
+        #expect(try noise(.Vector3, count: 16, time: 1.5, harness) != early, "another Time moves it")
     }
 
     @Test("Stream Feedback carries a stream from frame to frame, starting from Initial, and Reset starts again")
@@ -197,32 +247,6 @@ struct StreamOperationTests
         feedback.inputReset.value = true
         try run(graph, frames: 1, harness)
         #expect(result?.value == [1, 11])
-    }
-
-    @Test("Stream Feedback keeps each Iterator iteration's loop apart")
-    func feedbackPerIteration() throws
-    {
-        guard let harness = GraphExecutionTestHarness(renderWidth: 16, renderHeight: 16) else { return }
-        let graph = Graph(context: harness.context)
-        let iterator = IteratorNode(context: harness.context)
-        iterator.inputIteratonCount.value = 2
-        let feedback = StreamFeedbackNode(context: harness.context, strategy: PortType.Float)
-        (feedback.findPort(named: "inputInitial") as NodePort<GPUStream<Float>>?)?.value = try stream([0], harness)
-        let increment = StreamMathNode(context: harness.context, strategy: PortType.Float)
-        (increment.findPort(named: "inputBValue") as ParameterPort<Float>?)?.value = 1
-        let readback = StreamToArrayNode(context: harness.context, strategy: PortType.Float)
-        readback.resultDeliveryMode = .sync
-        let consumer = PullingConsumer(context: harness.context)
-        for node in [feedback, increment, readback, consumer] as [Node] { iterator.subGraph.addNode(node) }
-        iterator.subGraph.connect(feedback.port(named: "outputStream"), to: increment.port(named: "inputA"))
-        iterator.subGraph.connect(increment.port(named: "outputStream"), to: feedback.port(named: "inputStream"))
-        iterator.subGraph.connect(increment.port(named: "outputStream"), to: readback.port(named: "inputStream"))
-        iterator.subGraph.connect(readback.port(named: "outputArray"), to: consumer.input)
-        graph.addNode(iterator)
-
-        try run(graph, frames: 2, harness)
-        let expected: [PortValue?] = [ContiguousArray<Float>([1]), [1], [2], [2]].map { $0.toPortValue() }
-        #expect(consumer.recorded == expected)
     }
 
     @Test("An empty stream stays an empty stream, not a missing one")

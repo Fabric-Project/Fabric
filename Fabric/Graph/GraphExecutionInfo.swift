@@ -46,7 +46,23 @@ public struct GraphIterationInfo : Hashable
     public let totalIterationCount:Int
     /// For the current evaluation, the current iteration index
     public let currentIteration:Int
-    
+    /// The enclosing Iterator's info when this Iterator runs inside another; nil for an outermost one.
+    public var enclosing:GraphIterationInfo? { enclosingStorage.first }
+    /// Holds `enclosing`: a struct can't store itself directly, and an array keeps it Hashable.
+    private let enclosingStorage:[GraphIterationInfo]
+
+    public init(totalIterationCount: Int, currentIteration: Int, enclosing: GraphIterationInfo? = nil)
+    {
+        self.totalIterationCount = totalIterationCount
+        self.currentIteration = currentIteration
+        self.enclosingStorage = enclosing.map { [$0] } ?? []
+    }
+
+    /// Every enclosing Iterator's current iteration, outermost first, then this one's: unique to
+    /// this evaluation among all of the frame's, where `currentIteration` alone repeats in each
+    /// outer iteration.
+    public var iterationPath:[Int] { (enclosing?.iterationPath ?? []) + [currentIteration] }
+
     public var normalizedCurrentIteration:Float { max(0, Float(self.currentIteration ) / Float(self.totalIterationCount - 1) ) }
 }
 

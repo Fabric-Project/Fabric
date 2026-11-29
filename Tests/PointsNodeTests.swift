@@ -38,8 +38,8 @@ struct PointsNodeTests
 
         let points = try #require(node.outputPoints.value)
         #expect(points.count == 5)
-        #expect(points.attributes.map { $0.key } == [.position, .color, .size, .custom("heat")])
-        #expect(points.slots.map { $0.index } == [.Position, .Color, .PointSize, .Custom0])
+        #expect(points.attributes.map { $0.key } == [.position, .color, .size, .previousPosition, .custom("heat")])
+        #expect(points.slots.map { $0.index } == [.Position, .Color, .PointSize, .PreviousPosition, .Custom0])
         guard case let .strips(strips) = points.topology else
         {
             Issue.record("Strip Lengths makes strips")
