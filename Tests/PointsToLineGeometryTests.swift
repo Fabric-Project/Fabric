@@ -15,7 +15,7 @@ struct PointsToLineGeometryTests
                         configure: (PointsToLineGeometryNode) -> Void = { _ in }) throws -> [Bool]
     {
         let graph = Graph(context: harness.context)
-        let points = PointsNode(context: harness.context)
+        let points = ComposePointsNode(context: harness.context)
         let positions = ContiguousArray<simd_float3>([[-0.8, -0.3, 0], [-0.3, 0.4, 0], [0.2, -0.4, 0], [0.8, 0.3, 0]])
         points.inputPositions.value = try GPUStream(attribute: try simd_float3.publishStream(positions, allocator: harness.context.gpuAllocator).attribute)
         let line = PointsToLineGeometryNode(context: harness.context)

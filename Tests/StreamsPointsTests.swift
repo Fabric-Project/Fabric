@@ -22,8 +22,8 @@ struct StreamsPointsTests
     func streamsBecomePointsWithoutCopying() throws
     {
         guard let harness = GraphExecutionTestHarness(renderWidth: 64, renderHeight: 64) else { return }
-        let node = PointsNode(context: harness.context, settings: PointsSettings(
-            hasNormals: false, hasColors: true, hasSizes: false, hasTexcoords: false, hasStrips: true,
+        let node = ComposePointsNode(context: harness.context, settings: PointsSettings(
+            hasNormals: false, hasColors: true, hasSizes: false, hasTexcoords: false, hasScales: false, hasRotations: false, hasStrips: true,
             customAttributes: [PointsCustomAttribute(name: "heat", components: 1)]))
         #expect(node.ports.map(\.name) == ["Positions", "Colors", "heat", "Strip Starts", "Strip Lengths", "Strips Closed", "Indices", "Points"])
 
@@ -53,8 +53,8 @@ struct StreamsPointsTests
     func differentCountsAreAnError() throws
     {
         guard let harness = GraphExecutionTestHarness(renderWidth: 64, renderHeight: 64) else { return }
-        let node = PointsNode(context: harness.context, settings: PointsSettings(
-            hasNormals: false, hasColors: false, hasSizes: true, hasTexcoords: false, hasStrips: false, customAttributes: []))
+        let node = ComposePointsNode(context: harness.context, settings: PointsSettings(
+            hasNormals: false, hasColors: false, hasSizes: true, hasTexcoords: false, hasScales: false, hasRotations: false, hasStrips: false, customAttributes: []))
         node.inputPositions.value = try stream(ContiguousArray([simd_float3(0, 0, 0), simd_float3(1, 0, 0)]), harness)
         try port(node, "inputSizes", as: GPUStream<Float>.self).value = try stream(ContiguousArray<Float>([1, 2, 3]), harness)
         try harness.execute(node)
@@ -67,7 +67,7 @@ struct StreamsPointsTests
     func partialPositionsAreAnError() throws
     {
         guard let harness = GraphExecutionTestHarness(renderWidth: 64, renderHeight: 64) else { return }
-        let node = PointsNode(context: harness.context)
+        let node = ComposePointsNode(context: harness.context)
         let whole = try stream(ContiguousArray([simd_float3(0, 0, 0), simd_float3(1, 0, 0), simd_float3(2, 0, 0)]), harness)
         node.inputPositions.value = try GPUStream(attribute: whole.attribute, count: .known(2))
         try harness.execute(node)
@@ -84,15 +84,15 @@ struct StreamsPointsTests
         let positions = try stream(ContiguousArray([simd_float3(0, 0, 0), simd_float3(1, 0, 0), simd_float3(2, 0, 0)]), harness)
         let counted = try GPUStream<simd_float3>(attribute: positions.attribute, count: .gpu(try PointsDrawArguments(buffer: arguments, offset: 16), capacity: 3))
 
-        let node = PointsNode(context: harness.context)
+        let node = ComposePointsNode(context: harness.context)
         node.inputPositions.value = counted
         try harness.execute(node)
         let points = try #require(node.outputPoints.value)
         #expect(points.drawArguments?.buffer === arguments)
         #expect(points.drawArguments?.offset == 16)
 
-        let stripped = PointsNode(context: harness.context, settings: PointsSettings(
-            hasNormals: false, hasColors: false, hasSizes: false, hasTexcoords: false, hasStrips: true, customAttributes: []))
+        let stripped = ComposePointsNode(context: harness.context, settings: PointsSettings(
+            hasNormals: false, hasColors: false, hasSizes: false, hasTexcoords: false, hasScales: false, hasRotations: false, hasStrips: true, customAttributes: []))
         stripped.inputPositions.value = counted
         try port(stripped, "inputStripLengths", as: ContiguousArray<Int>.self).value = [3]
         try harness.execute(stripped)
@@ -102,15 +102,15 @@ struct StreamsPointsTests
         // A different count reference on another stream is a different count.
         let colors = try GPUStream<simd_float4>(attribute: try stream(ContiguousArray(repeating: simd_float4(1, 1, 1, 1), count: 3), harness).attribute,
                                    count: .gpu(try PointsDrawArguments(buffer: arguments, offset: 0), capacity: 3))
-        let colored = PointsNode(context: harness.context, settings: PointsSettings(
-            hasNormals: false, hasColors: true, hasSizes: false, hasTexcoords: false, hasStrips: false, customAttributes: []))
+        let colored = ComposePointsNode(context: harness.context, settings: PointsSettings(
+            hasNormals: false, hasColors: true, hasSizes: false, hasTexcoords: false, hasScales: false, hasRotations: false, hasStrips: false, customAttributes: []))
         colored.inputPositions.value = counted
         try port(colored, "inputColors", as: GPUStream<simd_float4>.self).value = colors
         try harness.execute(colored)
         #expect(colored.outputPoints.value == nil)
     }
 
-    @Test("Points to Streams shares each attribute's buffer and keeps a GPU count")
+    @Test("Decompose Points shares each attribute's buffer and keeps a GPU count")
     func pointsBecomeStreams() throws
     {
         guard let harness = GraphExecutionTestHarness(renderWidth: 64, renderHeight: 64) else { return }
@@ -122,8 +122,8 @@ struct StreamsPointsTests
         let points = try Satin.Points(attributes: [(.position, positions), (.color, colors)], topology: .implicit, bounds: .unknown,
                                       drawArguments: try PointsDrawArguments(buffer: arguments, offset: 0))
 
-        let node = PointsToStreamsNode(context: harness.context, settings: PointsSettings(
-            hasNormals: true, hasColors: true, hasSizes: false, hasTexcoords: false, hasStrips: false, customAttributes: []))
+        let node = DecomposePointsNode(context: harness.context, settings: PointsSettings(
+            hasNormals: true, hasColors: true, hasSizes: false, hasTexcoords: false, hasScales: false, hasRotations: false, hasStrips: false, customAttributes: []))
         node.inputPoints.value = points
         try harness.execute(node)
 
@@ -136,7 +136,7 @@ struct StreamsPointsTests
         #expect(node.deriveStatuses().isEmpty)
     }
 
-    @Test("Points to Streams names an attribute whose layout isn't the type set for it")
+    @Test("Decompose Points names an attribute whose layout isn't the type set for it")
     func mismatchedCustomAttributeWarns() throws
     {
         guard let harness = GraphExecutionTestHarness(renderWidth: 64, renderHeight: 64) else { return }
@@ -146,8 +146,8 @@ struct StreamsPointsTests
                                                     components: 3, allocator: harness.context.gpuAllocator)
         let points = try Satin.Points(attributes: [(.position, positions), (.custom("age"), age)], topology: .implicit, bounds: .unknown)
 
-        let node = PointsToStreamsNode(context: harness.context, settings: PointsSettings(
-            hasNormals: false, hasColors: false, hasSizes: false, hasTexcoords: false, hasStrips: false,
+        let node = DecomposePointsNode(context: harness.context, settings: PointsSettings(
+            hasNormals: false, hasColors: false, hasSizes: false, hasTexcoords: false, hasScales: false, hasRotations: false, hasStrips: false,
             customAttributes: [PointsCustomAttribute(name: "age", components: 2)]))
         node.inputPoints.value = points
         try harness.execute(node)
@@ -156,8 +156,8 @@ struct StreamsPointsTests
         #expect(node.deriveStatuses().count == 1)
     }
 
-    /// Wires Points to Streams' topology outputs into Points' inputs, by value.
-    private func copyTopology(from split: PointsToStreamsNode, to rebuilt: PointsNode) throws
+    /// Wires Decompose Points' topology outputs into Compose Points' inputs, by value.
+    private func copyTopology(from split: DecomposePointsNode, to rebuilt: ComposePointsNode) throws
     {
         for name in ["StripStarts", "StripLengths", "Indices"]
         {
@@ -166,18 +166,18 @@ struct StreamsPointsTests
         try port(rebuilt, "inputStripsClosed", as: ContiguousArray<Bool>.self).value = try port(split, "outputStripsClosed", as: ContiguousArray<Bool>.self).value
     }
 
-    /// `topology` through Points to Streams and back.
+    /// `topology` through Decompose Points and back.
     private func roundTrip(_ topology: PointTopology, pointCount: Int, _ harness: GraphExecutionTestHarness) throws -> PointTopology?
     {
         let positions = ContiguousArray((0 ..< pointCount).map { simd_float3(Float($0), 0, 0) })
         let position = try PublishedAttribute.publishing(positions, scalar: .float32, components: 3, allocator: harness.context.gpuAllocator)
         let original = try Satin.Points(attributes: [(.position, position)], topology: topology, bounds: .unknown)
-        let settings = PointsSettings(hasNormals: false, hasColors: false, hasSizes: false, hasTexcoords: false, hasStrips: true, customAttributes: [])
+        let settings = PointsSettings(hasNormals: false, hasColors: false, hasSizes: false, hasTexcoords: false, hasScales: false, hasRotations: false, hasStrips: true, customAttributes: [])
 
-        let split = PointsToStreamsNode(context: harness.context, settings: settings)
+        let split = DecomposePointsNode(context: harness.context, settings: settings)
         split.inputPoints.value = original
         try harness.execute(split)
-        let rebuilt = PointsNode(context: harness.context, settings: settings)
+        let rebuilt = ComposePointsNode(context: harness.context, settings: settings)
         rebuilt.inputPositions.value = split.outputPositions.value
         try copyTopology(from: split, to: rebuilt)
         try harness.execute(rebuilt)
@@ -213,23 +213,23 @@ struct StreamsPointsTests
         }
     }
 
-    @Test("Points to Streams and back gives the same buffers and strips")
+    @Test("Decompose Points and back gives the same buffers and strips")
     func roundTripKeepsBuffersAndStrips() throws
     {
         guard let harness = GraphExecutionTestHarness(renderWidth: 64, renderHeight: 64) else { return }
-        let settings = PointsSettings(hasNormals: false, hasColors: false, hasSizes: true, hasTexcoords: false, hasStrips: true, customAttributes: [])
-        let source = PointsNode(context: harness.context, settings: settings)
+        let settings = PointsSettings(hasNormals: false, hasColors: false, hasSizes: true, hasTexcoords: false, hasScales: false, hasRotations: false, hasStrips: true, customAttributes: [])
+        let source = ComposePointsNode(context: harness.context, settings: settings)
         source.inputPositions.value = try stream(ContiguousArray<simd_float3>([[0, 0, 0], [1, 0, 0], [2, 0, 0], [3, 0, 0]]), harness)
         try port(source, "inputSizes", as: GPUStream<Float>.self).value = try stream(ContiguousArray<Float>([1, 2, 3, 4]), harness)
         try port(source, "inputStripLengths", as: ContiguousArray<Int>.self).value = [1, 3]
         try harness.execute(source)
         let original = try #require(source.outputPoints.value)
 
-        let split = PointsToStreamsNode(context: harness.context, settings: settings)
+        let split = DecomposePointsNode(context: harness.context, settings: settings)
         split.inputPoints.value = original
         try harness.execute(split)
 
-        let rebuilt = PointsNode(context: harness.context, settings: settings)
+        let rebuilt = ComposePointsNode(context: harness.context, settings: settings)
         rebuilt.inputPositions.value = split.outputPositions.value
         try port(rebuilt, "inputSizes", as: GPUStream<Float>.self).value = try port(split, "outputSizes", as: GPUStream<Float>.self).value
         try copyTopology(from: split, to: rebuilt)
@@ -244,5 +244,44 @@ struct StreamsPointsTests
             return
         }
         #expect(strips.map(\.range) == [0 ..< 1, 1 ..< 4])
+    }
+
+    @Test("Scales and rotations round-trip by their canonical names; spherical harmonics stay with the points")
+    func scalesAndRotationsRoundTrip() throws
+    {
+        guard let harness = GraphExecutionTestHarness(renderWidth: 64, renderHeight: 64) else { return }
+        let allocator = harness.context.gpuAllocator
+        let positions = try PublishedAttribute.publishing(ContiguousArray([simd_float3(0, 0, 0), simd_float3(1, 0, 0)]), scalar: .float32,
+                                                          components: 3, allocator: allocator)
+        let scales = try PublishedAttribute.publishing(ContiguousArray([simd_float3(1, 2, 3), simd_float3(4, 5, 6)]), scalar: .float32,
+                                                       components: 3, allocator: allocator)
+        let rotations = try PublishedAttribute.publishing(ContiguousArray([simd_float4(0, 0, 0, 1), simd_float4(0, 0, 1, 0)]), scalar: .float32,
+                                                          components: 4, allocator: allocator)
+        // Degree 1: 3 RGB coefficients per point, wider than a stream.
+        let harmonicsBuffer = try #require(harness.context.device.makeBuffer(length: 2 * 9 * 2, options: .storageModeShared))
+        let harmonics = PublishedAttribute(adopting: harmonicsBuffer,
+                                           layout: AttributeLayout(scalar: .float16, components: 9, byteOffset: 0, byteStride: 18), count: 2)
+        let original = try Satin.Points(attributes: [(.position, positions), (.scale, scales), (.rotation, rotations), (.sh, harmonics)],
+                                        topology: .implicit, bounds: .unknown)
+
+        let settings = PointsSettings(hasNormals: false, hasColors: false, hasSizes: false, hasTexcoords: false, hasScales: true, hasRotations: true,
+                                      hasStrips: false, customAttributes: [])
+        let split = DecomposePointsNode(context: harness.context, settings: settings)
+        split.inputPoints.value = original
+        try harness.execute(split)
+        #expect(try port(split, "outputScales", as: GPUStream<simd_float3>.self).value?.attribute === scales)
+        #expect(try port(split, "outputRotations", as: GPUStream<simd_float4>.self).value?.attribute === rotations)
+        #expect(split.deriveStatuses().contains { if case .warning = $0 { return true }; return false }, "says the SH can't be a stream")
+
+        let rebuilt = ComposePointsNode(context: harness.context, settings: settings)
+        rebuilt.inputPositions.value = split.outputPositions.value
+        try port(rebuilt, "inputScales", as: GPUStream<simd_float3>.self).value = try port(split, "outputScales", as: GPUStream<simd_float3>.self).value
+        try port(rebuilt, "inputRotations", as: GPUStream<simd_float4>.self).value = try port(split, "outputRotations", as: GPUStream<simd_float4>.self).value
+        try harness.execute(rebuilt)
+
+        let points = try #require(rebuilt.outputPoints.value)
+        #expect(points.attribute(.scale) === scales)
+        #expect(points.attribute(.rotation) === rotations)
+        #expect(points.attribute(.sh) == nil)
     }
 }

@@ -119,7 +119,7 @@ public final class StreamToArrayNode: StrategyNode
         {
             cancelPendingCompletions()
             previousDeliveryMode = mode
-            subtitleSubject.send()
+            invalidatePresentation()
         }
 
         guard let stream = input.value else

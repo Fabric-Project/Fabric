@@ -45,7 +45,7 @@ public final class ArrayToStreamNode: StrategyNode
     {
         guard clamped != clampedValues else { return }
         clampedValues = clamped
-        subtitleSubject.send()
+        invalidatePresentation()
     }
 
     override public func execute(renderer: GraphRenderer,

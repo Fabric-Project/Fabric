@@ -149,7 +149,7 @@ public final class StreamComputeNode: Node
     {
         kernel.compile(source: Self.generatedSource(for: computeSettings), functionNames: ["streamComputeKernel"], device: context.device)
         kernelChanged = true
-        subtitleSubject.send()
+        invalidatePresentation()
     }
 
     override public func enableExecution(renderer: GraphRenderer) throws

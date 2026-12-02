@@ -22,8 +22,8 @@ struct PointsNodeTests
     func settingsShapeTheInputsAndThePoints() throws
     {
         guard let harness = GraphExecutionTestHarness(renderWidth: 64, renderHeight: 64) else { return }
-        let node = PointsNode(context: harness.context, settings: PointsSettings(
-            hasNormals: false, hasColors: true, hasSizes: true, hasTexcoords: false, hasStrips: true,
+        let node = ComposePointsNode(context: harness.context, settings: PointsSettings(
+            hasNormals: false, hasColors: true, hasSizes: true, hasTexcoords: false, hasScales: false, hasRotations: false, hasStrips: true,
             customAttributes: [PointsCustomAttribute(name: "heat", components: 1)]))
 
         #expect(node.ports.map(\.name) == ["Positions", "Colors", "Sizes", "heat", "Strip Starts", "Strip Lengths", "Strips Closed", "Indices", "Points"])
@@ -39,7 +39,7 @@ struct PointsNodeTests
         let points = try #require(node.outputPoints.value)
         #expect(points.count == 5)
         #expect(points.attributes.map { $0.key } == [.position, .color, .size, .previousPosition, .custom("heat")])
-        #expect(points.slots.map { $0.index } == [.Position, .Color, .PointSize, .PreviousPosition, .Custom0])
+        #expect(AttributeBindings.bindings(for: points).map(\.index) == [.Position, .Color, .PointSize, .PreviousPosition, .Custom0])
         guard case let .strips(strips) = points.topology else
         {
             Issue.record("Strip Lengths makes strips")
@@ -52,12 +52,12 @@ struct PointsNodeTests
     func removingAnInputKeepsTheOthers() throws
     {
         guard let harness = GraphExecutionTestHarness(renderWidth: 64, renderHeight: 64) else { return }
-        let node = PointsNode(context: harness.context)
-        node.setSettings(PointsSettings(hasNormals: false, hasColors: true, hasSizes: true, hasTexcoords: false, hasStrips: false,
+        let node = ComposePointsNode(context: harness.context)
+        node.setSettings(PointsSettings(hasNormals: false, hasColors: true, hasSizes: true, hasTexcoords: false, hasScales: false, hasRotations: false, hasStrips: false,
                                         customAttributes: []))
         let sizesID = try #require(node.findPort(named: "inputSizes") as Fabric.Port?).id
 
-        node.setSettings(PointsSettings(hasNormals: false, hasColors: false, hasSizes: true, hasTexcoords: false, hasStrips: false,
+        node.setSettings(PointsSettings(hasNormals: false, hasColors: false, hasSizes: true, hasTexcoords: false, hasScales: false, hasRotations: false, hasStrips: false,
                                         customAttributes: []))
         #expect((node.findPort(named: "inputColors") as Fabric.Port?) == nil)
         #expect((node.findPort(named: "inputSizes") as Fabric.Port?)?.id == sizesID)
@@ -67,8 +67,8 @@ struct PointsNodeTests
     func customAttributesAreNormalized() throws
     {
         guard let harness = GraphExecutionTestHarness(renderWidth: 64, renderHeight: 64) else { return }
-        let node = PointsNode(context: harness.context, settings: PointsSettings(
-            hasNormals: false, hasColors: false, hasSizes: false, hasTexcoords: false, hasStrips: false,
+        let node = ComposePointsNode(context: harness.context, settings: PointsSettings(
+            hasNormals: false, hasColors: false, hasSizes: false, hasTexcoords: false, hasScales: false, hasRotations: false, hasStrips: false,
             customAttributes: [PointsCustomAttribute(name: " ", components: 1),
                                PointsCustomAttribute(name: "a", components: 9),
                                PointsCustomAttribute(name: "a", components: 2)]))
@@ -83,8 +83,8 @@ struct PointsNodeTests
         func litPixelCount(sizes: ContiguousArray<Float>?) throws -> Int
         {
             let graph = Graph(context: harness.context)
-            let points = PointsNode(context: harness.context, settings: PointsSettings(
-                hasNormals: false, hasColors: false, hasSizes: sizes != nil, hasTexcoords: false, hasStrips: false, customAttributes: []))
+            let points = ComposePointsNode(context: harness.context, settings: PointsSettings(
+                hasNormals: false, hasColors: false, hasSizes: sizes != nil, hasTexcoords: false, hasScales: false, hasRotations: false, hasStrips: false, customAttributes: []))
             points.inputPositions.value = try stream(ContiguousArray<simd_float3>([[-0.5, 0, 0], [0.5, 0, 0]]), harness)
             if let sizes { try input(points, "inputSizes", as: GPUStream<Float>.self).value = try stream(sizes, harness) }
             let geometry = PointsGeometryNode(context: harness.context)

@@ -11,7 +11,7 @@ import Satin
 import simd
 import Metal
 
-public class DirectionalLightNode : ObjectNode<DirectionalLight>
+public class DirectionalLightNode : BaseLightNode<DirectionalLight>
 {
     public override class var name:String { "Directional Light" }
     public override class var nodeType:Node.NodeType { Node.NodeType.Object(objectType: .Light) }
@@ -30,6 +30,7 @@ public class DirectionalLightNode : ObjectNode<DirectionalLight>
             ("inputShadowStrength", ParameterPort(parameter: FloatParameter("Shadow Strength", 0.5, 0.0, 1.0, .slider, "Opacity of cast shadows (0 = invisible, 1 = fully dark)"))),
             ("inputShadowRadius", ParameterPort(parameter: FloatParameter("Shadow Radius", 2.0, 0.0, 16.0, .slider, "Blur radius for soft shadow edges"))),
             ("inputShadowBias", ParameterPort(parameter: FloatParameter("Shadow Bias", 0.005, 0.0, 1.0, .slider, "Offset to prevent shadow acne artifacts"))),
+            ("inputShadowArea", ParameterPort(parameter: FloatParameter("Shadow Area", 10.0, 0.1, 200.0, .slider, "Width and height in world units the shadow map covers, around the light. Smaller is sharper; anything outside casts no shadow"))),
         ] + ports
     }
     
@@ -40,6 +41,7 @@ public class DirectionalLightNode : ObjectNode<DirectionalLight>
     public var inputShadowStrength: ParameterPort<Float> { port(named: "inputShadowStrength") }
     public var inputShadowRadius: ParameterPort<Float> { port(named: "inputShadowRadius") }
     public var inputShadowBias: ParameterPort<Float> { port(named: "inputShadowBias") }
+    public var inputShadowArea: ParameterPort<Float> { port(named: "inputShadowArea") }
     
     public override var object: DirectionalLight? {
         return light
@@ -59,17 +61,19 @@ public class DirectionalLightNode : ObjectNode<DirectionalLight>
         self.light.lookAt(target: .zero, up: Satin.worldUpDirection)
 
         self.light.castShadow = true
-        self.light.shadow.resolution = (1024, 1024)
+        self.applyShadowResolution()
         self.light.shadow.bias = 0.0005
         self.light.shadow.strength = 0.5
         self.light.shadow.radius = 2
+        self.applyShadowArea()
+    }
 
-        // So this is 'sus' - i think for large shadow volumes we needed to adjust the ortho camera,
-        // But for smaller simpler scenes, the following is wrong.
-        // Not sure how to tune?
-//        if let shadowCamera = self.light.shadow.camera as? OrthographicCamera {
-//            shadowCamera.update(left: -20, right: 20, bottom: -20, top: 20, near: 0.01, far: 200)
-//        }
+    /// Sizes the shadow's view to Shadow Area, square around the light; its depth range stays.
+    private func applyShadowArea()
+    {
+        guard let shadowCamera = self.light.shadow.camera as? OrthographicCamera else { return }
+        let half = max(self.inputShadowArea.value ?? 10.0, 0.1) * 0.5
+        shadowCamera.update(left: -half, right: half, bottom: -half, top: half)
     }
 
     override public func evaluate(object: Object?, atTime: TimeInterval) -> Bool
@@ -108,6 +112,12 @@ public class DirectionalLightNode : ObjectNode<DirectionalLight>
            let inputShadowBias = self.inputShadowBias.value
         {
             self.light.shadow.bias = inputShadowBias
+            shouldOutput = true
+        }
+
+        if self.inputShadowArea.valueDidChange
+        {
+            self.applyShadowArea()
             shouldOutput = true
         }
         

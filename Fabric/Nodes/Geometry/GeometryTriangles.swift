@@ -94,13 +94,13 @@ struct GeometryTriangles
         // The geometry that owns the vertices: a posed view's source, otherwise the geometry itself.
         let source = geometry.skinningSource
 
-        guard let positions = Self.attribute(.Position, of: source, components: 3) else { throw ReadError.noPositions }
+        guard let positions = Self.attribute(.position, of: source, components: 3) else { throw ReadError.noPositions }
         var positionLayout = positions.layout
         liveCount = source.drawArguments
         if liveCount != nil { positionLayout.hasGPUCount = 1 }
         self.positions = Attribute(buffer: positions.buffer, layout: positionLayout)
-        normals = Self.attribute(.Normal, of: source, components: 3)
-        texcoords = Self.attribute(.Texcoord, of: source, components: 2)
+        normals = Self.attribute(.normal, of: source, components: 3)
+        texcoords = Self.attribute(.texcoord, of: source, components: 2)
 
         var indexType: UInt32 = 0
         var indexCount = 0
@@ -123,7 +123,7 @@ struct GeometryTriangles
         var jointCount = 0
         if geometry.isSkinned, let jointPalette = geometry.jointPalette,
            let jointAttribute = Self.jointAttribute(of: source),
-           let weightAttribute = Self.attribute(.JointWeights, of: source, components: 1)
+           let weightAttribute = Self.attribute(.jointWeights, of: source, components: 1)
         {
             let matrices = jointPalette.matrices
             let buffer = try allocator.makeBuffer(length: matrices.count * MemoryLayout<simd_float4x4>.stride,
@@ -161,11 +161,11 @@ struct GeometryTriangles
         static let empty = StreamKernel.Layout(capacity: 0, stride: 0, offset: 0, scalar: 0, hasGPUCount: 0)
     }
 
-    /// The attribute in `index`'s slot with at least `components` float or half components: a
-    /// published one as published, any other through the geometry's vertex layout and buffers.
-    private static func attribute(_ index: VertexAttributeIndex, of geometry: Geometry, components: Int) -> Attribute?
+    /// The attribute named `name` with at least `components` float or half components: a published
+    /// one as published, any other through the geometry's vertex layout and buffers.
+    private static func attribute(_ name: AttributeName, of geometry: Geometry, components: Int) -> Attribute?
     {
-        if let published = geometry.getAttribute(index) as? PublishedAttribute
+        if let published = geometry.getAttribute(named: name) as? PublishedAttribute
         {
             let layout = published.layout
             guard layout.components >= components, let scalar = scalarCode(layout.scalar) else { return nil }
@@ -175,24 +175,22 @@ struct GeometryTriangles
                                                          reserved0: UInt32(min(layout.components, 4))))
         }
 
-        let descriptor = geometry.vertexDescriptor
-        guard let attribute = descriptor.attributes[index.rawValue],
-              let format = formatCode(attribute.format), format.components >= components,
-              let bufferIndex = VertexBufferIndex(rawValue: attribute.bufferIndex),
-              let buffer = geometry.vertexBuffers[bufferIndex],
-              let stride = descriptor.layouts[attribute.bufferIndex]?.stride, stride > 0
+        guard let location = geometry.location(of: name), let vertexFormat = location.vertexFormat,
+              let format = formatCode(vertexFormat), format.components >= components,
+              let buffer = geometry.vertexBuffers[location.bufferIndex],
+              location.byteStride > 0
         else { return nil }
 
-        let count = geometry.getAttribute(index)?.count ?? geometry.vertexCount
+        let count = geometry.getAttribute(named: name)?.count ?? geometry.vertexCount
         return Attribute(buffer: buffer,
-                         layout: StreamKernel.Layout(capacity: UInt32(count), stride: UInt32(stride), offset: UInt32(attribute.offset),
+                         layout: StreamKernel.Layout(capacity: UInt32(count), stride: UInt32(location.byteStride), offset: UInt32(location.byteOffset),
                                                      scalar: format.scalar, hasGPUCount: 0, reserved0: UInt32(format.components)))
     }
 
     /// The joint indices: unsigned 8, 16 or 32-bit, one to four per vertex.
     private static func jointAttribute(of geometry: Geometry) -> Attribute?
     {
-        if let published = geometry.getAttribute(.JointIndices) as? PublishedAttribute
+        if let published = geometry.getAttribute(named: .jointIndices) as? PublishedAttribute
         {
             let layout = published.layout
             let scalar: UInt32
@@ -209,10 +207,9 @@ struct GeometryTriangles
                                                          reserved0: UInt32(min(layout.components, 4))))
         }
 
-        let descriptor = geometry.vertexDescriptor
         let format: (scalar: UInt32, components: Int)
-        guard let attribute = descriptor.attributes[VertexAttributeIndex.JointIndices.rawValue] else { return nil }
-        switch attribute.format
+        guard let location = geometry.location(of: .jointIndices), let vertexFormat = location.vertexFormat else { return nil }
+        switch vertexFormat
         {
         case .uchar: format = (3, 1)
         case .uchar2: format = (3, 2)
@@ -228,13 +225,10 @@ struct GeometryTriangles
         case .uint4: format = (5, 4)
         default: return nil
         }
-        guard let bufferIndex = VertexBufferIndex(rawValue: attribute.bufferIndex),
-              let buffer = geometry.vertexBuffers[bufferIndex],
-              let stride = descriptor.layouts[attribute.bufferIndex]?.stride, stride > 0
-        else { return nil }
-        let count = geometry.getAttribute(.JointIndices)?.count ?? geometry.vertexCount
+        guard let buffer = geometry.vertexBuffers[location.bufferIndex], location.byteStride > 0 else { return nil }
         return Attribute(buffer: buffer,
-                         layout: StreamKernel.Layout(capacity: UInt32(count), stride: UInt32(stride), offset: UInt32(attribute.offset),
+                         layout: StreamKernel.Layout(capacity: UInt32(geometry.getAttribute(named: .jointIndices)?.count ?? geometry.vertexCount), stride: UInt32(location.byteStride),
+                                                     offset: UInt32(location.byteOffset),
                                                      scalar: format.scalar, hasGPUCount: 0, reserved0: UInt32(format.components)))
     }
 

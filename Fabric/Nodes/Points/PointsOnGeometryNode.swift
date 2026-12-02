@@ -49,7 +49,7 @@ public final class PointsOnGeometryNode: Node
 
     private let kernel = ComputeKernel()
     private var placeholder: MTLBuffer?
-    private var failure: String? { didSet { if failure != oldValue { subtitleSubject.send() } } }
+    private var failure: String? { didSet { if failure != oldValue { invalidatePresentation() } } }
 
     /// The pose last read: Transform Pieces poses the same geometry object again when only its
     /// transforms change, so a new pose is noticed by its palette's version, not a new input.
@@ -146,6 +146,8 @@ public final class PointsOnGeometryNode: Node
                                 count: UInt32(count), triangleCapacity: UInt32(triangles.triangleCapacity),
                                 seed: UInt32(truncatingIfNeeded: inputSeed.value ?? 0))
 
+        let scanScratch = try Self.makeScanScratch(count: triangles.triangleCapacity, allocator: allocator)
+
         guard let encoder = commandBuffer.makeComputeCommandEncoder() else
         {
             throw FabricError(.execution(.gpu), severity: .recoverable, message: "Unable to encode Points On Geometry")
@@ -160,8 +162,8 @@ public final class PointsOnGeometryNode: Node
             encoder.setBuffer(cumulativeAreas, offset: 0, index: 1)
             triangles.bind(encoder: encoder, firstBuffer: 2, placeholder: placeholder)
             BaseGPUPointsNode.dispatchPerPoint(encoder, pipeline: pipelines[0], count: triangles.triangleCapacity)
-            try Self.encodeInclusiveScan(cumulativeAreas, count: triangles.triangleCapacity, encoder: encoder,
-                                         scan: pipelines[2], addOffsets: pipelines[3], allocator: allocator)
+            Self.encodeInclusiveScan(cumulativeAreas, count: triangles.triangleCapacity, scratch: scanScratch[...], encoder: encoder,
+                                     scan: pipelines[2], addOffsets: pipelines[3])
         }
 
         encoder.setComputePipelineState(pipelines[1])
@@ -192,14 +194,30 @@ public final class PointsOnGeometryNode: Node
 
     static let scanBlock = 1024
 
+    /// The block totals for each level of a scan of `count` elements, allocated before the encoder
+    /// opens so a failed allocation can't leave it open.
+    static func makeScanScratch(count: Int, allocator: GPUAllocator) throws -> [MTLBuffer]
+    {
+        var scratch: [MTLBuffer] = []
+        var remaining = count
+        repeat
+        {
+            let groups = (remaining + scanBlock - 1) / scanBlock
+            scratch.append(try allocator.makeBuffer(length: max(groups, 1) * 4, memoryClass: .gpuOnly, label: "Points On Geometry Scan"))
+            remaining = groups
+        } while remaining > 1
+        return scratch
+    }
+
     /// Inclusive prefix sum of `count` floats in `buffer`, in place: per block of 1024, then the
     /// blocks' totals scanned the same way (recursively), then each block's offset added back.
-    static func encodeInclusiveScan(_ buffer: MTLBuffer, count: Int, encoder: MTLComputeCommandEncoder,
-                                    scan: MTLComputePipelineState, addOffsets: MTLComputePipelineState,
-                                    allocator: GPUAllocator) throws
+    /// `scratch` holds the block totals for each level, from `makeScanScratch`.
+    static func encodeInclusiveScan(_ buffer: MTLBuffer, count: Int, scratch: ArraySlice<MTLBuffer>,
+                                    encoder: MTLComputeCommandEncoder,
+                                    scan: MTLComputePipelineState, addOffsets: MTLComputePipelineState)
     {
+        guard let sums = scratch.first else { return }
         let groups = (count + scanBlock - 1) / scanBlock
-        let sums = try allocator.makeBuffer(length: max(groups, 1) * 4, memoryClass: .gpuOnly, label: "Points On Geometry Scan")
         var length = UInt32(count)
         let threadgroup = MTLSize(width: 256, height: 1, depth: 1)
 
@@ -210,7 +228,7 @@ public final class PointsOnGeometryNode: Node
         encoder.dispatchThreadgroups(MTLSize(width: groups, height: 1, depth: 1), threadsPerThreadgroup: threadgroup)
 
         guard groups > 1 else { return }
-        try encodeInclusiveScan(sums, count: groups, encoder: encoder, scan: scan, addOffsets: addOffsets, allocator: allocator)
+        encodeInclusiveScan(sums, count: groups, scratch: scratch.dropFirst(), encoder: encoder, scan: scan, addOffsets: addOffsets)
 
         encoder.setComputePipelineState(addOffsets)
         encoder.setBuffer(buffer, offset: 0, index: 0)

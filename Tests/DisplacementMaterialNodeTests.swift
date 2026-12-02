@@ -40,7 +40,7 @@ struct DisplacementMaterialNodeTests {
         #expect(transform.value == .textureVerticalFlip)
         #expect(node.material.parameters.params.count == 8)
         #expect(Set(node.material.parameters.params.map(\.label)).count == 8)
-        #expect(node.ports.count == 12)
+        #expect(node.ports.count == 14)
         #expect(node.inputPointSize == nil)
         node.setSettings(MaterialSettings(pointSprite: .disc))
         let size = try #require(node.inputPointSize)

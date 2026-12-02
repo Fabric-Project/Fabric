@@ -209,10 +209,10 @@ struct ParticleStreamTests
         }
     }
 
-    private func pointsGraph(_ harness: GraphExecutionTestHarness, settings: PointsSettings = .positionsOnly) -> (Graph, PointsNode, PointsRecorder)
+    private func pointsGraph(_ harness: GraphExecutionTestHarness, settings: PointsSettings = .positionsOnly) -> (Graph, ComposePointsNode, PointsRecorder)
     {
         let graph = Graph(context: harness.context)
-        let points = PointsNode(context: harness.context, settings: settings)
+        let points = ComposePointsNode(context: harness.context, settings: settings)
         let recorder = PointsRecorder(context: harness.context)
         graph.addNode(points)
         graph.addNode(recorder)
@@ -283,7 +283,7 @@ struct ParticleStreamTests
         let emit = StreamEmitNode(context: harness.context, settings: StreamListSettings(streams: [StreamKernelField(name: "position", elementType: .Vector3)]))
         let current = try #require(emit.findPort(named: StreamEmitNode.currentPrefix + "position.Vector 3") as NodePort<GPUStream<simd_float3>>?)
         let new = try #require(emit.findPort(named: StreamEmitNode.newPrefix + "position.Vector 3") as NodePort<GPUStream<simd_float3>>?)
-        let points = PointsNode(context: harness.context)
+        let points = ComposePointsNode(context: harness.context)
         let recorder = PointsRecorder(context: harness.context)
         for node in [emit, points, recorder] as [Node] { graph.addNode(node) }
         graph.connect(try #require(emit.findPort(named: StreamEmitNode.outputPrefix + "position.Vector 3") as Fabric.Port?), to: points.inputPositions)
@@ -303,7 +303,7 @@ struct ParticleStreamTests
     func pointsPreviousPositionsInput() throws
     {
         guard let harness = GraphExecutionTestHarness(renderWidth: 16, renderHeight: 16) else { return }
-        let wiredSettings = PointsSettings(hasNormals: false, hasColors: false, hasSizes: false, hasTexcoords: false, hasStrips: false,
+        let wiredSettings = PointsSettings(hasNormals: false, hasColors: false, hasSizes: false, hasTexcoords: false, hasScales: false, hasRotations: false, hasStrips: false,
                                            customAttributes: [], tracksMotion: true, hasPreviousPositions: true)
         let (graph, points, recorder) = pointsGraph(harness, settings: wiredSettings)
         let previous = try stream(line([-1, -2]), harness)
@@ -313,7 +313,7 @@ struct ParticleStreamTests
         #expect(recorder.recorded.last??.attribute(.previousPosition) === previous.attribute)
 
         let (untracked, untrackedPoints, untrackedRecorder) = pointsGraph(harness, settings: PointsSettings(
-            hasNormals: false, hasColors: false, hasSizes: false, hasTexcoords: false, hasStrips: false, customAttributes: [], tracksMotion: false))
+            hasNormals: false, hasColors: false, hasSizes: false, hasTexcoords: false, hasScales: false, hasRotations: false, hasStrips: false, customAttributes: [], tracksMotion: false))
         untrackedPoints.inputPositions.value = try stream(line([0, 1]), harness)
         try run(untracked, frames: 1, harness)
         #expect(untrackedRecorder.recorded.last??.attribute(.previousPosition) == nil)

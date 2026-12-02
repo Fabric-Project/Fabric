@@ -49,7 +49,7 @@ public final class InsideGeometryNode: Node
     private let kernel = ComputeKernel()
     private var placeholder: MTLBuffer?
     private var layoutScratch = ContiguousArray<StreamKernel.Layout>()
-    private var failure: String? { didSet { if failure != oldValue { subtitleSubject.send() } } }
+    private var failure: String? { didSet { if failure != oldValue { invalidatePresentation() } } }
 
     /// The pose last read: Transform Pieces poses the same geometry object again when only its
     /// transforms change, so a new pose is noticed by its palette's version, not a new input.

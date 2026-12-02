@@ -69,6 +69,8 @@ open class BaseMaterialNode : Node
             ("inputWriteDepth", ParameterPort(parameter:BoolParameter("Write Depth", true, .button, "When enabled, writes depth values to the depth buffer") ) ),
             ("inputDepthTest", ParameterPort(parameter:BoolParameter("Depth Test", true, .button, "When enabled, performs depth testing against existing geometry") ) ),
             ("inputBlending", ParameterPort(parameter:StringParameter("Blending Mode", "Disabled", ["Disabled", "Alpha", "Additive", "Subtractive"], .dropdown, "Blending mode for combining with background pixels") ) ),
+            ("inputShadowAlpha", ParameterPort(parameter:StringParameter("Shadow Alpha", "Automatic", ["Automatic", "Opaque", "Cutoff", "Hashed"], .dropdown, "How alpha shapes the shadow this material casts. Opaque casts everywhere it draws; Cutoff casts and draws only where alpha reaches the cutoff; Hashed casts with a chance equal to alpha, for soft, partial shadows. Automatic is Hashed with Alpha blending, Cutoff for disc and image points, and Opaque otherwise") ) ),
+            ("inputShadowAlphaCutoff", ParameterPort(parameter:FloatParameter("Shadow Alpha Cutoff", 0.5, 0.0, 1.0, .slider, "With Cutoff, pixels whose alpha is below this neither draw nor cast a shadow") ) ),
             ("outputMaterial",  NodePort<Satin.Material>(name: "Material", kind: .Outlet, description: "The configured material")),
         ]
     }
@@ -78,6 +80,8 @@ open class BaseMaterialNode : Node
     public var inputWriteDepth:ParameterPort<Bool>          { port(named: "inputWriteDepth") }
     public var inputDepthTest:ParameterPort<Bool>           { port(named: "inputDepthTest") }
     public var inputBlending:ParameterPort<String>          { port(named: "inputBlending") }
+    public var inputShadowAlpha:ParameterPort<String>       { port(named: "inputShadowAlpha") }
+    public var inputShadowAlphaCutoff:ParameterPort<Float>  { port(named: "inputShadowAlphaCutoff") }
     public var outputMaterial:NodePort<Satin.Material>            { port(named: "outputMaterial") }
     
     open var material: Satin.Material {
@@ -95,7 +99,7 @@ open class BaseMaterialNode : Node
             rebuildPointSpritePorts()
             pointSpriteNeedsApply = true
             markDirty()
-            subtitleSubject.send()
+            invalidatePresentation()
             performOnMainAsync { [weak self] in self?._materialSettingsModelStorage?.refreshFromNode() }
         }
     }
@@ -307,8 +311,17 @@ open class BaseMaterialNode : Node
             shouldOutput = true
         }
         
-        if self.evaluatePointSprite(material: material)
+        let pointSpriteChanged = self.evaluatePointSprite(material: material)
+        if pointSpriteChanged
         {
+            shouldOutput = true
+        }
+
+        // Automatic follows blending and the point sprite, so any of them changing resolves it again.
+        if self.inputShadowAlpha.valueDidChange || self.inputShadowAlphaCutoff.valueDidChange
+            || self.inputBlending.valueDidChange || pointSpriteChanged
+        {
+            material.shadowAlpha = self.shadowAlpha()
             shouldOutput = true
         }
 
@@ -332,6 +345,28 @@ open class BaseMaterialNode : Node
         }
      }
     
+    /// The shadow alpha the inputs choose; Automatic picks it from blending and the point sprite.
+    private func shadowAlpha() -> ShadowAlpha
+    {
+        let cutoff = self.inputShadowAlphaCutoff.value ?? 0.5
+        switch self.inputShadowAlpha.value
+        {
+        case "Opaque":
+            return .opaque
+
+        case "Cutoff":
+            return .cutoff(cutoff)
+
+        case "Hashed":
+            return .hashed
+
+        default:
+            if self.inputBlending.value == "Alpha" { return .hashed }
+            if self.pointSprite == .disc || self.pointSprite == .image { return .cutoff(cutoff) }
+            return .opaque
+        }
+    }
+
     private func blendingMode() -> Blending
     {
         switch self.inputBlending.value

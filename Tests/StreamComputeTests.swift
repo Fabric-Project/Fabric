@@ -186,7 +186,7 @@ struct StreamComputeTests
         let input = try #require(compute.findPort(named: "inputStream.seed.Vector 3") as NodePort<GPUStream<simd_float3>>?)
         input.value = try stream(ContiguousArray([simd_float3(1, 0, 0), simd_float3(2, 0, 0)]), harness)
 
-        let split = PointsToStreamsNode(context: harness.context)
+        let split = DecomposePointsNode(context: harness.context)
         graph.addNode(compute)
         graph.addNode(split)
         graph.connect(compute.outputPoints, to: split.inputPoints)

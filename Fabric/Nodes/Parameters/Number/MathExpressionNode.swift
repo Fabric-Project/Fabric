@@ -483,7 +483,7 @@ public class MathExpressionNode: Node
                      : errors.map(\.message).joined(separator: "\n"))
 
         self.performOnMainAsync { [weak self] in self?._settingsModelStorage?.refreshFromNode() }
-        self.subtitleSubject.send()
+        self.invalidatePresentation()
     }
 
     /// Diff the compiled interface against the current dynamic ports, adding,

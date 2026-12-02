@@ -11,7 +11,7 @@ import simd
 /// Strokes points into ribbon geometry, on the GPU or the CPU, for a Mesh with any material.
 ///
 /// The GPU tessellator strokes any points with no readback, including ones a GPU pass wrote. The
-/// CPU tessellator is Stroke Geometry's, for points built on the CPU, such as the Points node's,
+/// CPU tessellator is Stroke Geometry's, for points built on the CPU, such as Compose Points',
 /// and the only one that makes pieces. The two are a best-effort match: same inputs, near-same
 /// pictures.
 public final class PointsToLineGeometryNode: BaseGeometryNode
@@ -19,7 +19,7 @@ public final class PointsToLineGeometryNode: BaseGeometryNode
     override public class var name: String { "Points to Line Geometry" }
     override public class var nodeExecutionMode: Node.ExecutionMode { .Processor }
     override public class var nodeTimeMode: Node.TimeMode { .None }
-    override public class var nodeDescription: String { "Strokes points into ribbon geometry, one ribbon per strip, with joins, caps, trim, dashes and texture. GPU strokes any points with no readback; CPU strokes points built on the CPU, like Stroke Geometry, and makes pieces. Sizes multiply the width and Colors carry along. Connect the geometry to a Mesh, with any material." }
+    override public class var nodeDescription: String { "Strokes points into ribbon geometry, one ribbon per strip, with joins, caps, trim, dashes and texture. GPU strokes any points with no readback; CPU strokes points built on the CPU, like Stroke Geometry, and makes pieces. Sizes multiply the width, Colors blend along each line, and Normals, or else Rotations, set the way each point's ribbon faces, so it can twist and flutter. Connect the geometry to a Mesh, with any material." }
 
     static let tessellatorGPU = "GPU"
     static let tessellatorCPU = "CPU"
@@ -27,7 +27,7 @@ public final class PointsToLineGeometryNode: BaseGeometryNode
     override public class func registerPorts(context: Context) -> [(name: String, port: Port)]
     {
         [
-            ("inputPoints", NodePort<Satin.Points>(name: "Points", kind: .Inlet, description: "The points to stroke, along their strips")),
+            ("inputPoints", NodePort<Satin.Points>(name: "Points", kind: .Inlet, description: "The points to stroke, along their strips. Each point's size multiplies the width, its color blends toward the next, and its normal, or else its rotation turning +z, is the way its ribbon faces")),
             ("inputTessellator", ParameterPort(parameter: StringParameter("Tessellator", Self.tessellatorGPU, [Self.tessellatorGPU, Self.tessellatorCPU], .dropdown, "GPU strokes any points with no readback. CPU strokes points built on the CPU, and makes pieces"))),
             ("inputWidth", ParameterPort(parameter: FloatParameter("Width", 0.1, .inputfield, "Ribbon width in world units"))),
             ("inputJoin", ParameterPort(parameter: StringParameter("Join", "Round", StrokeGeometryNode.joinTitles, .dropdown, "The shape where two segments meet"))),
@@ -84,7 +84,7 @@ public final class PointsToLineGeometryNode: BaseGeometryNode
     override public func enableExecution(renderer: GraphRenderer) throws
     {
         kernel.compile(source: GPUStrokeTessellation.source, functionNames: GPUStrokeTessellation.functionNames, device: context.device)
-        subtitleSubject.send()
+        invalidatePresentation()
         try super.enableExecution(renderer: renderer)
     }
 
@@ -105,7 +105,7 @@ public final class PointsToLineGeometryNode: BaseGeometryNode
     {
         guard status != executionStatus else { return }
         executionStatus = status
-        subtitleSubject.send()
+        invalidatePresentation()
     }
 
     override public func execute(renderer: GraphRenderer,
@@ -147,12 +147,21 @@ public final class PointsToLineGeometryNode: BaseGeometryNode
                      roundResolution: inputRoundResolution.value ?? 8)
     }
 
+    private static let indexedPointsMessage = "These points connect by an index list, which has no line order to follow. Give them strips, or none, to stroke them."
+
     /// Stroke Geometry's tessellator, for points the CPU wrote.
     private func strokeOnCPU(_ points: Satin.Points) -> Bool
     {
         guard let strokes = Stroke.strokes(from: points, style: style, closesAll: inputClosed.value ?? false) else
         {
-            setExecutionStatus(.error("These points were written on the GPU, so only the GPU tessellator can stroke them."))
+            if case .indexed = points.topology
+            {
+                setExecutionStatus(.error(Self.indexedPointsMessage))
+            }
+            else
+            {
+                setExecutionStatus(.error("These points were written on the GPU, so only the GPU tessellator can stroke them."))
+            }
             return false
         }
         setExecutionStatus(nil)
@@ -204,6 +213,10 @@ public final class PointsToLineGeometryNode: BaseGeometryNode
         {
             throw FabricError(.execution(.failed), severity: .recoverable,
                               message: "Points to Line Geometry can't read these points' \(attribute) attribute: it needs floats.")
+        }
+        catch GPUStrokeTessellation.TessellationError.unsupportedTopology
+        {
+            throw FabricError(.execution(.failed), severity: .recoverable, message: Self.indexedPointsMessage)
         }
         catch GPUStrokeTessellation.TessellationError.tooManyVertices(let vertexCount)
         {

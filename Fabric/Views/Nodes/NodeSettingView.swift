@@ -22,7 +22,6 @@ struct NodeSettingView: View
             {
                 Text("\(nodeViewModel.title) Settings")
                     .lineLimit(1)
-                    .font(.system(size: 10))
                     .bold()
 
                 Spacer()
@@ -30,7 +29,6 @@ struct NodeSettingView: View
                 Button("Close", systemImage: "x.circle") {
                     nodeViewModel.showSettings = false
                 }
-                .controlSize(.small)
             }
 
             if nodeViewModel.providesSettingsView()
@@ -56,6 +54,8 @@ struct NodeSettingView: View
                 Spacer()
             }
         }
+        .font(.system(size: 10))
+        .controlSize(.small)
         .padding()
         .frame(width: size.width, height: size.height)
         .clipShape(

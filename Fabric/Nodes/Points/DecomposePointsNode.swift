@@ -1,5 +1,5 @@
 //
-//  PointsToStreamsNode.swift
+//  DecomposePointsNode.swift
 //  Fabric
 //
 
@@ -11,13 +11,13 @@ import simd
 
 /// Splits published Points into streams without copying: each stream is the attribute's own buffer.
 /// Points a GPU pass counted give streams that carry that count, so nothing reads past it.
-public final class PointsToStreamsNode: Node
+public final class DecomposePointsNode: Node
 {
-    override public class var name: String { "Points to Streams" }
+    override public class var name: String { "Decompose Points" }
     override public class var nodeType: Node.NodeType { .Streams }
     override public class var nodeExecutionMode: Node.ExecutionMode { .Processor }
     override public class var nodeTimeMode: Node.TimeMode { .None }
-    override public class var nodeDescription: String { "Splits points into streams without copying them: positions, and the normals, colors, sizes, texture coordinates, custom attributes and strips its settings add. An attribute the points don't carry outputs nothing." }
+    override public class var nodeDescription: String { "Splits points into streams without copying them: positions, and the normals, colors, sizes, texture coordinates, scales, rotations, custom attributes and strips its settings add. An attribute the points don't carry outputs nothing. Spherical harmonics can't be a stream, so they stay with the points. Inverse of Compose Points." }
 
     override public class func registerPorts(context: Context) -> [(name: String, port: Port)]
     {
@@ -34,6 +34,8 @@ public final class PointsToStreamsNode: Node
     private static let colorsPortName = "outputColors"
     private static let sizesPortName = "outputSizes"
     private static let texcoordsPortName = "outputTexcoords"
+    private static let scalesPortName = "outputScales"
+    private static let rotationsPortName = "outputRotations"
     private static let stripStartsPortName = "outputStripStarts"
     private static let stripLengthsPortName = "outputStripLengths"
     private static let stripsClosedPortName = "outputStripsClosed"
@@ -105,6 +107,8 @@ public final class PointsToStreamsNode: Node
         if settings.hasColors { wanted.append((Self.colorsPortName, "Colors", .Stream(elementType: .Vector4), "One color per point")) }
         if settings.hasSizes { wanted.append((Self.sizesPortName, "Sizes", .Stream(elementType: .Float), "One size per point")) }
         if settings.hasTexcoords { wanted.append((Self.texcoordsPortName, "Texture Coordinates", .Stream(elementType: .Vector2), "One texture coordinate per point")) }
+        if settings.hasScales { wanted.append((Self.scalesPortName, "Scales", .Stream(elementType: .Vector3), "One scale per point, along each axis")) }
+        if settings.hasRotations { wanted.append((Self.rotationsPortName, "Rotations", .Stream(elementType: .Vector4), "One orientation per point, a unit quaternion x y z w")) }
         for attribute in settings.customAttributes
         {
             wanted.append((Self.customPortName(attribute), attribute.name, Self.streamType(components: attribute.components),
@@ -120,7 +124,7 @@ public final class PointsToStreamsNode: Node
 
         let wantedNames = Set(wanted.map({ $0.name }))
         let dynamicNames = [Self.normalsPortName, Self.colorsPortName, Self.sizesPortName, Self.texcoordsPortName,
-                            Self.stripStartsPortName, Self.stripLengthsPortName, Self.stripsClosedPortName, Self.indicesPortName]
+                            Self.scalesPortName, Self.rotationsPortName, Self.stripStartsPortName, Self.stripLengthsPortName, Self.stripsClosedPortName, Self.indicesPortName]
         for port in ports
         {
             guard let registryName = registryKey(of: port),
@@ -129,9 +133,11 @@ public final class PointsToStreamsNode: Node
             if !wantedNames.contains(registryName) { removePort(port) }
         }
 
-        for port in wanted where findPort(named: port.name) == nil
+        // A kept port of another type, such as one saved before its type changed, is retyped on its id.
+        for port in wanted
         {
-            addDynamicPort(port.portType.makeFreshPort(name: port.displayName, kind: .Outlet, description: port.description), name: port.name)
+            addOrReplaceDynamicPortPreservingIdentity(name: port.name, displayName: port.displayName, portType: port.portType,
+                                                      kind: .Outlet, description: port.description)
         }
 
         let order = ["inputPoints", "outputPositions"] + wanted.map({ $0.name })
@@ -150,7 +156,7 @@ public final class PointsToStreamsNode: Node
     {
         guard status != executionStatus else { return }
         executionStatus = status
-        subtitleSubject.send()
+        invalidatePresentation()
     }
 
     // MARK: Execute
@@ -193,6 +199,14 @@ public final class PointsToStreamsNode: Node
         {
             sendStream(points?.attribute(.texcoord), count: count, as: simd_float2.self, portName: Self.texcoordsPortName, displayName: "Texture Coordinates", mismatched: &mismatched)
         }
+        if settings.hasScales
+        {
+            sendStream(points?.attribute(.scale), count: count, as: simd_float3.self, portName: Self.scalesPortName, displayName: "Scales", mismatched: &mismatched)
+        }
+        if settings.hasRotations
+        {
+            sendStream(points?.attribute(.rotation), count: count, as: simd_float4.self, portName: Self.rotationsPortName, displayName: "Rotations", mismatched: &mismatched)
+        }
         for custom in settings.customAttributes
         {
             let attribute = points?.attribute(.custom(custom.name))
@@ -210,7 +224,16 @@ public final class PointsToStreamsNode: Node
             sendStrips(points?.topology)
         }
 
-        setExecutionStatus(mismatched.isEmpty ? nil : .warning("\(mismatched.joined(separator: ", ")) can't be read as the type set here"))
+        // Spherical harmonics are wider than any stream: they stay with the Points.
+        let unstreamable = points?.attribute(.sh) == nil ? nil : "The points' spherical harmonics (sh) can't be a stream, so Points composed from these streams draw without them"
+        if !mismatched.isEmpty
+        {
+            setExecutionStatus(.warning("\(mismatched.joined(separator: ", ")) can't be read as the type set here"))
+        }
+        else
+        {
+            setExecutionStatus(unstreamable.map { .warning($0) })
+        }
     }
 
     /// Sends `attribute` as a stream on `portName`, or nothing when the points lack it. An attribute
@@ -240,7 +263,7 @@ public final class PointsToStreamsNode: Node
     }
 
     /// The points' topology as it is: strips as their starts, lengths and closings, indexed points as
-    /// their indices, and points in order as all empty. Streams to Points makes the same topology back.
+    /// their indices, and points in order as all empty. Compose Points makes the same topology back.
     private func sendStrips(_ topology: PointTopology?)
     {
         guard let startsPort = findPort(named: Self.stripStartsPortName) as NodePort<ContiguousArray<Int>>?,
@@ -251,7 +274,8 @@ public final class PointsToStreamsNode: Node
 
         switch topology
         {
-        case .none:
+        case .none, .gpuStrips?:
+            // GPU topology cannot be exposed as CPU arrays without an explicit readback.
             startsPort.send(nil)
             lengthsPort.send(nil)
             closedPort.send(nil)
@@ -288,9 +312,9 @@ public final class PointsToStreamsNode: Node
             }
         }
 
-        private weak var node: PointsToStreamsNode?
+        private weak var node: DecomposePointsNode?
 
-        init(node: PointsToStreamsNode)
+        init(node: DecomposePointsNode)
         {
             self.node = node
             self.settings = node.pointsSettings
@@ -329,7 +353,7 @@ public final class PointsToStreamsNode: Node
 
 struct PointsToStreamsSettingsView: View
 {
-    @Bindable var model: PointsToStreamsNode.SettingsModel
+    @Bindable var model: DecomposePointsNode.SettingsModel
 
     var body: some View
     {

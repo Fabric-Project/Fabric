@@ -55,8 +55,8 @@ struct ColorArrayStreamTests
         let colorStream = ArrayToStreamNode(context: context, strategy: PortType.Vector4)
         let positionRange = ArrayRangeInterpolateNode(context: context, portType: .Vector3)
         let positionStream = ArrayToStreamNode(context: context, strategy: PortType.Vector3)
-        let points = PointsNode(context: context, settings: PointsSettings(hasNormals: false, hasColors: true, hasSizes: false,
-                                                                           hasTexcoords: false, hasStrips: false, customAttributes: []))
+        let points = ComposePointsNode(context: context, settings: PointsSettings(hasNormals: false, hasColors: true, hasSizes: false,
+                                                                           hasTexcoords: false, hasScales: false, hasRotations: false, hasStrips: false, customAttributes: []))
         let consumer = PointsConsumer(context: context)
         for node in [fromColor, toColor, range, colorStream, positionRange, positionStream, points, consumer] as [Node]
         {
@@ -90,8 +90,8 @@ struct ColorArrayStreamTests
         let colorStream = ArrayToStreamNode(context: context, strategy: PortType.Float)
         let positionRange = ArrayRangeInterpolateNode(context: context, portType: .Vector3)
         let positionStream = ArrayToStreamNode(context: context, strategy: PortType.Vector3)
-        let points = PointsNode(context: context, settings: PointsSettings(hasNormals: false, hasColors: true, hasSizes: false,
-                                                                           hasTexcoords: false, hasStrips: false, customAttributes: []))
+        let points = ComposePointsNode(context: context, settings: PointsSettings(hasNormals: false, hasColors: true, hasSizes: false,
+                                                                           hasTexcoords: false, hasScales: false, hasRotations: false, hasStrips: false, customAttributes: []))
         let consumer = PointsConsumer(context: context)
         for node in [fromColor, toColor, range, colorStream, positionRange, positionStream, points, consumer] as [Node]
         {

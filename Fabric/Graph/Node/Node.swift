@@ -114,7 +114,7 @@ open class Node : Codable, Equatable, Identifiable, Hashable, Copyable, CustomDe
         didSet
         {
             if userName?.isEmpty == true { userName = nil }
-            subtitleSubject.send()
+            invalidatePresentation()
         }
     }
     
@@ -201,9 +201,17 @@ open class Node : Codable, Equatable, Identifiable, Hashable, Copyable, CustomDe
     /// Fires whenever the port list changes (addDynamicPort / removePort).
     internal let portsChangedSubject = PassthroughSubject<Void, Never>()
 
-    /// Fires whenever state feeding `title`, `subtitle` or `status` changes.
-    /// NodeViewModel subscribes and refreshes its observable title row mirrors.
+    /// Fires whenever state feeding `title`, `subtitle` or `status` changes. Sent only by
+    /// `invalidatePresentation()`; NodeViewModel subscribes and refreshes its observable title row mirrors.
     internal let subtitleSubject = PassthroughSubject<Void, Never>()
+
+    /// Call whenever state feeding `deriveTitle()`, `deriveSubtitle()` or `deriveStatuses()` changes,
+    /// from any thread, so the editor shows the new title row and statuses. Plugins and core nodes
+    /// alike; it does nothing until a view shows the node.
+    public final func invalidatePresentation()
+    {
+        subtitleSubject.send()
+    }
 
     // Dirty Handling
     private var inputsAreDirty = true
@@ -474,6 +482,36 @@ open class Node : Codable, Equatable, Identifiable, Hashable, Copyable, CustomDe
             } else {
                 self.graph?.connect(connected, to: replacement)
             }
+        }
+    }
+
+    /// The rebuild step for one port: a port of the wanted type is left alone;
+    /// one of another type is replaced (see `Node.replacePort`) by a fresh port
+    /// of the wanted type on the same id; a missing port is added.
+    public func addOrReplaceDynamicPortPreservingIdentity(name registryName: String,
+                                                          displayName: String,
+                                                          portType: PortType,
+                                                          kind: PortKind,
+                                                          description: String)
+    {
+        if let existing: Port = findPort(named: registryName), existing.portType != portType
+        {
+            replacePort(existing, with: portType.makeFreshPort(name: displayName,
+                                                                kind: kind,
+                                                                description: description,
+                                                                id: existing.id))
+        }
+
+        if findPort(named: registryName) == nil
+        {
+            addDynamicPort(
+                portType.makeFreshPort(
+                    name: displayName,
+                    kind: kind,
+                    description: description
+                ),
+                name: registryName
+            )
         }
     }
 

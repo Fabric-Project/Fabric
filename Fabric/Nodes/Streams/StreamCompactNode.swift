@@ -126,7 +126,7 @@ public final class StreamCompactNode: Node
     {
         kernel.compile(source: Self.generatedSource(for: listSettings.streams), functionNames: Self.functionNames, device: context.device)
         kernelChanged = true
-        subtitleSubject.send()
+        invalidatePresentation()
     }
 
     override public func enableExecution(renderer: GraphRenderer) throws
@@ -276,13 +276,29 @@ public final class StreamCompactNode: Node
     }
     """
 
-    /// Scans `count` uints in `buffer` in place. Binds buffers 0 to 2, which the caller rebinds after.
-    private static func encodeInclusiveScan(_ buffer: MTLBuffer, count: Int, encoder: MTLComputeCommandEncoder,
-                                            scan: MTLComputePipelineState, addOffsets: MTLComputePipelineState,
-                                            allocator: GPUAllocator) throws
+    /// The block totals for each level of a scan of `count` elements, allocated before the encoder
+    /// opens so a failed allocation can't leave it open.
+    private static func makeScanScratch(count: Int, allocator: GPUAllocator) throws -> [MTLBuffer]
     {
+        var scratch: [MTLBuffer] = []
+        var remaining = count
+        repeat
+        {
+            let groups = (remaining + scanBlock - 1) / scanBlock
+            scratch.append(try allocator.makeBuffer(length: max(groups, 1) * 4, memoryClass: .gpuOnly, label: "Stream Compact Scan"))
+            remaining = groups
+        } while remaining > 1
+        return scratch
+    }
+
+    /// Scans `count` uints in `buffer` in place, with `scratch` from `makeScanScratch`. Binds buffers
+    /// 0 to 2, which the caller rebinds after.
+    private static func encodeInclusiveScan(_ buffer: MTLBuffer, count: Int, scratch: ArraySlice<MTLBuffer>,
+                                            encoder: MTLComputeCommandEncoder,
+                                            scan: MTLComputePipelineState, addOffsets: MTLComputePipelineState)
+    {
+        guard let sums = scratch.first else { return }
         let groups = (count + scanBlock - 1) / scanBlock
-        let sums = try allocator.makeBuffer(length: max(groups, 1) * 4, memoryClass: .gpuOnly, label: "Stream Compact Scan")
         var length = UInt32(count)
         let threadgroup = MTLSize(width: 256, height: 1, depth: 1)
 
@@ -293,7 +309,7 @@ public final class StreamCompactNode: Node
         encoder.dispatchThreadgroups(MTLSize(width: groups, height: 1, depth: 1), threadsPerThreadgroup: threadgroup)
 
         guard groups > 1 else { return }
-        try encodeInclusiveScan(sums, count: groups, encoder: encoder, scan: scan, addOffsets: addOffsets, allocator: allocator)
+        encodeInclusiveScan(sums, count: groups, scratch: scratch.dropFirst(), encoder: encoder, scan: scan, addOffsets: addOffsets)
 
         encoder.setComputePipelineState(addOffsets)
         encoder.setBuffer(buffer, offset: 0, index: 0)
@@ -338,6 +354,8 @@ public final class StreamCompactNode: Node
             outputBufferScratch.append(try allocator.makeBuffer(length: capacity * output.storage.byteStride, memoryClass: .gpuOnly, label: output.label))
         }
 
+        let scanScratch = try Self.makeScanScratch(count: capacity, allocator: allocator)
+
         // Fresh buffers hold nothing until the kernels run, so with no encoder nothing is published.
         guard let encoder = commandBuffer.makeComputeCommandEncoder() else
         {
@@ -364,7 +382,7 @@ public final class StreamCompactNode: Node
         StreamKernel.bind(inputs, encoder: encoder, firstBuffer: 3 + resolvedOutputs.count, placeholder: placeholder, layouts: &layoutScratch)
 
         BaseGPUPointsNode.dispatchPerPoint(encoder, pipeline: pipelines[0], count: capacity)
-        try Self.encodeInclusiveScan(places, count: capacity, encoder: encoder, scan: pipelines[2], addOffsets: pipelines[3], allocator: allocator)
+        Self.encodeInclusiveScan(places, count: capacity, scratch: scanScratch[...], encoder: encoder, scan: pipelines[2], addOffsets: pipelines[3])
         bindPassBuffers()
         BaseGPUPointsNode.dispatchPerPoint(encoder, pipeline: pipelines[1], count: capacity)
         encoder.endEncoding()

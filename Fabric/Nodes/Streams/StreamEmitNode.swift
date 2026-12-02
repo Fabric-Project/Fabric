@@ -112,7 +112,7 @@ public final class StreamEmitNode: Node
     {
         kernel.compile(source: Self.generatedSource(for: listSettings.streams), functionNames: ["streamEmitKernel"], device: context.device)
         kernelChanged = true
-        subtitleSubject.send()
+        invalidatePresentation()
     }
 
     override public func enableExecution(renderer: GraphRenderer) throws

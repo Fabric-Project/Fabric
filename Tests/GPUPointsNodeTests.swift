@@ -103,7 +103,7 @@ struct GPUPointsNodeTests
         node.inputCount.value = 1_000
         let points = try #require(try executeUntilPublished(node, harness))
         #expect(points.count == 1_000)
-        #expect(points.slots.map { $0.index } == [.Position, .Color, .PointSize])
+        #expect(AttributeBindings.bindings(for: points).map(\.index) == [.Position, .Color, .PointSize])
         if case .known = points.bounds { Issue.record("GPU-written points have unknown bounds") }
 
         // Acceptance: Points Compute → Points Geometry → Mesh + Basic Color draws.

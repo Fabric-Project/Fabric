@@ -44,7 +44,7 @@ public final class ImageToStreamNode: Node
     {
         kernel.compile(source: Self.kernelSource, functionNames: ["imageToStreamKernel"], device: context.device)
         kernelChanged = true
-        subtitleSubject.send()
+        invalidatePresentation()
         try super.enableExecution(renderer: renderer)
     }
 

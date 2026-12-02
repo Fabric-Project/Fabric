@@ -17,6 +17,7 @@ A list of Nodes (planned and implemented) for Fabric.
 - [x] Displace (Luminosity / RGB Based Displacement shader)
 - [x] MatCap (shading from a lit-sphere image, no lights)
 - Every material's Settings choose its Point Sprite: None (default, no sprite controls), Square, Disc (soft round points) or Image (an image on each point); Point Size appears beside the sprite controls when enabled; meshes of triangles are unaffected
+- Every material's Shadow Alpha input chooses how alpha shapes its shadow: Automatic (default: Hashed with Alpha blending, Cutoff for disc and image points, Opaque otherwise), Opaque, Cutoff (casts and draws only where alpha reaches Shadow Alpha Cutoff) or Hashed (casts with a chance equal to alpha, for soft, partial shadows); disc and image points cast shadows of their own shape
 
 # Geometry
 
@@ -44,7 +45,8 @@ A list of Nodes (planned and implemented) for Fabric.
 - [x] Tesselated Text (2D)
 - [x] Extruded Text (3D)
 - [x] Stroke Geometry
-- [x] Points (streams → published points without copying, with optional normals, colors, sizes, texture coordinates, custom attributes and topology; equal counts, a GPU count draws indirectly)
+- [x] Compose Points (streams → published points without copying, with optional normals, colors, sizes, texture coordinates, scales, rotations, custom attributes and topology; equal counts, a GPU count draws indirectly)
+- [x] Set Point Attribute (adds or replaces one attribute of published points with a stream, without copying: a canonical attribute takes its own stream type, a custom one a name and 1 to 4 components; one element per point)
 - [x] Points Geometry (published points → geometry, as points, lines or triangles)
 - [x] Points Compute (a Metal function writes points every frame on the GPU, reading stream inputs; count from Count or an input)
 - [x] Points On Geometry (random points spread evenly over a mesh's surface by area, with normals, texture coordinates and triangle indices; seeded)
@@ -53,7 +55,9 @@ A list of Nodes (planned and implemented) for Fabric.
 - [x] Points to Line Geometry (points → ribbon geometry, GPU or CPU tessellator: joins, caps, trim, dashes, texture modes, layer depth, bent normals; pieces on the CPU)
 - [x] Array to Stream (array → typed GPU stream; Int clamps to 32 bits)
 - [x] Stream to Array (stream → array readback, Same Frame waits or Next Frame delivers later)
-- [x] Points to Streams (published points → streams without copying; a GPU count travels with every stream)
+- [x] Decompose Points (published points → streams without copying, scales and rotations included; a GPU count travels with every stream; spherical harmonics stay with the points)
+- [x] Point Index (published points → each point's index and its 0 to 1 fraction as Float streams; a GPU count travels with both, and Fraction spans only the counted points)
+- [x] Get Point Attribute (one attribute of published points → a stream without copying, chosen like Set Point Attribute; a GPU count travels with it)
 - [x] Stream Compute (a Metal function writes typed streams from the streams it reads; count from Count or an input, GPU counts included)
 - [x] Image to Stream (an image's colors and texture coordinates as streams, every Step pixels)
 - [x] Stream Feedback (last frame's stream, to keep state such as particle positions; Initial on the first frame and on Reset)
@@ -61,6 +65,7 @@ A list of Nodes (planned and implemented) for Fabric.
 - [x] Stream Select (A where a condition stream is above a threshold, B elsewhere, such as respawning particles)
 - [x] Random Stream (seeded random elements between Minimum and Maximum, optionally new each frame)
 - [x] Stream Noise (a noise or curl noise field of 1 to 4 components sampled at each position, at a Time you give)
+- [x] Particle Trail (Points → GPU strips by stable ID; bounded history, lifetime, distance sampling, captured Color and Size; [usage](docs/ParticleTrail.md))
 - [x] Stream Emit (appends new particles' streams after the current ones, up to Maximum Count; the count is written on the GPU)
 - [x] Stream Compact (keeps the elements whose Keep value passes Threshold, packed in order, across every stream, such as killing old particles; GPU count)
 - [x] Stream Attractor (a force toward a point, or away with a negative Strength, fading over a Radius)
@@ -111,6 +116,7 @@ Text (with Pieces set) and cutting plugins such as Sunder make geometry with pie
 - [x] Directional Light
 - [x] Point Light
 - [x] Spot Light
+- Every light's Settings choose its Shadow Resolution (512 to 4096 texels a side, 1024 by default; a point light draws six maps); Directional Light's Shadow Area input sets the world-unit width and height its shadow map covers
 
 # Macro Patches
 
@@ -543,6 +549,7 @@ Array nodes are type-agnostic and can work with any compatible Fabric port type 
 - [x] Audio Input Spectrum
 - [x] Keyboard
 - [x] Mouse / Touch / Cursor (macOS)
+- Cursor outputs its position in Pixels and in Units (−1 to 1 across, aspect-scaled up), placed in the output view wherever it is hosted, and Tap
 - [x] OSC Input (OSCKit)
 - [ ] OSC Output
 - [x] MIDI Input (MIDIKit, learn mode)

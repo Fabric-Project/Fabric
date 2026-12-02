@@ -53,7 +53,7 @@ public final class TransformPointsNode: BaseGPUPointsNode
         let normalTransform = simd_float4x4(simd_make_float4(normalMatrix.columns.0), simd_make_float4(normalMatrix.columns.1),
                                             simd_make_float4(normalMatrix.columns.2), [0, 0, 0, 1])
 
-        var attributes: [(PointAttribute, PublishedAttribute)] = []
+        var attributes: [(AttributeName, PublishedAttribute)] = []
         for (key, attribute) in points.attributes
         {
             switch key

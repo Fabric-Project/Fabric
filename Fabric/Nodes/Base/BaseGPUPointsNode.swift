@@ -52,7 +52,7 @@ open class BaseGPUPointsNode: Node
     {
         kernel.compile(source: kernelSource, functionNames: [kernelFunctionName], device: context.device)
         kernelChanged = true
-        subtitleSubject.send()
+        invalidatePresentation()
     }
 
     override open func enableExecution(renderer: GraphRenderer) throws

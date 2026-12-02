@@ -1,5 +1,5 @@
 //
-//  PointsNode.swift
+//  ComposePointsNode.swift
 //  Fabric
 //
 
@@ -36,7 +36,7 @@ public struct PointsCustomAttribute: Codable, Equatable, Hashable, Sendable
             guard !name.isEmpty,
                   !requiringIdentifiers || isIdentifier(name),
                   seenNames.insert(name).inserted,
-                  result.count < PointAttribute.customIndices.count
+                  result.count < AttributeName.customIndices.count
             else { continue }
             result.append(PointsCustomAttribute(name: name, components: min(max(attribute.components, 1), 4)))
         }
@@ -51,13 +51,17 @@ public struct PointsCustomAttribute: Codable, Equatable, Hashable, Sendable
     }
 }
 
-/// Which per-point inputs a Points node has. Positions are always there.
+/// Which per-point streams Compose Points takes and Decompose Points gives. Positions are always there.
 public struct PointsSettings: NodeSettings
 {
     public var hasNormals: Bool
     public var hasColors: Bool
     public var hasSizes: Bool
     public var hasTexcoords: Bool
+    /// Per-point scale along each axis (canonical `scale`), as splats and instances carry.
+    public var hasScales: Bool
+    /// Per-point orientation as a quaternion (canonical `rotation`), as splats and instances carry.
+    public var hasRotations: Bool
     /// Adds the topology: strip starts, lengths and closings, and indices.
     public var hasStrips: Bool
     /// In order: they take the custom slots in this order.
@@ -69,13 +73,15 @@ public struct PointsSettings: NodeSettings
     /// frame, such as particles Stream Compact packs: carry each one's previous position alongside it.
     public var hasPreviousPositions: Bool
 
-    public init(hasNormals: Bool, hasColors: Bool, hasSizes: Bool, hasTexcoords: Bool, hasStrips: Bool,
-                customAttributes: [PointsCustomAttribute], tracksMotion: Bool = true, hasPreviousPositions: Bool = false)
+    public init(hasNormals: Bool, hasColors: Bool, hasSizes: Bool, hasTexcoords: Bool, hasScales: Bool, hasRotations: Bool,
+                hasStrips: Bool, customAttributes: [PointsCustomAttribute], tracksMotion: Bool = true, hasPreviousPositions: Bool = false)
     {
         self.hasNormals = hasNormals
         self.hasColors = hasColors
         self.hasSizes = hasSizes
         self.hasTexcoords = hasTexcoords
+        self.hasScales = hasScales
+        self.hasRotations = hasRotations
         self.hasStrips = hasStrips
         self.customAttributes = customAttributes
         self.tracksMotion = tracksMotion
@@ -90,6 +96,8 @@ public struct PointsSettings: NodeSettings
         self.hasColors = try container.decode(Bool.self, forKey: .hasColors)
         self.hasSizes = try container.decode(Bool.self, forKey: .hasSizes)
         self.hasTexcoords = try container.decode(Bool.self, forKey: .hasTexcoords)
+        self.hasScales = try container.decodeIfPresent(Bool.self, forKey: .hasScales) ?? false
+        self.hasRotations = try container.decodeIfPresent(Bool.self, forKey: .hasRotations) ?? false
         self.hasStrips = try container.decode(Bool.self, forKey: .hasStrips)
         self.customAttributes = try container.decode([PointsCustomAttribute].self, forKey: .customAttributes)
         self.tracksMotion = try container.decodeIfPresent(Bool.self, forKey: .tracksMotion) ?? true
@@ -97,8 +105,16 @@ public struct PointsSettings: NodeSettings
     }
 
     /// Positions only.
-    public static let positionsOnly = PointsSettings(hasNormals: false, hasColors: false, hasSizes: false,
-                                                     hasTexcoords: false, hasStrips: false, customAttributes: [])
+    public static let positionsOnly = PointsSettings(hasNormals: false,
+                                                     hasColors: false,
+                                                     hasSizes: false,
+                                                     hasTexcoords: false,
+                                                     hasScales: false,
+                                                     hasRotations: false,
+                                                     hasStrips: false,
+                                                     customAttributes: [],
+                                                     tracksMotion: false,
+                                                     hasPreviousPositions: false)
 
     /// The same settings with custom attributes Points can take (see `PointsCustomAttribute.normalized`).
     func normalized() -> PointsSettings
@@ -112,13 +128,13 @@ public struct PointsSettings: NodeSettings
 // MARK: - Node
 
 /// Builds published Points from streams without copying: each attribute is a stream's own buffer.
-public final class PointsNode: Node
+public final class ComposePointsNode: Node
 {
-    override public class var name: String { "Points" }
+    override public class var name: String { "Compose Points" }
     override public class var nodeType: Node.NodeType { .Points }
     override public class var nodeExecutionMode: Node.ExecutionMode { .Processor }
     override public class var nodeTimeMode: Node.TimeMode { .None }
-    override public class var nodeDescription: String { "Builds points from streams without copying them: positions, and the normals, colors, sizes, texture coordinates, custom attributes and topology its settings add. Every stream must have the same count; an unwired attribute is left out. Turn arrays into streams with Array to Stream. Draw the points with Points Geometry. Track Motion gives each point last frame's position by index, for velocity and motion blur; for points whose order changes, such as packed particles, wire Previous Positions instead." }
+    override public class var nodeDescription: String { "Builds points from streams without copying them: positions, and the normals, colors, sizes, texture coordinates, scales, rotations, custom attributes and topology its settings add. Inverse of Decompose Points. Every stream must have the same count; an unwired attribute is left out. Turn arrays into streams with Array to Stream. Draw the points with Points Geometry. Track Motion gives each point last frame's position by index, for velocity and motion blur; for points whose order changes, such as packed particles, wire Previous Positions instead." }
 
     override public class func registerPorts(context: Context) -> [(name: String, port: Port)]
     {
@@ -135,6 +151,8 @@ public final class PointsNode: Node
     private static let colorsPortName = "inputColors"
     private static let sizesPortName = "inputSizes"
     private static let texcoordsPortName = "inputTexcoords"
+    private static let scalesPortName = "inputScales"
+    private static let rotationsPortName = "inputRotations"
     private static let previousPositionsPortName = "inputPreviousPositions"
     private static let stripStartsPortName = "inputStripStarts"
     private static let stripLengthsPortName = "inputStripLengths"
@@ -207,6 +225,8 @@ public final class PointsNode: Node
         if settings.hasColors { wanted.append((Self.colorsPortName, "Colors", .Stream(elementType: .Vector4), "One color per point")) }
         if settings.hasSizes { wanted.append((Self.sizesPortName, "Sizes", .Stream(elementType: .Float), "One size per point, multiplying a material's point size")) }
         if settings.hasTexcoords { wanted.append((Self.texcoordsPortName, "Texture Coordinates", .Stream(elementType: .Vector2), "One texture coordinate per point")) }
+        if settings.hasScales { wanted.append((Self.scalesPortName, "Scales", .Stream(elementType: .Vector3), "One scale per point, along each axis")) }
+        if settings.hasRotations { wanted.append((Self.rotationsPortName, "Rotations", .Stream(elementType: .Vector4), "One orientation per point, a unit quaternion x y z w")) }
         if settings.hasPreviousPositions
         {
             wanted.append((Self.previousPositionsPortName, "Previous Positions", .Stream(elementType: .Vector3),
@@ -230,7 +250,8 @@ public final class PointsNode: Node
         }
 
         let wantedNames = Set(wanted.map({ $0.name }))
-        let dynamicNames = [Self.normalsPortName, Self.colorsPortName, Self.sizesPortName, Self.texcoordsPortName, Self.previousPositionsPortName,
+        let dynamicNames = [Self.normalsPortName, Self.colorsPortName, Self.sizesPortName, Self.texcoordsPortName,
+                            Self.scalesPortName, Self.rotationsPortName, Self.previousPositionsPortName,
                             Self.stripStartsPortName, Self.stripLengthsPortName, Self.stripsClosedPortName, Self.indicesPortName]
         for port in ports
         {
@@ -240,9 +261,11 @@ public final class PointsNode: Node
             if !wantedNames.contains(registryName) { removePort(port) }
         }
 
-        for port in wanted where findPort(named: port.name) == nil
+        // A kept port of another type, such as one saved before its type changed, is retyped on its id.
+        for port in wanted
         {
-            addDynamicPort(port.portType.makeFreshPort(name: port.displayName, kind: .Inlet, description: port.description), name: port.name)
+            addOrReplaceDynamicPortPreservingIdentity(name: port.name, displayName: port.displayName, portType: port.portType,
+                                                      kind: .Inlet, description: port.description)
         }
 
         let order = ["inputPositions"] + wanted.map({ $0.name }) + ["outputPoints"]
@@ -261,7 +284,7 @@ public final class PointsNode: Node
     {
         guard status != executionStatus else { return }
         executionStatus = status
-        subtitleSubject.send()
+        invalidatePresentation()
     }
 
     private enum AssemblyProblem: Error
@@ -328,7 +351,7 @@ public final class PointsNode: Node
         if case .known(let known) = count, known != positions.attribute.count { throw AssemblyProblem.partialStream }
 
         let settings = pointsSettings
-        var attributes: [(PointAttribute, PublishedAttribute)] = [(.position, positions.attribute)]
+        var attributes: [(AttributeName, PublishedAttribute)] = [(.position, positions.attribute)]
         if settings.hasNormals
         {
             try appendAttribute(.normal, portName: Self.normalsPortName, displayName: "Normals", as: simd_float3.self, count: count, to: &attributes)
@@ -344,6 +367,14 @@ public final class PointsNode: Node
         if settings.hasTexcoords
         {
             try appendAttribute(.texcoord, portName: Self.texcoordsPortName, displayName: "Texture Coordinates", as: simd_float2.self, count: count, to: &attributes)
+        }
+        if settings.hasScales
+        {
+            try appendAttribute(.scale, portName: Self.scalesPortName, displayName: "Scales", as: simd_float3.self, count: count, to: &attributes)
+        }
+        if settings.hasRotations
+        {
+            try appendAttribute(.rotation, portName: Self.rotationsPortName, displayName: "Rotations", as: simd_float4.self, count: count, to: &attributes)
         }
         try appendPreviousPositions(positions: positions, path: path, commandBuffer: commandBuffer, to: &attributes)
         for custom in settings.customAttributes
@@ -372,12 +403,12 @@ public final class PointsNode: Node
 
     /// Adds the stream wired to `portName`, if any. It must carry the same count as Positions: the
     /// same number, or the same GPU count reference.
-    private func appendAttribute<Element: GPUStreamElement>(_ key: PointAttribute,
+    private func appendAttribute<Element: GPUStreamElement>(_ key: AttributeName,
                                                             portName: String,
                                                             displayName: String,
                                                             as _: Element.Type,
                                                             count: GPUStreamCount,
-                                                            to attributes: inout [(PointAttribute, PublishedAttribute)]) throws
+                                                            to attributes: inout [(AttributeName, PublishedAttribute)]) throws
     {
         guard let stream = (findPort(named: portName) as NodePort<GPUStream<Element>>?)?.value else { return }
         guard stream.count == count else { throw AssemblyProblem.countsDiffer(displayName) }
@@ -421,7 +452,7 @@ public final class PointsNode: Node
 
     /// Previous Positions when wired; else, with Track Motion, last frame's positions by index.
     private func appendPreviousPositions(positions: GPUStream<simd_float3>, path: [Int], commandBuffer: MTLCommandBuffer,
-                                         to attributes: inout [(PointAttribute, PublishedAttribute)]) throws
+                                         to attributes: inout [(AttributeName, PublishedAttribute)]) throws
     {
         let settings = pointsSettings
         if settings.hasPreviousPositions,
@@ -543,9 +574,9 @@ public final class PointsNode: Node
             }
         }
 
-        private weak var node: PointsNode?
+        private weak var node: ComposePointsNode?
 
-        init(node: PointsNode)
+        init(node: ComposePointsNode)
         {
             self.node = node
             self.settings = node.pointsSettings
@@ -584,7 +615,7 @@ public final class PointsNode: Node
 
 struct PointsSettingsView: View
 {
-    @Bindable var model: PointsNode.SettingsModel
+    @Bindable var model: ComposePointsNode.SettingsModel
 
     var body: some View
     {
@@ -615,6 +646,8 @@ struct PointsSettingsForm: View
             Toggle("Colors", isOn: $settings.hasColors)
             Toggle("Sizes", isOn: $settings.hasSizes)
             Toggle("Texture Coordinates", isOn: $settings.hasTexcoords)
+            Toggle("Scales", isOn: $settings.hasScales)
+            Toggle("Rotations", isOn: $settings.hasRotations)
             Toggle("Strips", isOn: $settings.hasStrips)
 
             if showsMotion

@@ -92,7 +92,7 @@ public final class RandomStreamNode: StrategyNode
     {
         operationKernel.compile(source: Self.kernelSource(for: elementType), device: context.device)
         kernelChanged = true
-        subtitleSubject.send()
+        invalidatePresentation()
     }
 
     override public func enableExecution(renderer: GraphRenderer) throws

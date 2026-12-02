@@ -163,7 +163,7 @@ public final class PointsComputeNode: BaseGPUPointsNode
     /// One attribute the kernel writes: what it is, the buffer type, and its layout.
     private struct Output
     {
-        let key: PointAttribute
+        let key: AttributeName
         let field: String
         let fieldType: String
         let bufferType: String
@@ -314,7 +314,7 @@ public final class PointsComputeNode: BaseGPUPointsNode
         Self.dispatchPerPoint(encoder, pipeline: pipeline, count: count)
         encoder.endEncoding()
 
-        let attributes: [(PointAttribute, PublishedAttribute)] = zip(pointOutputs, outputBufferScratch).map { output, buffer in
+        let attributes: [(AttributeName, PublishedAttribute)] = zip(pointOutputs, outputBufferScratch).map { output, buffer in
             (output.key, PublishedAttribute(adopting: buffer, layout: output.layout, count: count))
         }
         // A counted input's GPU count is a whole set of draw arguments, so the points draw by it.

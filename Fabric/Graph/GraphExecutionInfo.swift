@@ -7,6 +7,7 @@
 
 import Foundation
 import Satin
+import simd
 
 #if os(macOS)
 import AppKit
@@ -21,9 +22,14 @@ public struct GraphEventInfo : Hashable
 {
 #if os(macOS)
     public var event: NSEvent?
-    public init(event: NSEvent?)
+    /// Where a mouse event falls in the output view, in points from its bottom left, as the view
+    /// sees it wherever it is hosted. Nil for events with no place, or no view to place them in.
+    public var location: simd_float2?
+
+    public init(event: NSEvent?, location: simd_float2? = nil)
     {
         self.event = event
+        self.location = location
     }
 #elseif os(iOS)
     public var event: UIEvent?

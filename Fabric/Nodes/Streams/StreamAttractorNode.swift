@@ -40,7 +40,7 @@ public final class StreamAttractorNode: Node
     override public func enableExecution(renderer: GraphRenderer) throws
     {
         operationKernel.compile(source: Self.kernelSource, device: context.device)
-        subtitleSubject.send()
+        invalidatePresentation()
         try super.enableExecution(renderer: renderer)
     }
 
