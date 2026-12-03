@@ -94,9 +94,9 @@ public final class StreamEmitNode: Node
         StreamKernel.syncPorts(of: self, prefix: Self.outputPrefix, fields: streams, kind: .Outlet,
                                description: { "The current \($0.name) stream, then the new one" })
 
-        let order = ["inputMaximum"]
-            + streams.map { Self.currentPrefix + $0.name + "." + $0.elementTypeName }
+        let order = streams.map { Self.currentPrefix + $0.name + "." + $0.elementTypeName }
             + streams.map { Self.newPrefix + $0.name + "." + $0.elementTypeName }
+            + ["inputMaximum"]
             + streams.map { Self.outputPrefix + $0.name + "." + $0.elementTypeName }
         let ordered: [Port] = order.compactMap { name in let port: Port? = findPort(named: name); return port }
         if ordered.count == ports.count { reorderPorts(ordered) }

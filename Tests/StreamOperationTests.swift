@@ -90,6 +90,45 @@ struct StreamOperationTests
         #expect(try readBack(multiplyAdd.port(named: "outputStream"), as: Float.self, type: .Float, in: multiplyGraph, harness) == [7, 8, 9])
     }
 
+    @Test("Stream Math's Power and Modulo, and Divide and Modulo by 0 give 0, as Number Math does")
+    func mathMatchesNumberMath() throws
+    {
+        guard let harness = GraphExecutionTestHarness(renderWidth: 16, renderHeight: 16) else { return }
+        let a: ContiguousArray<Float> = [2, 7, -7, 5]
+        let b: ContiguousArray<Float> = [3, 3, 3, 0]
+        for operation in [StreamMathOperation.power, .modulo, .divide]
+        {
+            let graph = Graph(context: harness.context)
+            let node = StreamMathNode(context: harness.context, settings: StreamOperandSettings(strategy: PortType.Float.rawValue, sources: ["b": .stream]))
+            node.operation = operation.rawValue
+            (node.findPort(named: "inputA") as NodePort<GPUStream<Float>>?)?.value = try stream(a, harness)
+            (node.findPort(named: "inputB") as NodePort<GPUStream<Float>>?)?.value = try stream(b, harness)
+            graph.addNode(node)
+            let numberMath = try #require(BinaryMathOperator(rawValue: operation.rawValue))
+            let expected = zip(a, b).map { numberMath.perform(lhs: $0, rhs: $1) }
+            let actual = try #require(try readBack(node.port(named: "outputStream"), as: Float.self, type: .Float, in: graph, harness))
+            #expect(actual.count == expected.count && zip(actual, expected).allSatisfy { abs($0 - $1) < 1e-4 }, "\(operation.rawValue)")
+        }
+    }
+
+    @Test("Stream Function gives Number Function's result for every element, guards included")
+    func functionMatchesNumberFunction() throws
+    {
+        guard let harness = GraphExecutionTestHarness(renderWidth: 16, renderHeight: 16) else { return }
+        let a: ContiguousArray<Float> = [-2, -0.5, 0, 0.5, 2]
+        for function in UnaryMathOperator.allCases
+        {
+            let graph = Graph(context: harness.context)
+            let node = StreamFunctionNode(context: harness.context, strategy: PortType.Float)
+            node.operation = function.rawValue
+            (node.findPort(named: "inputA") as NodePort<GPUStream<Float>>?)?.value = try stream(a, harness)
+            graph.addNode(node)
+            let expected = a.map { function.perform($0) }
+            let actual = try #require(try readBack(node.port(named: "outputStream"), as: Float.self, type: .Float, in: graph, harness))
+            #expect(actual.count == expected.count && zip(actual, expected).allSatisfy { abs($0 - $1) < 1e-4 }, "\(function.rawValue)")
+        }
+    }
+
     @Test("Stream Select picks A where the condition is true and B elsewhere")
     func selectPicks() throws
     {

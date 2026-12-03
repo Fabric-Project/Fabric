@@ -12,11 +12,11 @@ import Metal
 
 public class NumberBinaryOperator : Node
 {
-    override public static var name:String { "Number Binary Operator" }
+    override public static var name:String { "Number Math" }
     override public static var nodeType:Node.NodeType { .Parameter(parameterType: .Number) }
     override public class var nodeExecutionMode: Node.ExecutionMode { .Processor }
     override public class var nodeTimeMode: Node.TimeMode { .None }
-    override public class var nodeDescription: String { "Run an operation on 2 inputs Number and return the resulting Number"}
+    override public class var nodeDescription: String { "Combines Number A and Number B: Add, Subtract, Multiply, Divide, Power, Minimum, Maximum or Modulo. Dividing or taking Modulo by 0 gives 0. Stream Math does the same to every element of a stream."}
 
     // Ports
     override public class func registerPorts(context: Context) -> [(name: String, port: Port)] {

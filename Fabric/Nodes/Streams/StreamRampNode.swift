@@ -44,12 +44,8 @@ public final class StreamRampNode: StreamOperandNode
 
     override public func kernelHelpers(for strategy: PortType) -> String
     {
-        Self.satinEasingSource ?? ""
+        TweenEasing.metalSource ?? ""
     }
-
-    /// Satin's easing curves, the same formulas the tween nodes run on the CPU; nil when the file
-    /// can't be read, so the kernel fails to compile and says so.
-    private static let satinEasingSource: String? = getPipelinesLibraryURL("Easing.metal").flatMap { try? MetalFileCompiler(watch: false).parse($0) }
 
     override public func kernelBody(for strategy: PortType, operation: String) -> String
     {

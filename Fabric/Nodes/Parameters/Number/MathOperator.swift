@@ -38,6 +38,25 @@ enum UnaryMathOperator: String, CaseIterable
         case .Abs: return fabsf(lhs)
         }
     }
+
+    /// The Metal expression applying this function to `operand`, of Metal type `type`, component by
+    /// component, with `perform`'s guards: what Stream Function runs.
+    func metalExpression(_ operand: String, type: String) -> String
+    {
+        switch self
+        {
+        case .Sine: return "sin(\(operand))"
+        case .Cosine: return "cos(\(operand))"
+        case .Tangent: return "tan(\(operand))"
+        case .Arcsine: return "asin(clamp(\(operand), \(type)(-1.0), \(type)(1.0)))"
+        case .Arccosine: return "acos(clamp(\(operand), \(type)(-1.0), \(type)(1.0)))"
+        case .Arctangent: return "atan(\(operand))"
+        case .Log: return "select(\(type)(0.0), log(\(operand)), \(operand) > \(type)(0.0))"
+        case .Log10: return "select(\(type)(0.0), log10(\(operand)), \(operand) > \(type)(0.0))"
+        case .Exp: return "exp(\(operand))"
+        case .Abs: return "abs(\(operand))"
+        }
+    }
 }
 
 enum BinaryMathOperator: String, CaseIterable

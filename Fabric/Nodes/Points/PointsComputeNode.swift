@@ -119,11 +119,11 @@ public final class PointsComputeNode: BaseGPUPointsNode
         rebuildStreamPorts()
     }
 
-    /// Stream inputs after Count and Parameters, before the output.
+    /// Stream inputs before Count and Parameters, then the output.
     private func rebuildStreamPorts()
     {
         StreamKernel.syncInputPorts(of: self, fields: computeSettings.streamInputs)
-        let order = ["inputCount", "inputParameters"] + computeSettings.streamInputs.map(StreamKernel.inputPortName) + ["outputPoints"]
+        let order = computeSettings.streamInputs.map(StreamKernel.inputPortName) + ["inputCount", "inputParameters", "outputPoints"]
         let ordered: [Port] = order.compactMap { name in let port: Port? = findPort(named: name); return port }
         if ordered.count == ports.count { reorderPorts(ordered) }
 

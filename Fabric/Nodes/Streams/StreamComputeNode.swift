@@ -127,13 +127,13 @@ public final class StreamComputeNode: Node
         super.apply(settings)
     }
 
-    /// Stream inputs after Count, Parameters and Every Frame; outputs last.
+    /// Stream inputs before Count, Parameters and Every Frame; outputs last.
     private func rebuildStreamPorts()
     {
         StreamKernel.syncInputPorts(of: self, fields: computeSettings.inputs)
         StreamKernel.syncOutputPorts(of: self, fields: computeSettings.outputs)
-        let order = ["inputCount", "inputParameters", "inputEveryFrame"]
-            + computeSettings.inputs.map(StreamKernel.inputPortName)
+        let order = computeSettings.inputs.map(StreamKernel.inputPortName)
+            + ["inputCount", "inputParameters", "inputEveryFrame"]
             + computeSettings.outputs.map(StreamKernel.outputPortName)
         let ordered: [Port] = order.compactMap { name in let port: Port? = findPort(named: name); return port }
         if ordered.count == ports.count { reorderPorts(ordered) }

@@ -49,11 +49,11 @@ struct BroadcastAndIndexStreamTests
     {
         guard let harness = GraphExecutionTestHarness(renderWidth: 16, renderHeight: 16) else { return }
         let node = StreamIndexNode(context: harness.context, strategy: PortType.Vector4)
-        #expect(node.ports.map(\.name) == ["Stream", "Indices"])
+        #expect(node.ports.map(\.name) == ["Stream", "Index", "Fraction"])
         let colors = try simd_float4.publishStream(ContiguousArray(repeating: .one, count: 5), allocator: harness.context.gpuAllocator).attribute
         try port(node, "inputStream", as: GPUStream<simd_float4>.self).value = try GPUStream(attribute: colors)
         try harness.execute(node)
-        let indices = try #require(node.outputIndices.value)
+        let indices = try #require(node.outputIndex.value)
         #expect(indices.count == .known(5))
         #expect(read(indices) == [0, 1, 2, 3, 4])
     }
@@ -68,7 +68,7 @@ struct BroadcastAndIndexStreamTests
         let count = GPUStreamCount.gpu(try PointsDrawArguments(buffer: arguments, offset: 0), capacity: 6)
         try port(node, "inputStream", as: GPUStream<Float>.self).value = try GPUStream(attribute: values, count: count)
         try harness.execute(node)
-        let indices = try #require(node.outputIndices.value)
+        let indices = try #require(node.outputIndex.value)
         #expect(indices.count == count)
         #expect(read(indices) == [0, 1, 2, 3, 4, 5], "every index up to the capacity, drawn up to the GPU's count")
     }

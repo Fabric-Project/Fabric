@@ -325,25 +325,25 @@ struct StreamSelectionAggregateTests
         #expect((ramp.findPort(named: "inputEndValue") as NodePort<simd_float3>?)?.value == simd_float3(1, 1, 1))
     }
 
-    // MARK: Sample
+    // MARK: Interpolate
 
-    @Test("Stream Sample reads at fractions, nearest or linear, clamped or wrapped, and zeros from an empty source")
-    func sampleTests() throws
+    @Test("Stream Interpolate reads at fractions, nearest or linear, clamped or wrapped, and zeros from an empty source")
+    func interpolateTests() throws
     {
         guard let harness = GraphExecutionTestHarness(renderWidth: 16, renderHeight: 16) else { return }
-        let linear = StreamSampleNode(context: harness.context, strategy: PortType.Float)
+        let linear = StreamInterpolateNode(context: harness.context, strategy: PortType.Float)
         try set(linear, "inputSource", [0, 10, 20] as ContiguousArray<Float>, harness)
         try set(linear, "inputPosition", [0, 0.25, 1, 2, -1] as ContiguousArray<Float>, harness)
         #expect(try readBack(linear, as: Float.self, type: .Float, harness) == [0, 5, 20, 20, 0])
 
-        let nearestWrap = StreamSampleNode(context: harness.context, strategy: PortType.Float)
+        let nearestWrap = StreamInterpolateNode(context: harness.context, strategy: PortType.Float)
         nearestWrap.interpolation = .nearest
         nearestWrap.edge = .wrap
         try set(nearestWrap, "inputSource", [0, 10, 20, 30] as ContiguousArray<Float>, harness)
         try set(nearestWrap, "inputPosition", [0.25, 0.5, 1.25] as ContiguousArray<Float>, harness)
         #expect(try readBack(nearestWrap, as: Float.self, type: .Float, harness) == [10, 20, 10])
 
-        let empty = StreamSampleNode(context: harness.context, strategy: PortType.Float)
+        let empty = StreamInterpolateNode(context: harness.context, strategy: PortType.Float)
         try set(empty, "inputSource", [] as ContiguousArray<Float>, harness)
         try set(empty, "inputPosition", [0, 0.5] as ContiguousArray<Float>, harness)
         #expect(try readBack(empty, as: Float.self, type: .Float, harness) == [0, 0])
@@ -525,13 +525,13 @@ struct StreamSelectionAggregateTests
         let values: ContiguousArray<simd_float3> = [[1, 2, 3], [-4, 5, 0.5]]
 
         let byValue = StreamMathNode(context: harness.context, settings: StreamOperandSettings(strategy: PortType.Vector3.rawValue, sources: [:]))
-        byValue.operation = StreamMathOperation.mix.rawValue
+        byValue.mathOperation = .multiplyAdd
         try set(byValue, "inputA", values, harness)
         try setValue(byValue, "inputBValue", simd_float3(10, 10, 10))
         try setValue(byValue, "inputCValue", simd_float3(0.25, 0.5, 1))
 
         let byStream = StreamMathNode(context: harness.context, settings: StreamOperandSettings(strategy: PortType.Vector3.rawValue, sources: ["b": .stream, "c": .stream]))
-        byStream.operation = StreamMathOperation.mix.rawValue
+        byStream.mathOperation = .multiplyAdd
         try set(byStream, "inputA", values, harness)
         try set(byStream, "inputB", [[10, 10, 10]] as ContiguousArray<simd_float3>, harness)
         try set(byStream, "inputC", [[0.25, 0.5, 1]] as ContiguousArray<simd_float3>, harness)
@@ -539,6 +539,24 @@ struct StreamSelectionAggregateTests
         let expected = try readBack(byValue, as: simd_float3.self, type: .Vector3, harness)
         #expect(expected?.count == 2)
         #expect(try readBack(byStream, as: simd_float3.self, type: .Vector3, harness) == expected)
+    }
+
+    @Test("Stream Blend blends Source toward Target, a stream by default, by a value or stream Blend Amount, extrapolating past 1")
+    func blendTests() throws
+    {
+        guard let harness = GraphExecutionTestHarness(renderWidth: 16, renderHeight: 16) else { return }
+        let byValue = StreamBlendNode(context: harness.context, strategy: PortType.Float)
+        try set(byValue, "inputSource", [0, 10, -4] as ContiguousArray<Float>, harness)
+        try set(byValue, "inputTarget", [10, 20, 4] as ContiguousArray<Float>, harness)
+        try setValue(byValue, "inputAmountValue", Float(0.25))
+        #expect(try readBack(byValue, as: Float.self, type: .Float, harness) == [2.5, 12.5, -2])
+
+        let byStream = StreamBlendNode(context: harness.context,
+                                       settings: StreamOperandSettings(strategy: PortType.Float.rawValue, sources: ["amount": .stream]))
+        try set(byStream, "inputSource", [0, 10] as ContiguousArray<Float>, harness)
+        try set(byStream, "inputTarget", [10, 20] as ContiguousArray<Float>, harness)
+        try set(byStream, "inputAmount", [0, 1.5] as ContiguousArray<Float>, harness)
+        #expect(try readBack(byStream, as: Float.self, type: .Float, harness) == [0, 25])
     }
 
     @Test("Changing the operation keeps every port; changing a source or the element type keeps the ports that stay, their wires and values")
@@ -632,20 +650,85 @@ struct StreamSelectionAggregateTests
         #expect(try readBack(perElement, as: simd_float3.self, type: .Vector3, harness) == [[1, 0, 0], [0, 1, 0]])
     }
 
-    // MARK: Sample wrap
+    // MARK: Interpolate curves
 
-    @Test("Wrap repeats Source at negative positions and past 1, and 1 lands back on the first element")
-    func sampleWrapsNegative() throws
+    @Test("Stream Interpolate reads one value Position as a one-element Result")
+    func interpolateValuePosition() throws
     {
         guard let harness = GraphExecutionTestHarness(renderWidth: 16, renderHeight: 16) else { return }
-        let wrap = StreamSampleNode(context: harness.context, strategy: PortType.Float)
+        let node = StreamInterpolateNode(context: harness.context,
+                                         settings: StreamOperandSettings(strategy: PortType.Float.rawValue, sources: [StreamInterpolateNode.positionKey: .value]))
+        #expect(node.findPort(named: "inputPosition") as Fabric.Port? == nil, "a value Position has no stream port")
+        let position = try #require(node.findPort(named: "inputPositionValue") as ParameterPort<Float>?)
+        position.value = 0.25
+        try set(node, "inputSource", [0, 10, 20] as ContiguousArray<Float>, harness)
+        #expect(try readBack(node, as: Float.self, type: .Float, harness) == [5])
+
+        node.setPositionSource(.stream)
+        #expect(node.findPort(named: "inputPositionValue") as Fabric.Port? == nil, "back to a stream Position")
+        #expect(node.findPort(named: "inputPosition") as Fabric.Port? != nil)
+    }
+
+    @Test("Stream Interpolate curves: Cubic through every element, Tension, B-Spline near them, and Easing between them")
+    func interpolateCurves() throws
+    {
+        guard let harness = GraphExecutionTestHarness(renderWidth: 16, renderHeight: 16) else { return }
+        func expectClose(_ actual: ContiguousArray<Float>?, _ expected: [Float], _ comment: Comment)
+        {
+            let actual = actual ?? []
+            #expect(actual.count == expected.count && zip(actual, expected).allSatisfy { abs($0 - $1) < 1e-4 }, comment)
+        }
+
+        // Through every element, and straight along evenly spaced ones.
+        let cubic = StreamInterpolateNode(context: harness.context, strategy: PortType.Float)
+        cubic.interpolation = .cubic
+        try set(cubic, "inputSource", [0, 10, 20, 30] as ContiguousArray<Float>, harness)
+        try set(cubic, "inputPosition", [0, 1.0 / 3.0, 2.0 / 3.0, 1, 0.5] as ContiguousArray<Float>, harness)
+        expectClose(try readBack(cubic, as: Float.self, type: .Float, harness), [0, 10, 20, 30, 15], "Cubic passes through each element")
+
+        // Tension 0 is Catmull-Rom; 1 eases out of and into each element.
+        let catmullRom = StreamInterpolateNode(context: harness.context, strategy: PortType.Float)
+        catmullRom.interpolation = .cubic
+        try set(catmullRom, "inputSource", [0, 10] as ContiguousArray<Float>, harness)
+        try set(catmullRom, "inputPosition", [0.25] as ContiguousArray<Float>, harness)
+        expectClose(try readBack(catmullRom, as: Float.self, type: .Float, harness), [2.03125], "Catmull-Rom at a quarter")
+
+        let tense = StreamInterpolateNode(context: harness.context, strategy: PortType.Float)
+        tense.interpolation = .cubic
+        tense.tension = 1
+        try set(tense, "inputSource", [0, 10] as ContiguousArray<Float>, harness)
+        try set(tense, "inputPosition", [0.25] as ContiguousArray<Float>, harness)
+        expectClose(try readBack(tense, as: Float.self, type: .Float, harness), [1.5625], "Tension 1 is smoothstep between elements")
+
+        // Near, not through: a peak is pulled down by its neighbours.
+        let bSpline = StreamInterpolateNode(context: harness.context, strategy: PortType.Float)
+        bSpline.interpolation = .bSpline
+        try set(bSpline, "inputSource", [0, 6, 0] as ContiguousArray<Float>, harness)
+        try set(bSpline, "inputPosition", [0.5] as ContiguousArray<Float>, harness)
+        expectClose(try readBack(bSpline, as: Float.self, type: .Float, harness), [4], "B-Spline at the peak")
+
+        // Easing reshapes the way between two elements.
+        let eased = StreamInterpolateNode(context: harness.context, strategy: PortType.Float)
+        eased.easing = .smoothstep
+        try set(eased, "inputSource", [0, 10] as ContiguousArray<Float>, harness)
+        try set(eased, "inputPosition", [0, 0.25, 1] as ContiguousArray<Float>, harness)
+        expectClose(try readBack(eased, as: Float.self, type: .Float, harness), [0, 1.5625, 10], "Smoothstep easing between elements")
+    }
+
+    // MARK: Interpolate wrap
+
+    @Test("Wrap repeats Source at negative positions and past 1, and 1 lands back on the first element")
+    func interpolateWrapsNegative() throws
+    {
+        guard let harness = GraphExecutionTestHarness(renderWidth: 16, renderHeight: 16) else { return }
+        let wrap = StreamInterpolateNode(context: harness.context, strategy: PortType.Float)
         wrap.interpolation = .nearest
         wrap.edge = .wrap
         try set(wrap, "inputSource", [0, 10, 20, 30] as ContiguousArray<Float>, harness)
         try set(wrap, "inputPosition", [1, -0.25, -1, 2.5] as ContiguousArray<Float>, harness)
         #expect(try readBack(wrap, as: Float.self, type: .Float, harness) == [0, 30, 0, 20])
 
-        let linear = StreamSampleNode(context: harness.context, strategy: PortType.Float)
+        let linear = StreamInterpolateNode(context: harness.context, strategy: PortType.Float)
         linear.edge = .wrap
         try set(linear, "inputSource", [0, 10, 20, 30] as ContiguousArray<Float>, harness)
         // Between the last element and the first.

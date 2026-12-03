@@ -283,7 +283,9 @@ open class StreamOperandNode: StrategyNode
                                                   portType: .Stream(elementType: primaryType(for: strategy)),
                                                   kind: .Inlet, description: primaryDescription)
         let parameterNames = (Self.operations.isEmpty ? [] : [Self.operationPortName]) + Self.toggles.map { Self.streamPortName($0.key) }
-        var order = parameterNames + [primaryPortName]
+        // Streams first, then parameters: the operation and toggles, then operands given as values.
+        var streamNames = [primaryPortName]
+        var valueNames: [String] = []
         for operand in operands
         {
             let streamName = Self.streamPortName(operand.key)
@@ -293,7 +295,7 @@ open class StreamOperandNode: StrategyNode
                 setAsidePort(named: valueName, key: operand.key)
                 addOrReplaceDynamicPortPreservingIdentity(name: streamName, displayName: operand.name, portType: .Stream(elementType: operand.valueType),
                                                           kind: .Inlet, description: operand.description + "; one element applies to every element")
-                order.append(streamName)
+                streamNames.append(streamName)
             }
             else
             {
@@ -314,9 +316,10 @@ open class StreamOperandNode: StrategyNode
                     }
                 }
                 rememberedValues[operand.key] = nil
-                order.append(valueName)
+                valueNames.append(valueName)
             }
         }
+        var order = streamNames + parameterNames + valueNames
         // Operands this element type doesn't take.
         let wanted = Set(order)
         for port in ports where port.kind == .Inlet

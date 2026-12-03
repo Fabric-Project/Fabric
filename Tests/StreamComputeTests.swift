@@ -72,7 +72,7 @@ struct StreamComputeTests
     {
         guard let harness = GraphExecutionTestHarness(renderWidth: 64, renderHeight: 64) else { return }
         let node = StreamComputeNode(context: harness.context, settings: Self.doubling)
-        #expect(node.ports.map(\.name) == ["Count", "Parameters", "Every Frame", "source", "doubled", "index"])
+        #expect(node.ports.map(\.name) == ["source", "Count", "Parameters", "Every Frame", "doubled", "index"])
         #expect((node.findPort(named: "inputStream.source.Float") as NodePort<GPUStream<Float>>?) != nil)
         #expect((node.findPort(named: "outputStream.index.Int") as NodePort<GPUStream<Int>>?) != nil)
 
@@ -210,7 +210,7 @@ struct StreamComputeTests
             """)
         let graph = Graph(context: harness.context)
         let compute = PointsComputeNode(context: harness.context, settings: settings)
-        #expect(compute.ports.map(\.name) == ["Count", "Parameters", "seed", "Points"])
+        #expect(compute.ports.map(\.name) == ["seed", "Count", "Parameters", "Points"])
         let input = try #require(compute.findPort(named: "inputStream.seed.Vector 3") as NodePort<GPUStream<simd_float3>>?)
         input.value = try stream(ContiguousArray([simd_float3(1, 0, 0), simd_float3(2, 0, 0)]), harness)
 

@@ -67,7 +67,7 @@ public final class StreamScanNode: StrategyNode
         addOrReplaceDynamicPortPreservingIdentity(name: "outputStream", displayName: "Result", portType: .Stream(elementType: elementType),
                                                   kind: .Outlet, description: "The running sum at each element")
 
-        let portOrder = ["inputMode", "inputStream", "outputStream"]
+        let portOrder = ["inputStream", "inputMode", "outputStream"]
         let reordered: [Port] = portOrder.compactMap { name in let port: Port? = findPort(named: name); return port }
         if reordered.count == self.ports.count { reorderPorts(reordered) }
 

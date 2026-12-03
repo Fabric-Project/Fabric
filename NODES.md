@@ -62,7 +62,7 @@ A list of Nodes (planned and implemented) for Fabric.
 - [x] Points to Line Geometry (points → ribbon geometry, GPU or CPU tessellator: joins, caps, trim, dashes, texture modes, layer depth, bent normals; pieces on the CPU)
 - [x] Stream from Array (array → typed GPU stream; Int clamps to 32 bits)
 - [x] Stream Broadcast (one value repeated Count times as a stream of any stream type)
-- [x] Stream Index (a stream → each element's index 0, 1, 2… as an Int stream with the same count, GPU counts included; Connectivity in order)
+- [x] Stream Index (a stream → each element's index 0, 1, 2… as an Int stream with the same count, GPU counts included; Connectivity in order; and a 0 to 1 Fraction as Points Index gives)
 - [x] Stream Pairwise Distance (one distance per element of A to B's at the same index on the GPU: Euclidean, Manhattan or Cosine; Float to Vector 4)
 - [x] Stream Vector Compose (Float streams per component → a Vector 2, 3 or 4 stream on the GPU; unwired is 0, single elements apply to all)
 - [x] Stream Vector Decompose (a Vector 2, 3 or 4 stream → one Float stream per component on the GPU)
@@ -74,12 +74,14 @@ A list of Nodes (planned and implemented) for Fabric.
 - [x] Stream Distance Matrix (every unique pair of a stream's elements on the GPU: the upper triangle of the distance matrix, n × (n − 1) / 2 distances with each pair's First and Second index; Euclidean, Manhattan or Cosine; Maximum Pairs in Settings, with the elements and GPU memory it allows; past it, the first elements it allows are measured, with a warning; GPU counts carried)
 - [x] Stream to Array (stream → array readback, Same Frame waits or Next Frame delivers later)
 - [x] Points Decompose (published points → streams without copying, scales and rotations included; a GPU count travels with every stream; spherical harmonics stay with the points)
-- [x] Points Index (published points → each point's index and its 0 to 1 fraction as Float streams; a GPU count travels with both, and Fraction spans only the counted points)
+- [x] Points Index (published points → each point's index as an Int stream, as Stream Index gives, and its 0 to 1 fraction as a Float stream; a GPU count travels with both, and Fraction spans only the counted points)
 - [x] Points Get Attribute (one attribute of published points → a stream without copying, chosen like Points Set Attribute; a GPU count travels with it)
 - [x] Stream Compute (a Metal function writes typed streams from the streams it reads; count from Count or an input, GPU counts included)
 - [x] Stream from Image (an image's colors and texture coordinates as streams, every Step pixels)
 - [x] Stream Feedback (last frame's stream, to keep state such as particle positions; Initial on the first frame and on Reset)
-- [x] Stream Math (elementwise add, subtract, multiply, divide, multiply add, mix, min, max; Operation a parameter; B and C each a value or a stream, chosen in Settings; C used only by Multiply Add and Mix)
+- [x] Stream Math (elementwise add, subtract, multiply, divide, power, min, max, modulo, multiply add, as Number Math does; dividing or Modulo by 0 gives 0; Operation a parameter; B and C each a value or a stream, chosen in Settings; C used only by Multiply Add)
+- [x] Stream Blend (Value Blend for streams: each element of Source toward Target by Blend Amount, extrapolating outside 0 to 1; Target and Blend Amount each a value or a stream, chosen in Settings)
+- [x] Stream Function (Number Function on every element: sine, cosine, tangent, their inverses, log, log10, exp, abs, with the same guards; the function a parameter)
 - [x] Stream Compare (each Float or Int element of A against B: less, less or equal, greater, greater or equal, equal, not equal, an Operation parameter, with Tolerance for Float equality; Bool stream out; B a value or a stream, chosen in Settings)
 - [x] Stream Logic (And, Or, Xor of Bool streams, Not of A, an Operation parameter; B a value or a stream, chosen in Settings)
 - [x] Stream Range (whether each Float or Int element lies between Minimum and Maximum; Include Minimum, Include Maximum and Invert parameters; Bool stream out; a Minimum above Maximum is empty, never swapped)
@@ -87,7 +89,7 @@ A list of Nodes (planned and implemented) for Fabric.
 - [x] Stream Clamp (each element kept between Minimum and Maximum, component by component; bounds the wrong way round are swapped, with a warning when both are values; each bound a value or a stream)
 - [x] Stream Ramp (eases from Start to End by each element of a Fraction stream, every component by one curve, an Easing parameter of the tween nodes' curves; Fraction held between 0 and 1; Start and End each a value or a stream)
 - [x] Stream Transform (a Transform applied to each Vector3 or Vector4 element by a Mode parameter: Position, affine with no divide for Vector3 and homogeneous keeping w for Vector4, Direction, or Normal, inverse transpose and unit length; Transform a value or a stream, one element applying to all)
-- [x] Stream Sample (Source read at each fractional Position, 0 first and 1 last; Nearest or Linear; Clamp or Wrap; an empty Source gives zeros)
+- [x] Stream Interpolate (Source read at each fractional Position, 0 first and 1 last; Position a stream or one value giving a one-element Result, chosen in Settings; Nearest, Linear, Cubic through every element with Tension, or B-Spline near them; an Easing between elements; Clamp or Wrap; an empty Source gives zeros)
 - [x] Stream Reduce (a stream's Sum, Minimum, Maximum or Average as a one-element stream; Average for Float and vector streams; Int sums wrap at 32 bits; an empty stream sums to one zero and otherwise gives an empty stream; GPU counts carried)
 - [x] Stream Scan (Inclusive or Exclusive running sums, component by component; GPU counts carried)
 - [x] Stream Bounds (a Vector3 stream's Minimum, Maximum, Center and Size, each a one-element stream, in one pass; empty for an empty stream)
@@ -428,8 +430,8 @@ HDR -> SDR conversion
 - [x] Timestamp
 - [x] Integrator (accrues every frame for now)
 - [ ] Derivator
-- [x] Single Operator Math
-- [x] Binary Operator Math
+- [x] Number Function (sine, cosine, tangent, their inverses, log, log10, exp, abs)
+- [x] Number Math (add, subtract, multiply, divide, power, min, max, modulo)
 - [x] Gradient Noise (FBM)
 - [x] Remap
 - [x] Tween / Easing

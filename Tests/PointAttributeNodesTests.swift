@@ -69,11 +69,33 @@ struct PointAttributeNodesTests
         index.inputPoints.value = try points(count: 4, harness)
         graph.addNode(index)
 
-        let values = try readBack([index.outputIndex, index.outputFraction], in: graph, harness)
-        #expect(values[0] == [0, 1, 2, 3])
-        let fraction = try #require(values[1])
+        let values = try readBack([index.outputFraction], in: graph, harness)
+        let indices = try #require(index.outputIndex.value)
+        #expect(Int.readStream(indices.attribute.buffer.contents(), layout: indices.attribute.layout, count: indices.count.capacity) == [0, 1, 2, 3],
+                "Index is an Int stream, as Stream Index's is")
+        let fraction = try #require(values[0])
         #expect(fraction.count == 4)
         let expectedFractions: [Float] = [0, 1.0 / 3.0, 2.0 / 3.0, 1]
+        for (value, expected) in zip(fraction, expectedFractions)
+        {
+            #expect(abs(value - expected) < 1e-6)
+        }
+    }
+
+    @Test("Stream Index's Fraction runs from 0 to 1, as Points Index's does")
+    func streamIndexFraction() throws
+    {
+        guard let harness = GraphExecutionTestHarness(renderWidth: 16, renderHeight: 16) else { return }
+        let graph = Graph(context: harness.context)
+        let index = StreamIndexNode(context: harness.context, strategy: PortType.Vector3)
+        let positions: NodePort<GPUStream<simd_float3>> = index.port(named: "inputStream")
+        positions.value = try stream(ContiguousArray((0 ..< 4).map { simd_float3(Float($0), 0, 0) }), harness)
+        graph.addNode(index)
+
+        let values = try readBack([index.outputFraction], in: graph, harness)
+        let fraction = try #require(values[0])
+        let expectedFractions: [Float] = [0, 1.0 / 3.0, 2.0 / 3.0, 1]
+        #expect(fraction.count == 4)
         for (value, expected) in zip(fraction, expectedFractions)
         {
             #expect(abs(value - expected) < 1e-6)
@@ -95,7 +117,7 @@ struct PointAttributeNodesTests
         index.inputPoints.value = counted
         graph.addNode(index)
         // The GPU count is 0 in a zeroed buffer, so nothing reads back; the count is what matters.
-        _ = try readBack([index.outputIndex, index.outputFraction], in: graph, harness)
+        _ = try readBack([index.outputFraction], in: graph, harness)
 
         #expect(index.outputIndex.value?.count == .gpu(drawArguments, capacity: 3))
         #expect(index.outputFraction.value?.count == .gpu(drawArguments, capacity: 3))

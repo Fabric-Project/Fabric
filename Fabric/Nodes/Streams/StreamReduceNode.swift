@@ -83,7 +83,7 @@ public final class StreamReduceNode: StrategyNode
         addOrReplaceDynamicPortPreservingIdentity(name: "outputStream", displayName: "Result", portType: .Stream(elementType: elementType),
                                                   kind: .Outlet, description: "One element: what the operation makes of Stream; none for the minimum, maximum or average of an empty stream")
 
-        let portOrder = ["inputOperation", "inputStream", "outputStream"]
+        let portOrder = ["inputStream", "inputOperation", "outputStream"]
         let reordered: [Port] = portOrder.compactMap { name in let port: Port? = findPort(named: name); return port }
         if reordered.count == self.ports.count { reorderPorts(reordered) }
 

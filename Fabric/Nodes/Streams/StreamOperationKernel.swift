@@ -9,7 +9,7 @@ import Satin
 import simd
 
 /// A compute kernel that writes one output stream, one element per thread, from the streams it reads:
-/// what Stream Sample, Stream Random and Stream Noise run, and the operand nodes, such as Stream Math, generate their kernels with. Its kernel takes
+/// what Stream Interpolate, Stream Random and Stream Noise run, and the operand nodes, such as Stream Math, generate their kernels with. Its kernel takes
 /// the node's uniforms at buffer 0, the output at buffer 1, and the inputs from buffer 2, as
 /// `source` lays them out. The node compiles it when it is enabled or its element type changes,
 /// never from `execute`.
