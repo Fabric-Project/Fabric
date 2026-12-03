@@ -7,7 +7,7 @@ import Foundation
 import Satin
 import SwiftUI
 
-/// Which attribute Get and Set Point Attribute read or write: a canonical one, whose stream type
+/// Which attribute Get and Points Set Attribute read or write: a canonical one, whose stream type
 /// they know, or a custom name with one to four components.
 public struct PointAttributeSettings: NodeSettings
 {
@@ -21,6 +21,7 @@ public struct PointAttributeSettings: NodeSettings
         case scale = "Scale"
         case rotation = "Rotation"
         case previousPosition = "Previous Position"
+        case strokeStart = "Stroke Start"
         case custom = "Custom"
     }
 
@@ -67,28 +68,22 @@ public struct PointAttributeSettings: NodeSettings
         case .scale: return .scale
         case .rotation: return .rotation
         case .previousPosition: return .previousPosition
+        case .strokeStart: return .strokeStart
         case .custom: return .custom(customAttribute.name)
         }
     }
 
-    /// The stream it is read as or written from: the canonical attribute's own type, or a custom one's components.
+    /// The stream it is read as or written from: the canonical attribute's own type (see
+    /// `AttributeName.streamElementType`), or a custom one's components.
     var streamElementType: PortType
     {
-        switch attribute
+        guard attribute == .custom else { return name.streamElementType ?? .Vector4 }
+        switch customAttribute.components
         {
-        case .size: return .Float
-        case .texcoord: return .Vector2
-        case .position, .normal, .scale, .previousPosition: return .Vector3
-        // A rotation is a unit quaternion x y z w, as a Vector 4 stream, so any Vector 4 stream connects.
-        case .color, .rotation: return .Vector4
-        case .custom:
-            switch customAttribute.components
-            {
-            case 1: return .Float
-            case 2: return .Vector2
-            case 3: return .Vector3
-            default: return .Vector4
-            }
+        case 1: return .Float
+        case 2: return .Vector2
+        case 3: return .Vector3
+        default: return .Vector4
         }
     }
 
@@ -99,10 +94,31 @@ public struct PointAttributeSettings: NodeSettings
     }
 }
 
+extension AttributeName
+{
+    /// The stream a canonical attribute is read as or written from, from its declared type
+    /// (`canonicalType`): Bool for one uint8, else Float to Vector 4 by its float components. A
+    /// rotation, a unit quaternion x y z w, is a Vector 4 stream, so any Vector 4 stream connects.
+    /// Nil for one no stream carries, and for custom names, which declare their own components.
+    var streamElementType: PortType?
+    {
+        guard let type = canonicalType, let scalar = type.scalars.first else { return nil }
+        switch (scalar, type.components)
+        {
+        case (.uint8, 1): return .Bool
+        case (.float32, 1): return .Float
+        case (.float32, 2): return .Vector2
+        case (.float32, 3): return .Vector3
+        case (.float32, 4): return .Vector4
+        default: return nil
+        }
+    }
+}
+
 // MARK: - Settings Form
 
 /// Picks a `PointAttributeSettings`' attribute, and a custom one's name and components, for Get and
-/// Set Point Attribute.
+/// Points Set Attribute.
 struct PointAttributeSettingsForm: View
 {
     @Binding var settings: PointAttributeSettings

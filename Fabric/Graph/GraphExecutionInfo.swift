@@ -25,11 +25,14 @@ public struct GraphEventInfo : Hashable
     /// Where a mouse event falls in the output view, in points from its bottom left, as the view
     /// sees it wherever it is hosted. Nil for events with no place, or no view to place them in.
     public var location: simd_float2?
+    /// The output view's size in points, which `location` falls within. Nil with `location`.
+    public var viewSize: simd_float2?
 
-    public init(event: NSEvent?, location: simd_float2? = nil)
+    public init(event: NSEvent?, location: simd_float2? = nil, viewSize: simd_float2? = nil)
     {
         self.event = event
         self.location = location
+        self.viewSize = viewSize
     }
 #elseif os(iOS)
     public var event: UIEvent?

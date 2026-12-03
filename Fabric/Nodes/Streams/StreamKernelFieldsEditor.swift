@@ -32,7 +32,7 @@ struct StreamKernelFieldsEditor: View
                 TextField("Name", text: $newFieldName)
                 Picker("Type", selection: $newFieldTypeName)
                 {
-                    ForEach(PortType.streamElementTypes.map(\.rawValue), id: \.self) { typeName in
+                    ForEach(PortType.streamKernelElementTypes.map(\.rawValue), id: \.self) { typeName in
                         Text(typeName).tag(typeName)
                     }
                 }

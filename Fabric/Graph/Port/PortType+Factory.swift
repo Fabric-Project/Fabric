@@ -51,7 +51,8 @@ extension PortType
         case .Vector2:    return try NodePort<GPUStream<simd_float2>>.init(from: decoder)
         case .Vector3:    return try NodePort<GPUStream<simd_float3>>.init(from: decoder)
         case .Vector4:    return try NodePort<GPUStream<simd_float4>>.init(from: decoder)
-        case .Quaternion: return try NodePort<GPUStream<simd_quatf>>.init(from: decoder)
+        case .Transform:  return try NodePort<GPUStream<simd_float4x4>>.init(from: decoder)
+        case .Bool:       return try NodePort<GPUStream<Bool>>.init(from: decoder)
         default:
             throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath,
                                                     debugDescription: "A stream can't carry \(elementType.rawValue)"))
@@ -260,7 +261,8 @@ extension PortType
         case .Vector2:    return NodePort<GPUStream<simd_float2>>(name: name, kind: kind, description: description, id: id)
         case .Vector3:    return NodePort<GPUStream<simd_float3>>(name: name, kind: kind, description: description, id: id)
         case .Vector4:    return NodePort<GPUStream<simd_float4>>(name: name, kind: kind, description: description, id: id)
-        case .Quaternion: return NodePort<GPUStream<simd_quatf>>(name: name, kind: kind, description: description, id: id)
+        case .Transform:  return NodePort<GPUStream<simd_float4x4>>(name: name, kind: kind, description: description, id: id)
+        case .Bool:       return NodePort<GPUStream<Bool>>(name: name, kind: kind, description: description, id: id)
         default:
             // A stream can't carry this element type; keep the declared type so it saves as written.
             return DeclaredNodePort<PortValue>(declaredPortType: .Stream(elementType: elementType), name: name, kind: kind, description: description, id: id)

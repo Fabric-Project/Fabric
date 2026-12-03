@@ -13,11 +13,11 @@ import simd
 /// count, and Fraction spans only the points it counted.
 public final class PointIndexNode: Node
 {
-    override public class var name: String { "Point Index" }
+    override public class var name: String { "Points Index" }
     override public class var nodeType: Node.NodeType { .Streams }
     override public class var nodeExecutionMode: Node.ExecutionMode { .Processor }
     override public class var nodeTimeMode: Node.TimeMode { .None }
-    override public class var nodeDescription: String { "Each point's index as a stream, one element per point: Index counts 0, 1, 2…, and Fraction runs from 0 at the first point to 1 at the last. Feed them to Stream Math, Stream Noise or Set Point Attribute, to color or size points by where they are in order." }
+    override public class var nodeDescription: String { "Each point's index as a stream, one element per point: Index counts 0, 1, 2…, and Fraction runs from 0 at the first point to 1 at the last. Feed them to Stream Math, Stream Noise or Points Set Attribute, to color or size points by where they are in order." }
 
     override public class func registerPorts(context: Context) -> [(name: String, port: Port)]
     {
@@ -93,14 +93,14 @@ public final class PointIndexNode: Node
         let capacity = points.count
         let allocator = context.gpuAllocator
         let length = max(capacity, 1) * MemoryLayout<Float>.stride
-        let indices = try allocator.makeBuffer(length: length, memoryClass: .gpuOnly, label: "Point Index")
+        let indices = try allocator.makeBuffer(length: length, memoryClass: .gpuOnly, label: "Points Index")
         let fractions = try allocator.makeBuffer(length: length, memoryClass: .gpuOnly, label: "Point Fraction")
 
         guard let encoder = commandBuffer.makeComputeCommandEncoder() else
         {
-            throw FabricError(.execution(.gpu), severity: .recoverable, message: "Unable to encode Point Index")
+            throw FabricError(.execution(.gpu), severity: .recoverable, message: "Unable to encode Points Index")
         }
-        encoder.label = "Point Index"
+        encoder.label = "Points Index"
         var uniforms = PointIndexUniforms(capacity: UInt32(capacity), hasGPUCount: points.drawArguments == nil ? 0 : 1)
         encoder.setBytes(&uniforms, length: MemoryLayout<PointIndexUniforms>.stride, index: 0)
         if let arguments = points.drawArguments

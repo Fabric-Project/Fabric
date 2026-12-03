@@ -321,9 +321,9 @@ public final class PointsComputeNode: BaseGPUPointsNode
         switch pointCount
         {
         case .known:
-            return try Satin.Points(attributes: attributes, topology: .implicit, bounds: .unknown)
+            return try Satin.Points(attributes: attributes, bounds: .unknown)
         case let .gpu(arguments, _):
-            return try Satin.Points(attributes: attributes, topology: .implicit, bounds: .unknown,
+            return try Satin.Points(attributes: attributes, bounds: .unknown,
                                     drawArguments: arguments)
         }
     }

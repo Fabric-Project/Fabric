@@ -16,7 +16,7 @@ import SatinCore
 /// published new; every other attribute is shared with the input as it is.
 public final class TransformPointsNode: BaseGPUPointsNode
 {
-    override public class var name: String { "Transform Points" }
+    override public class var name: String { "Points Transform" }
     override public class var nodeExecutionMode: Node.ExecutionMode { .Processor }
     override public class var nodeTimeMode: Node.TimeMode { .None }
     override public class var nodeDescription: String { "Moves points by a transform on the GPU. Positions, and normals when there are any, are published new; every other attribute is shared with the input." }
@@ -73,7 +73,7 @@ public final class TransformPointsNode: BaseGPUPointsNode
         case let .known(known): bounds = .known(transformBounds(known, transform))
         case .unknown: bounds = .unknown
         }
-        return try Satin.Points(attributes: attributes, topology: points.topology, bounds: bounds, drawArguments: points.drawArguments)
+        return try Satin.Points(attributes: attributes, bounds: bounds, drawArguments: points.drawArguments)
     }
 
     private struct TransformPointsUniforms
@@ -93,7 +93,7 @@ public final class TransformPointsNode: BaseGPUPointsNode
         guard layout.scalar == .float32, layout.components >= 3, layout.byteStride % 4 == 0, layout.byteOffset % 4 == 0 else
         {
             throw FabricError(.execution(.failed), severity: .recoverable,
-                              message: "Transform Points moves float positions and normals of three or four components.")
+                              message: "Points Transform moves float positions and normals of three or four components.")
         }
 
         let count = attribute.count
@@ -104,11 +104,11 @@ public final class TransformPointsNode: BaseGPUPointsNode
             // A fresh buffer holds nothing until the kernel runs, so with no encoder nothing is published.
             guard let encoder = commandBuffer.makeComputeCommandEncoder() else
             {
-                throw FabricError(.execution(.gpu), severity: .recoverable, message: "Unable to encode Transform Points")
+                throw FabricError(.execution(.gpu), severity: .recoverable, message: "Unable to encode Points Transform")
             }
             var uniforms = TransformPointsUniforms(matrix: matrix, count: UInt32(count), byteStride: UInt32(layout.byteStride),
                                                    byteOffset: UInt32(layout.byteOffset), isDirection: isDirection ? 1 : 0)
-            encoder.label = "Transform Points"
+            encoder.label = "Points Transform"
             encoder.setBuffer(attribute.buffer, offset: 0, index: 0)
             encoder.setBuffer(output, offset: 0, index: 1)
             encoder.setBytes(&uniforms, length: MemoryLayout<TransformPointsUniforms>.stride, index: 2)

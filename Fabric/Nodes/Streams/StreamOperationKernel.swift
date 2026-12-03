@@ -9,7 +9,7 @@ import Satin
 import simd
 
 /// A compute kernel that writes one output stream, one element per thread, from the streams it reads:
-/// what Stream Math, Stream Select, Random Stream and Stream Noise run. Its kernel takes
+/// what Stream Math, Stream Select, Stream Random and Stream Noise run. Its kernel takes
 /// the node's uniforms at buffer 0, the output at buffer 1, and the inputs from buffer 2, as
 /// `source` lays them out. The node compiles it when it is enabled or its element type changes,
 /// never from `execute`.
@@ -166,7 +166,7 @@ final class StreamOperationKernel
         case .Int: return "int((\(expression)).x)"
         case .Vector2: return "(\(expression)).xy"
         case .Vector3: return "(\(expression)).xyz"
-        case .Vector4, .Quaternion: return "(\(expression))"
+        case .Vector4: return "(\(expression))"
         default: return "(\(expression)).x"
         }
     }

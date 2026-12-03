@@ -56,7 +56,7 @@ struct ColorArrayStreamTests
         let positionRange = ArrayRangeInterpolateNode(context: context, portType: .Vector3)
         let positionStream = ArrayToStreamNode(context: context, strategy: PortType.Vector3)
         let points = ComposePointsNode(context: context, settings: PointsSettings(hasNormals: false, hasColors: true, hasSizes: false,
-                                                                           hasTexcoords: false, hasScales: false, hasRotations: false, hasStrips: false, customAttributes: []))
+                                                                           hasTexcoords: false, hasScales: false, hasRotations: false, customAttributes: []))
         let consumer = PointsConsumer(context: context)
         for node in [fromColor, toColor, range, colorStream, positionRange, positionStream, points, consumer] as [Node]
         {
@@ -75,7 +75,7 @@ struct ColorArrayStreamTests
         return consumer.recorded
     }
 
-    /// The editor order: wire an untyped range into a Float Array to Stream, switch Array to Stream
+    /// The editor order: wire an untyped range into a Float Stream from Array, switch Stream from Array
     /// to Vector 4 and wire it to Points, then wire Colors into the range, rendering in between.
     @Test("Wiring a Color range into Points step by step, rendering between steps")
     func editorOrder() throws
@@ -91,7 +91,7 @@ struct ColorArrayStreamTests
         let positionRange = ArrayRangeInterpolateNode(context: context, portType: .Vector3)
         let positionStream = ArrayToStreamNode(context: context, strategy: PortType.Vector3)
         let points = ComposePointsNode(context: context, settings: PointsSettings(hasNormals: false, hasColors: true, hasSizes: false,
-                                                                           hasTexcoords: false, hasScales: false, hasRotations: false, hasStrips: false, customAttributes: []))
+                                                                           hasTexcoords: false, hasScales: false, hasRotations: false, customAttributes: []))
         let consumer = PointsConsumer(context: context)
         for node in [fromColor, toColor, range, colorStream, positionRange, positionStream, points, consumer] as [Node]
         {
@@ -132,14 +132,14 @@ struct ColorArrayStreamTests
         #expect(consumer.recorded.last??.count == 6)
     }
 
-    @Test("Color range → Array to Stream (Vector 4) → Points colors")
+    @Test("Color range → Stream from Array (Vector 4) → Points colors")
     func colorRange() throws
     {
         let recorded = try run(rangeType: .Color)
         #expect(recorded.last??.count == 6)
     }
 
-    @Test("Untyped range that becomes Color → Array to Stream (Vector 4) → Points colors")
+    @Test("Untyped range that becomes Color → Stream from Array (Vector 4) → Points colors")
     func virtualRangeBecomesColor() throws
     {
         let recorded = try run(rangeType: .NumericVirtual)

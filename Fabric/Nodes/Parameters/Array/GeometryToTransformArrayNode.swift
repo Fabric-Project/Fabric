@@ -14,7 +14,7 @@ import MetalKit
 
 public class GeometryToTransformArrayNode : StrategyNode
 {
-    public override class var name:String { "Geometry Decompose" }
+    public override class var name:String { "Geometry to Transforms" }
     public override class var nodeType:Node.NodeType { .Geometery }
     override public class var nodeExecutionMode: Node.ExecutionMode { .Processor }
     override public class var nodeTimeMode: Node.TimeMode { .None }

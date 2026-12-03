@@ -104,6 +104,44 @@ extension Swift.Int: GPUStreamElement
     }
 }
 
+/// One float32 4×4 matrix per element, 64 bytes, column by column, as Metal's `float4x4` is: one
+/// stream of transforms, not four streams of columns.
+extension simd.simd_float4x4: GPUStreamElement
+{
+    public static var streamComponents: Int { 16 }
+    public static var streamScalars: [AttributeScalar] { [.float32] }
+
+    public static func readStream(_ bytes: UnsafeRawPointer, layout: AttributeLayout, count: Int) -> ContiguousArray<simd_float4x4>
+    {
+        ContiguousArray((0..<count).map { index in
+            let column = { (column: Int) -> simd_float4 in
+                simd_float4((0..<4).map { streamComponent(bytes, layout: layout, index: index, component: column * 4 + $0) })
+            }
+            return simd_float4x4(column(0), column(1), column(2), column(3))
+        })
+    }
+}
+
+/// Stored as one uint8 per element, 0 or 1; any nonzero byte reads as true. Swift's `Bool` layout
+/// isn't the shader's, so the storage is named here.
+extension Swift.Bool: GPUStreamElement
+{
+    public static var streamComponents: Int { 1 }
+    public static var streamScalars: [AttributeScalar] { [.uint8] }
+
+    public static func publishStream(_ values: ContiguousArray<Bool>, allocator: GPUAllocator) throws -> (attribute: PublishedAttribute, clamped: Bool)
+    {
+        let stored = ContiguousArray(values.map { UInt8($0 ? 1 : 0) })
+        let attribute = try PublishedAttribute.publishing(stored, scalar: .uint8, components: 1, allocator: allocator, label: "Stream")
+        return (attribute, false)
+    }
+
+    public static func readStream(_ bytes: UnsafeRawPointer, layout: AttributeLayout, count: Int) -> ContiguousArray<Bool>
+    {
+        ContiguousArray((0..<count).map { (bytes + layout.byteOffset + $0 * layout.byteStride).load(as: UInt8.self) != 0 })
+    }
+}
+
 extension simd.simd_float2: GPUStreamElement
 {
     public static var streamComponents: Int { 2 }
@@ -141,18 +179,6 @@ extension simd.simd_float4: GPUStreamElement
     public static func readStream(_ bytes: UnsafeRawPointer, layout: AttributeLayout, count: Int) -> ContiguousArray<simd_float4>
     {
         ContiguousArray((0..<count).map { streamFloat4(bytes, layout: layout, index: $0) })
-    }
-}
-
-/// Stored as x, y, z, w.
-extension simd.simd_quatf: GPUStreamElement
-{
-    public static var streamComponents: Int { 4 }
-    public static var streamScalars: [AttributeScalar] { [.float32, .float16] }
-
-    public static func readStream(_ bytes: UnsafeRawPointer, layout: AttributeLayout, count: Int) -> ContiguousArray<simd_quatf>
-    {
-        ContiguousArray((0..<count).map { simd_quatf(vector: streamFloat4(bytes, layout: layout, index: $0)) })
     }
 }
 

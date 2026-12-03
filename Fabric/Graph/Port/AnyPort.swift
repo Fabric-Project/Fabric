@@ -105,7 +105,8 @@ open class AnyPort: Codable {
         case .Vector2:    return try ProxyPort<GPUStream<simd_float2>>(from: decoder)
         case .Vector3:    return try ProxyPort<GPUStream<simd_float3>>(from: decoder)
         case .Vector4:    return try ProxyPort<GPUStream<simd_float4>>(from: decoder)
-        case .Quaternion: return try ProxyPort<GPUStream<simd_quatf>>(from: decoder)
+        case .Transform:  return try ProxyPort<GPUStream<simd_float4x4>>(from: decoder)
+        case .Bool:       return try ProxyPort<GPUStream<Bool>>(from: decoder)
         default:
             throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath,
                                                     debugDescription: "A stream can't carry \(elementType.rawValue)"))

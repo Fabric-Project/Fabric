@@ -104,7 +104,7 @@ struct StreamOperationTests
                 == [[1, 1, 1], [20, 20, 20], [3, 3, 3]])
     }
 
-    @Test("Random Stream gives Count elements in range, the same for the same seed")
+    @Test("Stream Random gives Count elements in range, the same for the same seed")
     func randomIsSeeded() throws
     {
         guard let harness = GraphExecutionTestHarness(renderWidth: 16, renderHeight: 16) else { return }
@@ -129,7 +129,7 @@ struct StreamOperationTests
         #expect(try values(seed: 8) != first)
     }
 
-    @Test("Random Stream's Maximum starts at one")
+    @Test("Stream Random's Maximum starts at one")
     func randomMaximumDefault() throws
     {
         guard let harness = GraphExecutionTestHarness(renderWidth: 16, renderHeight: 16) else { return }

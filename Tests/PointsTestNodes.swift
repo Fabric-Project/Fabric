@@ -3,7 +3,7 @@ import simd
 @testable import Fabric
 import Satin
 
-/// A test-only points producer, and a graph helper that draws its points through Points Geometry.
+/// A test-only points producer, and a graph helper that draws its points through Geometry Compose.
 
 /// Publishes a square of two triangles at x = `offsets[iteration]`, or at `fixedOffset` when set:
 /// new points on every execution, or only on the first when `publishesOnce`, as a static input would.
@@ -46,6 +46,45 @@ final class IterationPointsNode: Node
     }
 }
 
+/// Publishes `values` as an Int stream on every execution, as a Connectivity producer would: as
+/// the CPU wrote them, or, with `gpuWritten`, as if a GPU pass had.
+final class IndexStreamTestNode: Node
+{
+    override class var name: String { "Index Stream" }
+    override class var nodeType: Node.NodeType { .Utility }
+    override class var nodeExecutionMode: Node.ExecutionMode { .Provider }
+    override class var nodeTimeMode: Node.TimeMode { .None }
+    override class var nodeDescription: String { "Publishes a fixed list of indices as a stream" }
+
+    var values: ContiguousArray<Int> = []
+    var gpuWritten = false
+    /// Publishes only on the first execution, as a static input would.
+    var publishesOnce = false
+    private var hasPublished = false
+
+    var outputIndices: NodePort<GPUStream<Int>> { port(named: "outputIndices") }
+
+    override class func registerPorts(context: Context) -> [(name: String, port: Fabric.Port)]
+    {
+        super.registerPorts(context: context) + [
+            ("outputIndices", NodePort<GPUStream<Int>>(name: "Indices", kind: .Outlet)),
+        ]
+    }
+
+    override func execute(renderer: GraphRenderer, executionInfo: GraphExecutionInfo,
+                          renderPassDescriptor: MTLRenderPassDescriptor, commandBuffer: MTLCommandBuffer) throws
+    {
+        if publishesOnce, hasPublished { return }
+        hasPublished = true
+        var attribute = try Int.publishStream(values, allocator: context.gpuAllocator).attribute
+        if gpuWritten
+        {
+            attribute = PublishedAttribute(adopting: attribute.buffer, layout: attribute.layout, count: attribute.count)
+        }
+        outputIndices.send(try GPUStream(attribute: attribute, count: .known(values.count)), force: true)
+    }
+}
+
 /// Points → triangles → mesh with a basic colour material, in `graph`. Returns the producer.
 @discardableResult
 func addPointsMesh(to graph: Graph, context: Context, offsets: [Float], fixedOffset: Float? = nil, publishesOnce: Bool = false) -> IterationPointsNode
@@ -54,7 +93,7 @@ func addPointsMesh(to graph: Graph, context: Context, offsets: [Float], fixedOff
     points.offsets = offsets
     points.fixedOffset = fixedOffset
     points.publishesOnce = publishesOnce
-    let triangles = PointsGeometryNode(context: context)
+    let triangles = GeometryComposeNode(context: context)
     triangles.inputPrimitiveType.value = "Triangle"
     let material = BasicColorMaterialNode(context: context)
     let mesh = MeshNode(context: context)

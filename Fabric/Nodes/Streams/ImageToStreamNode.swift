@@ -13,7 +13,7 @@ import simd
 /// its stored orientation.
 public final class ImageToStreamNode: Node
 {
-    override public class var name: String { "Image to Stream" }
+    override public class var name: String { "Stream from Image" }
     override public class var nodeType: Node.NodeType { .Streams }
     override public class var nodeExecutionMode: Node.ExecutionMode { .Processor }
     override public class var nodeTimeMode: Node.TimeMode { .None }
@@ -100,7 +100,7 @@ public final class ImageToStreamNode: Node
         // Fresh buffers hold nothing until the kernel runs, so with no encoder nothing is published.
         guard let encoder = commandBuffer.makeComputeCommandEncoder() else
         {
-            throw FabricError(.execution(.gpu), severity: .recoverable, message: "Unable to encode Image to Stream")
+            throw FabricError(.execution(.gpu), severity: .recoverable, message: "Unable to encode Stream from Image")
         }
         do
         {
@@ -108,7 +108,7 @@ public final class ImageToStreamNode: Node
                                                  count: UInt32(count), columns: UInt32(columns), step: UInt32(step),
                                                  width: UInt32(presented.width), height: UInt32(presented.height),
                                                  storedWidth: UInt32(texture.width), storedHeight: UInt32(texture.height))
-            encoder.label = "Image to Stream"
+            encoder.label = "Stream from Image"
             encoder.setTexture(texture, index: 0)
             encoder.setBuffer(colors, offset: 0, index: 0)
             encoder.setBuffer(texcoords, offset: 0, index: 1)

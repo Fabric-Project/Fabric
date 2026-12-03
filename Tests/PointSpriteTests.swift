@@ -37,7 +37,7 @@ struct PointSpriteTests
         }
         else
         {
-            let points = PointsGeometryNode(context: harness.context)
+            let points = GeometryComposeNode(context: harness.context)
             points.inputPrimitiveType.value = "Point"
             points.inputPoints.value = try Satin.Points(positions: [[0, 0, 0]], allocator: harness.context.gpuAllocator)
             graph.addNode(points)

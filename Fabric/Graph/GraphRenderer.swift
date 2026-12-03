@@ -113,7 +113,9 @@ public class GraphRenderer : ViewRenderer
     // thread (the display link runs on the main run loop), so no locking.
     private func stageEventForNextExecution(_ event: NSEvent)
     {
-        self.pendingEventInfo = GraphEventInfo(event: event, location: self.locationInOutputView(of: event))
+        let location = self.locationInOutputView(of: event)
+        let viewSize = self.metalView.map { simd_float2(Float($0.bounds.width), Float($0.bounds.height)) }
+        self.pendingEventInfo = GraphEventInfo(event: event, location: location, viewSize: location == nil ? nil : viewSize)
     }
 
     /// A mouse event's place in the output view: its window coordinates converted into the view's

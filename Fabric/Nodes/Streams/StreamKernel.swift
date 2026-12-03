@@ -13,7 +13,7 @@ import simd
 public struct StreamKernelField: Codable, Equatable, Hashable, Sendable
 {
     public var name: String
-    /// The element type's name, one of `PortType.streamElementTypes`, as settings save it.
+    /// The element type's name, one of `PortType.streamKernelElementTypes`, as settings save it.
     public var elementTypeName: String
 
     public init(name: String, elementType: PortType)
@@ -36,7 +36,7 @@ public struct StreamKernelField: Codable, Equatable, Hashable, Sendable
             guard PointsCustomAttribute.isIdentifier(name),
                   seen.insert(name).inserted,
                   let elementType = PortType(rawValue: field.elementTypeName),
-                  PortType.streamElementTypes.contains(elementType),
+                  PortType.streamKernelElementTypes.contains(elementType),
                   result.count < limit
             else { continue }
             result.append(StreamKernelField(name: name, elementType: elementType))
@@ -71,7 +71,8 @@ enum StreamKernel
         case .Int: return "int"
         case .Vector2: return "float2"
         case .Vector3: return "float3"
-        case .Vector4, .Quaternion: return "float4"
+        case .Vector4: return "float4"
+        case .Transform: return "float4x4"
         default: return "float"
         }
     }
@@ -84,7 +85,8 @@ enum StreamKernel
         case .Int: return "FabricIntStream"
         case .Vector2: return "FabricFloat2Stream"
         case .Vector3: return "FabricFloat3Stream"
-        case .Vector4, .Quaternion: return "FabricFloat4Stream"
+        case .Vector4: return "FabricFloat4Stream"
+        case .Transform: return "FabricFloat4x4Stream"
         default: return "FabricFloatStream"
         }
     }
@@ -113,7 +115,7 @@ enum StreamKernel
         case .Vector2: return OutputStorage(bufferType: "float2", byteStride: 8, components: 2, scalar: .float32, defaultValue: "float2(0.0)")
         case .Vector3: return OutputStorage(bufferType: "float4", byteStride: 16, components: 3, scalar: .float32, defaultValue: "float3(0.0)")
         case .Vector4: return OutputStorage(bufferType: "float4", byteStride: 16, components: 4, scalar: .float32, defaultValue: "float4(0.0)")
-        case .Quaternion: return OutputStorage(bufferType: "float4", byteStride: 16, components: 4, scalar: .float32, defaultValue: "float4(0.0, 0.0, 0.0, 1.0)")
+        case .Transform: return OutputStorage(bufferType: "float4x4", byteStride: 64, components: 16, scalar: .float32, defaultValue: "float4x4(1.0)")
         default: return OutputStorage(bufferType: "float", byteStride: 4, components: 1, scalar: .float32, defaultValue: "0.0")
         }
     }
@@ -190,6 +192,21 @@ enum StreamKernel
         float4 read(uint id) const {
             if (id >= stream.count()) { return float4(0.0); }
             return float4(stream.component(id, 0), stream.component(id, 1), stream.component(id, 2), stream.component(id, 3));
+        }
+    };
+
+    // A transform, column by column; identity past the count.
+    struct FabricFloat4x4Stream {
+        FabricStreamData stream;
+        uint count() const { return stream.count(); }
+        float4x4 read(uint id) const {
+            if (id >= stream.count()) { return float4x4(1.0); }
+            float4x4 value;
+            for (uint column = 0; column < 4; column++) {
+                value[column] = float4(stream.component(id, column * 4), stream.component(id, column * 4 + 1),
+                                       stream.component(id, column * 4 + 2), stream.component(id, column * 4 + 3));
+            }
+            return value;
         }
     };
     """

@@ -6,7 +6,7 @@ import simd
 @testable import Fabric
 import Satin
 
-/// Inside Geometry and Points On Geometry: streams and points from a mesh's triangles, read on the GPU.
+/// Stream Inside Geometry and Points on Geometry: streams and points from a mesh's triangles, read on the GPU.
 @Suite("Geometry sampling nodes", .serialized)
 struct GeometrySamplingNodeTests
 {
@@ -67,7 +67,7 @@ struct GeometrySamplingNodeTests
         BoxGeometry(context: harness.context, size: 2)
     }
 
-    /// Runs Inside Geometry and returns its mask and distance per position.
+    /// Runs Stream Inside Geometry and returns its mask and distance per position.
     private func inside(_ positions: [simd_float3], geometry: Geometry, transform: simd_float4x4? = nil, softness: Float = 0,
                         harness: GraphExecutionTestHarness) throws -> (mask: [Float], distance: [Float])
     {
@@ -89,7 +89,7 @@ struct GeometrySamplingNodeTests
         return (mask, distance)
     }
 
-    // MARK: Inside Geometry
+    // MARK: Stream Inside Geometry
 
     @Test("Points inside a box are 1, outside 0, with signed distance")
     func insideBox() throws
@@ -218,7 +218,7 @@ struct GeometrySamplingNodeTests
         #expect(notifications > afterFailure)
     }
 
-    // MARK: Points On Geometry
+    // MARK: Points on Geometry
 
     private func scatter(geometry: Geometry, count: Int, seed: Int, harness: GraphExecutionTestHarness) throws -> PointsOnGeometryNode
     {
@@ -314,7 +314,7 @@ struct GeometrySamplingNodeTests
         var arguments = MTLDrawPrimitivesIndirectArguments(vertexCount: 3, instanceCount: 1, vertexStart: 0, baseInstance: 0)
         let argumentsBuffer = try #require(device.makeBuffer(bytes: &arguments, length: MemoryLayout<MTLDrawPrimitivesIndirectArguments>.stride,
                                                              options: .storageModeShared))
-        let points = try Satin.Points(attributes: [(.position, position)], topology: .implicit, bounds: .unknown,
+        let points = try Satin.Points(attributes: [(.position, position)], bounds: .unknown,
                                       drawArguments: try PointsDrawArguments(buffer: argumentsBuffer, offset: 0))
         let geometry = Geometry(context: harness.context, points: points, primitiveType: .triangle)
 
@@ -362,7 +362,22 @@ struct GeometrySamplingNodeTests
 
     /// Transform Pieces' output reads posed, as it draws, and follows a new pose though the same
     /// geometry object comes through.
-    @Test("Points On Geometry follows Transform Pieces' pose")
+    @Test("A polyhedron with shared corners reads as any indexed geometry: inside it, and points on its faces")
+    func polyhedronInsideAndScatter() throws
+    {
+        guard let harness = GraphExecutionTestHarness() else { return }
+        let octahedron = PolyhedronGeometry(context: harness.context, shape: .octahedron, radius: 1, flatFaces: false)
+        let result = try inside([[0, 0, 0], [0.2, 0.2, 0.2], [0.6, 0.6, 0], [2, 0, 0]], geometry: octahedron, harness: harness)
+        #expect(result.mask == [1, 1, 0, 0])
+
+        let node = try scatter(geometry: octahedron, count: 500, seed: 3, harness: harness)
+        let positions = try read(try #require(node.outputPositions.value).attribute, as: simd_float4.self, harness: harness)
+        #expect(positions.count == 500)
+        // On an octahedron of radius 1, |x| + |y| + |z| = 1.
+        #expect(positions.allSatisfy { abs(simd_reduce_add(simd_abs(simd_make_float3($0))) - 1) < 1e-4 })
+    }
+
+    @Test("Points on Geometry follows Transform Pieces' pose")
     func scatterPosedPieces() throws
     {
         guard let harness = GraphExecutionTestHarness() else { return }
@@ -397,7 +412,7 @@ struct GeometrySamplingNodeTests
         return positions.map(\.x).reduce(0, +) / Float(positions.count)
     }
 
-    @Test("Inside Geometry tests against Transform Pieces' pose")
+    @Test("Stream Inside Geometry tests against Transform Pieces' pose")
     func insidePosedPieces() throws
     {
         guard let harness = GraphExecutionTestHarness() else { return }

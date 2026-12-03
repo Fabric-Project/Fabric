@@ -69,7 +69,8 @@ struct PassThroughSerializationTests
                 #expect(after.portType == before.portType)
             }
         }
-        let reopenedInput: Fabric.Port = try #require(try #require(reopened.node(forID: target.id)).findPort(named: "input"))
+        let reopenedTarget = try #require(reopened.node(forID: target.id))
+        let reopenedInput: Fabric.Port = try #require(reopenedTarget.findPort(named: "input"))
         #expect(reopenedInput.connections.contains { $0.outletPortID == connection.outletPortID && $0.inletPortID == connection.inletPortID },
                 "the connection between them survives")
     }

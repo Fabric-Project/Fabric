@@ -38,7 +38,7 @@ struct ParticleStreamTests
                                                      in graph: Graph, _ harness: GraphExecutionTestHarness) -> NodePort<ContiguousArray<Element>>?
     {
         let readback = StreamToArrayNode(context: harness.context, strategy: type)
-        readback.resultDeliveryMode = .sync
+        readback.executionPolicy = .synchronous
         let consumer = PullingConsumer(context: harness.context)
         graph.addNode(readback)
         graph.addNode(consumer)
@@ -303,7 +303,7 @@ struct ParticleStreamTests
     func pointsPreviousPositionsInput() throws
     {
         guard let harness = GraphExecutionTestHarness(renderWidth: 16, renderHeight: 16) else { return }
-        let wiredSettings = PointsSettings(hasNormals: false, hasColors: false, hasSizes: false, hasTexcoords: false, hasScales: false, hasRotations: false, hasStrips: false,
+        let wiredSettings = PointsSettings(hasNormals: false, hasColors: false, hasSizes: false, hasTexcoords: false, hasScales: false, hasRotations: false,
                                            customAttributes: [], tracksMotion: true, hasPreviousPositions: true)
         let (graph, points, recorder) = pointsGraph(harness, settings: wiredSettings)
         let previous = try stream(line([-1, -2]), harness)
@@ -313,7 +313,7 @@ struct ParticleStreamTests
         #expect(recorder.recorded.last??.attribute(.previousPosition) === previous.attribute)
 
         let (untracked, untrackedPoints, untrackedRecorder) = pointsGraph(harness, settings: PointsSettings(
-            hasNormals: false, hasColors: false, hasSizes: false, hasTexcoords: false, hasScales: false, hasRotations: false, hasStrips: false, customAttributes: [], tracksMotion: false))
+            hasNormals: false, hasColors: false, hasSizes: false, hasTexcoords: false, hasScales: false, hasRotations: false, customAttributes: [], tracksMotion: false))
         untrackedPoints.inputPositions.value = try stream(line([0, 1]), harness)
         try run(untracked, frames: 1, harness)
         #expect(untrackedRecorder.recorded.last??.attribute(.previousPosition) == nil)

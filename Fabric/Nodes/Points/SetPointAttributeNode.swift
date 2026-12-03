@@ -12,14 +12,14 @@ import simd
 // MARK: - Node
 
 /// Points with one attribute added or replaced by a stream, the rest as they were and nothing copied:
-/// a color per point from Point Index and Stream Math, say.
+/// a color per point from Points Index and Stream Math, say.
 public final class SetPointAttributeNode: Node
 {
-    override public class var name: String { "Set Point Attribute" }
+    override public class var name: String { "Points Set Attribute" }
     override public class var nodeType: Node.NodeType { .Points }
     override public class var nodeExecutionMode: Node.ExecutionMode { .Processor }
     override public class var nodeTimeMode: Node.TimeMode { .None }
-    override public class var nodeDescription: String { "Adds or replaces one attribute of points with a stream, without copying either: a color, size, normal or any other per point. Choose the attribute in Settings: a canonical one takes its own stream type, and a custom one a name and one to four components. The stream must have one element per point, as Point Index and Decompose Points give. With the stream unwired, the points pass through as they are." }
+    override public class var nodeDescription: String { "Adds or replaces one attribute of points with a stream, without copying either: a color, size, normal or any other per point. Choose the attribute in Settings: a canonical one takes its own stream type, and a custom one a name and one to four components. The stream must have one element per point, as Points Index and Points Decompose give. With the stream unwired, the points pass through as they are." }
 
     private static let streamPortName = "inputStream"
 
@@ -156,7 +156,7 @@ public final class SetPointAttributeNode: Node
 
         do
         {
-            let changed = try Satin.Points(attributes: attributes, topology: points.topology,
+            let changed = try Satin.Points(attributes: attributes,
                                            bounds: name == .position ? .unknown : points.bounds,
                                            drawArguments: points.drawArguments)
             setExecutionStatus(nil)

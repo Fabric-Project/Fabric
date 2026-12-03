@@ -11,7 +11,7 @@ import simd
 
 /// Births particles: appends the New streams after the current ones on the GPU, up to Maximum
 /// Count. Wire Stream Feedback's particles into the streams and freshly spawned ones, such as
-/// Random Stream with Every Frame or Points On Geometry, into New. The count is written on the
+/// Stream Random with Every Frame or Points on Geometry, into New. The count is written on the
 /// GPU, so a count that changes every frame never waits on the CPU.
 public final class StreamEmitNode: Node
 {

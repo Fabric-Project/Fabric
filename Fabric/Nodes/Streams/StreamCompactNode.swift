@@ -224,7 +224,7 @@ public final class StreamCompactNode: Node
     static let scanBlock = 1024
 
     /// Inclusive prefix sum of `count` uints, in place: per block of 1024, then the blocks' totals,
-    /// scanned the same way, added back. As Points On Geometry scans its areas, in integers.
+    /// scanned the same way, added back. As Points on Geometry scans its areas, in integers.
     private static let scanSource = """
     kernel void streamCompactScan(device uint *data [[buffer(0)]],
                                   device uint *sums [[buffer(1)]],

@@ -19,7 +19,7 @@ public final class StreamSelectNode: StrategyNode
     override public class var nodeTimeMode: Node.TimeMode { .None }
     override public class var nodeDescription: String { "Picks each element from A where Condition is above Threshold, and from B elsewhere, one element per element of Condition. A shorter stream repeats its last element; an unwired one gives zero. Choose the element type in Settings." }
 
-    override public class var strategyOptions: [any NodeStrategyOption] { PortType.streamElementTypes }
+    override public class var strategyOptions: [any NodeStrategyOption] { PortType.streamKernelElementTypes }
 
     override public class func registerPorts(context: Context) -> [(name: String, port: Port)]
     {

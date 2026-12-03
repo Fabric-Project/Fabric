@@ -11,39 +11,37 @@ import simd
 /// Reads a stream back to the CPU as an array: the only node that does. It reads a stream the CPU can
 /// see in place, copies a GPU-only one's valid elements (and a GPU-written count) into its own shared
 /// buffer, and decodes once the GPU is done.
-/// Same Frame waits for the GPU; Next Frame publishes on a later execution of this node and
+/// Its execution policy (`NodeExecutionPolicy`): Synchronous waits for the GPU; Asynchronous publishes on a later execution of this node and
 /// Iterator scope once the copy has completed, which may be several frames later.
-public final class StreamToArrayNode: StrategyNode
+public final class StreamToArrayNode: StrategyNode, NodeExecutionPolicy
 {
     override public class var name: String { "Stream to Array" }
     override public class var nodeType: Node.NodeType { .Streams }
     override public class var nodeExecutionMode: Node.ExecutionMode { .Processor }
     override public class var nodeTimeMode: Node.TimeMode { .None }
-    override public class var nodeDescription: String { "Reads a stream back to the CPU as an array. Choose the element type in Settings. Same Frame waits for the GPU; Next Frame delivers later without waiting." }
+    override public class var nodeDescription: String { "Reads a stream back to the CPU as an array. Choose the element type in Settings. Execution Policy: Synchronous waits for the GPU; Asynchronous delivers later without waiting." }
 
     override public class var strategyOptions: [any NodeStrategyOption] { PortType.streamElementTypes }
 
     override public class func registerPorts(context: Context) -> [(name: String, port: Port)]
     {
         super.registerPorts(context: context) + [
-            ("inputResultDelivery", ParameterPort(parameter: StringParameter(
-                "Result Timing", GPUResultDeliveryMode.sync.rawValue,
-                GPUResultDeliveryMode.allCases.map(\.rawValue), .dropdown,
-                "Same Frame waits for GPU results; Next Frame publishes completed results on a later matching execution"))),
+            ("inputResultDelivery", Node.ExecutionPolicy.parameterPort(
+                "Synchronous waits for the GPU in the same frame; Asynchronous sends the array in a later frame, once the GPU is done")),
         ]
     }
 
     public var inputResultDelivery: ParameterPort<String> { port(named: "inputResultDelivery") }
 
-    public var resultDeliveryMode: GPUResultDeliveryMode
+    public var executionPolicy: ExecutionPolicy
     {
-        get { GPUResultDeliveryMode(rawValue: inputResultDelivery.value ?? "") ?? .sync }
-        set { inputResultDelivery.value = newValue.rawValue }
+        get { ExecutionPolicy(label: inputResultDelivery.value) }
+        set { inputResultDelivery.value = newValue.label }
     }
 
     public var elementType: PortType { strategyOption(as: PortType.self) ?? .Float }
 
-    private var previousDeliveryMode: GPUResultDeliveryMode?
+    private var previousDeliveryMode: ExecutionPolicy?
     /// Copies bytes a blit can't: a GPU-only stream whose elements don't end on a 4-byte boundary.
     private let byteCopy = ComputeKernel()
 
@@ -66,10 +64,10 @@ public final class StreamToArrayNode: StrategyNode
         if reordered.count == self.ports.count { reorderPorts(reordered) }
     }
 
-    /// Same Frame says it waits, since every change then stalls the frame on the GPU.
+    /// Synchronous says it waits, since every change then stalls the frame on the GPU.
     override public func deriveStatuses() -> [NodeStatus]
     {
-        resultDeliveryMode == .sync ? [.warning("Same Frame waits for the GPU each time the stream changes")] : []
+        executionPolicy == .synchronous ? [.warning("Synchronous waits for the GPU each time the stream changes")] : []
     }
 
     override public func enableExecution(renderer: GraphRenderer) throws
@@ -102,7 +100,8 @@ public final class StreamToArrayNode: StrategyNode
         case .Vector2:    try readBack(simd_float2.self, renderer: renderer, commandBuffer: commandBuffer)
         case .Vector3:    try readBack(simd_float3.self, renderer: renderer, commandBuffer: commandBuffer)
         case .Vector4:    try readBack(simd_float4.self, renderer: renderer, commandBuffer: commandBuffer)
-        case .Quaternion: try readBack(simd_quatf.self, renderer: renderer, commandBuffer: commandBuffer)
+        case .Transform:  try readBack(simd_float4x4.self, renderer: renderer, commandBuffer: commandBuffer)
+        case .Bool:       try readBack(Bool.self, renderer: renderer, commandBuffer: commandBuffer)
         default:          return
         }
     }
@@ -113,7 +112,7 @@ public final class StreamToArrayNode: StrategyNode
               let output = findPort(named: "outputArray") as NodePort<ContiguousArray<Element>>?
         else { return }
 
-        let mode = resultDeliveryMode
+        let mode = executionPolicy
         let modeChanged = previousDeliveryMode != mode
         if modeChanged
         {
@@ -210,7 +209,7 @@ public final class StreamToArrayNode: StrategyNode
             output.send(Element.readStream(elements.contents(), layout: elementsLayout, count: validCount), force: true)
         }
 
-        if mode == .sync
+        if mode == .synchronous
         {
             try renderer.waitForGPUResults(commandBuffer: commandBuffer)
             deliver()

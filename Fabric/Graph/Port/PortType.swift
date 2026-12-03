@@ -63,13 +63,10 @@ public indirect enum PortType : RawRepresentable, Codable, Equatable, CaseIterab
         .Material,
         .Image,
         .Points,
-        .Stream(elementType: .Float),
-        .Stream(elementType: .Int),
-        .Stream(elementType: .Vector2),
-        .Stream(elementType: .Vector3),
-        .Stream(elementType: .Vector4),
-        .Stream(elementType: .Quaternion),
-        
+    ]
+    // Streams: one of each element type a stream carries (`streamElementTypes`).
+    + streamElementTypes.map { PortType.Stream(elementType: $0) }
+    + [
         // Collections
         .Array(portType:.Virtual),
         
@@ -130,16 +127,15 @@ public indirect enum PortType : RawRepresentable, Codable, Equatable, CaseIterab
         .Material,
         .Image,
         .Points,
-        .Stream(elementType: .Float),
-        .Stream(elementType: .Int),
-        .Stream(elementType: .Vector2),
-        .Stream(elementType: .Vector3),
-        .Stream(elementType: .Vector4),
-        .Stream(elementType: .Quaternion),
     ]
+    + streamElementTypes.map { PortType.Stream(elementType: $0) }
 
-    /// The element types a stream can carry. Colors travel as Vector 4 streams.
-    public static let streamElementTypes: [PortType] = [.Float, .Int, .Vector2, .Vector3, .Vector4, .Quaternion]
+    /// The element types a stream can carry. Colors and rotations (unit quaternions x y z w) travel
+    /// as Vector 4 streams; transforms as one 4×4 matrix per element.
+    public static let streamElementTypes: [PortType] = [.Float, .Int, .Vector2, .Vector3, .Vector4, .Transform, .Bool]
+    /// The element types Stream kernels read and write: every stream element type but Bool, which
+    /// streams carry between nodes, to and from arrays and points, but kernels don't compute with.
+    public static let streamKernelElementTypes: [PortType] = [.Float, .Int, .Vector2, .Vector3, .Vector4, .Transform]
 
     public init?(rawValue: String)
     {
@@ -622,7 +618,8 @@ extension PortType {
         case .Vector2:    return PassThroughNode<GPUStream<simd_float2>>.self
         case .Vector3:    return PassThroughNode<GPUStream<simd_float3>>.self
         case .Vector4:    return PassThroughNode<GPUStream<simd_float4>>.self
-        case .Quaternion: return PassThroughNode<GPUStream<simd_quatf>>.self
+        case .Transform:  return PassThroughNode<GPUStream<simd_float4x4>>.self
+        case .Bool:       return PassThroughNode<GPUStream<Bool>>.self
         default:          return nil
         }
     }
@@ -637,7 +634,8 @@ extension PortType {
         case .Vector2:    return GPUStream<simd_float2>.self
         case .Vector3:    return GPUStream<simd_float3>.self
         case .Vector4:    return GPUStream<simd_float4>.self
-        case .Quaternion: return GPUStream<simd_quatf>.self
+        case .Transform:  return GPUStream<simd_float4x4>.self
+        case .Bool:       return GPUStream<Bool>.self
         default:          return AnyGPUStream.self
         }
     }

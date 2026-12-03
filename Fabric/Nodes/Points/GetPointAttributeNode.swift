@@ -10,14 +10,14 @@ import SwiftUI
 import simd
 
 /// One attribute of Points as a stream, without copying: the attribute's own buffer. The inverse of
-/// Set Point Attribute. Points a GPU pass counted give a stream that carries that count.
+/// Points Set Attribute. Points a GPU pass counted give a stream that carries that count.
 public final class GetPointAttributeNode: Node
 {
-    override public class var name: String { "Get Point Attribute" }
+    override public class var name: String { "Points Get Attribute" }
     override public class var nodeType: Node.NodeType { .Streams }
     override public class var nodeExecutionMode: Node.ExecutionMode { .Processor }
     override public class var nodeTimeMode: Node.TimeMode { .None }
-    override public class var nodeDescription: String { "One attribute of points as a stream, without copying it: a color, size, normal or any other per point. Choose the attribute in Settings: a canonical one gives its own stream type, and a custom one a name and one to four components. Outputs nothing when the points don't carry it. Inverse of Set Point Attribute; Decompose Points gives several at once." }
+    override public class var nodeDescription: String { "One attribute of points as a stream, without copying it: a color, size, normal or any other per point. Choose the attribute in Settings: a canonical one gives its own stream type, and a custom one a name and one to four components. Outputs nothing when the points don't carry it. Inverse of Points Set Attribute; Points Decompose gives several at once." }
 
     private static let streamPortName = "outputStream"
 

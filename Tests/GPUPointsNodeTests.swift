@@ -38,7 +38,7 @@ struct GPUPointsNodeTests
         return Array(UnsafeBufferPointer(start: elements, count: count))
     }
 
-    @Test("Transform Points moves positions and shares every other attribute")
+    @Test("Points Transform moves positions and shares every other attribute")
     func transformMovesPositions() throws
     {
         guard let harness = GraphExecutionTestHarness(renderWidth: 64, renderHeight: 64) else { return }
@@ -49,7 +49,7 @@ struct GPUPointsNodeTests
         let input = try Satin.Points(attributes: [
             (.position, try PublishedAttribute.publishing(positions, scalar: .float32, components: 3, allocator: allocator)),
             (.color, color),
-        ], topology: .implicit, bounds: .of(positions))
+        ], bounds: .of(positions))
 
         let node = TransformPointsNode(context: harness.context)
         node.inputPoints.value = input
@@ -106,11 +106,11 @@ struct GPUPointsNodeTests
         #expect(AttributeBindings.bindings(for: points).map(\.index) == [.Position, .Color, .PointSize])
         if case .known = points.bounds { Issue.record("GPU-written points have unknown bounds") }
 
-        // Acceptance: Points Compute → Points Geometry → Mesh + Basic Color draws.
+        // Acceptance: Points Compute → Geometry Compose → Mesh + Basic Color draws.
         let graph = Graph(context: harness.context)
         let compute = PointsComputeNode(context: harness.context)
         compute.inputCount.value = 100_000
-        let geometry = PointsGeometryNode(context: harness.context)
+        let geometry = GeometryComposeNode(context: harness.context)
         let material = BasicColorMaterialNode(context: harness.context)
         let mesh = MeshNode(context: harness.context)
         for graphNode in [compute, geometry, material, mesh] as [Node] { graph.addNode(graphNode) }

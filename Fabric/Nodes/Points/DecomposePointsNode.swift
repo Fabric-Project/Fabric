@@ -13,11 +13,11 @@ import simd
 /// Points a GPU pass counted give streams that carry that count, so nothing reads past it.
 public final class DecomposePointsNode: Node
 {
-    override public class var name: String { "Decompose Points" }
+    override public class var name: String { "Points Decompose" }
     override public class var nodeType: Node.NodeType { .Streams }
     override public class var nodeExecutionMode: Node.ExecutionMode { .Processor }
     override public class var nodeTimeMode: Node.TimeMode { .None }
-    override public class var nodeDescription: String { "Splits points into streams without copying them: positions, and the normals, colors, sizes, texture coordinates, scales, rotations, custom attributes and strips its settings add. An attribute the points don't carry outputs nothing. Spherical harmonics can't be a stream, so they stay with the points. Inverse of Compose Points." }
+    override public class var nodeDescription: String { "Splits points into streams without copying them: positions, and the normals, colors, sizes, texture coordinates, scales, rotations, stroke starts and custom attributes its settings add. An attribute the points don't carry outputs nothing. Spherical harmonics can't be a stream, so they stay with the points. Inverse of Points Compose." }
 
     override public class func registerPorts(context: Context) -> [(name: String, port: Port)]
     {
@@ -36,10 +36,7 @@ public final class DecomposePointsNode: Node
     private static let texcoordsPortName = "outputTexcoords"
     private static let scalesPortName = "outputScales"
     private static let rotationsPortName = "outputRotations"
-    private static let stripStartsPortName = "outputStripStarts"
-    private static let stripLengthsPortName = "outputStripLengths"
-    private static let stripsClosedPortName = "outputStripsClosed"
-    private static let indicesPortName = "outputIndices"
+    private static let strokeStartsPortName = "outputStrokeStarts"
     private static let customPortPrefix = "outputCustom."
     /// The component count is part of the key, so a key's port type never changes.
     private static func customPortName(_ attribute: PointsCustomAttribute) -> String
@@ -98,7 +95,7 @@ public final class DecomposePointsNode: Node
     }
 
     /// Adds the outputs the settings ask for and removes the rest, keeping each surviving port,
-    /// then orders them: Points, Positions, the standard attributes, custom attributes, strips.
+    /// then orders them: Points, Positions, the standard attributes, custom attributes.
     private func rebuildAttributePorts()
     {
         let settings = pointsSettings
@@ -109,22 +106,16 @@ public final class DecomposePointsNode: Node
         if settings.hasTexcoords { wanted.append((Self.texcoordsPortName, "Texture Coordinates", .Stream(elementType: .Vector2), "One texture coordinate per point")) }
         if settings.hasScales { wanted.append((Self.scalesPortName, "Scales", .Stream(elementType: .Vector3), "One scale per point, along each axis")) }
         if settings.hasRotations { wanted.append((Self.rotationsPortName, "Rotations", .Stream(elementType: .Vector4), "One orientation per point, a unit quaternion x y z w")) }
+        if settings.hasStrokeStarts { wanted.append((Self.strokeStartsPortName, "Stroke Starts", .Stream(elementType: .Bool), "True at each stroke's first point")) }
         for attribute in settings.customAttributes
         {
             wanted.append((Self.customPortName(attribute), attribute.name, Self.streamType(components: attribute.components),
                            "One \(attribute.name) per point"))
         }
-        if settings.hasStrips
-        {
-            wanted.append((Self.stripStartsPortName, "Strip Starts", .Array(portType: .Int), "Where each strip starts, in order"))
-            wanted.append((Self.stripLengthsPortName, "Strip Lengths", .Array(portType: .Int), "How many points each strip takes, in order"))
-            wanted.append((Self.stripsClosedPortName, "Strips Closed", .Array(portType: .Bool), "Whether each strip returns to its first point"))
-            wanted.append((Self.indicesPortName, "Indices", .Array(portType: .Int), "Indexed points' indices, in the order they connect"))
-        }
 
         let wantedNames = Set(wanted.map({ $0.name }))
         let dynamicNames = [Self.normalsPortName, Self.colorsPortName, Self.sizesPortName, Self.texcoordsPortName,
-                            Self.scalesPortName, Self.rotationsPortName, Self.stripStartsPortName, Self.stripLengthsPortName, Self.stripsClosedPortName, Self.indicesPortName]
+                            Self.scalesPortName, Self.rotationsPortName, Self.strokeStartsPortName]
         for port in ports
         {
             guard let registryName = registryKey(of: port),
@@ -207,6 +198,10 @@ public final class DecomposePointsNode: Node
         {
             sendStream(points?.attribute(.rotation), count: count, as: simd_float4.self, portName: Self.rotationsPortName, displayName: "Rotations", mismatched: &mismatched)
         }
+        if settings.hasStrokeStarts
+        {
+            sendStream(points?.attribute(.strokeStart), count: count, as: Bool.self, portName: Self.strokeStartsPortName, displayName: "Stroke Starts", mismatched: &mismatched)
+        }
         for custom in settings.customAttributes
         {
             let attribute = points?.attribute(.custom(custom.name))
@@ -219,11 +214,6 @@ public final class DecomposePointsNode: Node
             default: sendStream(attribute, count: count, as: simd_float4.self, portName: portName, displayName: custom.name, mismatched: &mismatched)
             }
         }
-        if settings.hasStrips
-        {
-            sendStrips(points?.topology)
-        }
-
         // Spherical harmonics are wider than any stream: they stay with the Points.
         let unstreamable = points?.attribute(.sh) == nil ? nil : "The points' spherical harmonics (sh) can't be a stream, so Points composed from these streams draw without them"
         if !mismatched.isEmpty
@@ -259,42 +249,6 @@ public final class DecomposePointsNode: Node
         {
             mismatched.append(displayName)
             output.send(nil)
-        }
-    }
-
-    /// The points' topology as it is: strips as their starts, lengths and closings, indexed points as
-    /// their indices, and points in order as all empty. Compose Points makes the same topology back.
-    private func sendStrips(_ topology: PointTopology?)
-    {
-        guard let startsPort = findPort(named: Self.stripStartsPortName) as NodePort<ContiguousArray<Int>>?,
-              let lengthsPort = findPort(named: Self.stripLengthsPortName) as NodePort<ContiguousArray<Int>>?,
-              let closedPort = findPort(named: Self.stripsClosedPortName) as NodePort<ContiguousArray<Bool>>?,
-              let indicesPort = findPort(named: Self.indicesPortName) as NodePort<ContiguousArray<Int>>?
-        else { return }
-
-        switch topology
-        {
-        case .none, .gpuStrips?:
-            // GPU topology cannot be exposed as CPU arrays without an explicit readback.
-            startsPort.send(nil)
-            lengthsPort.send(nil)
-            closedPort.send(nil)
-            indicesPort.send(nil)
-        case .strips(let strips)?:
-            startsPort.send(ContiguousArray(strips.map { $0.range.lowerBound }))
-            lengthsPort.send(ContiguousArray(strips.map { $0.range.count }))
-            closedPort.send(ContiguousArray(strips.map(\.closed)))
-            indicesPort.send([])
-        case .indexed(let indices)?:
-            startsPort.send([])
-            lengthsPort.send([])
-            closedPort.send([])
-            indicesPort.send(ContiguousArray(indices.map { Int($0) }))
-        case .implicit?:
-            startsPort.send([])
-            lengthsPort.send([])
-            closedPort.send([])
-            indicesPort.send([])
         }
     }
 

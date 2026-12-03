@@ -98,12 +98,25 @@ public class CursorNode : Node
     }
 
 #if os(macOS)
-    private func publishCursorPosition(_ point: CGPoint, renderer: GraphRenderer)
+    /// Pixels in what the renderer draws. A place in the output view is taken as a fraction of the
+    /// view, since the render size need not be the view's size times its backing scale: a fixed
+    /// resolution, or a subgraph's own renderer, differ from it. Without the view, the window's
+    /// place scaled to pixels.
+    static func pixelPosition(of point: simd_float2,
+                              viewSize: simd_float2?,
+                              renderSize: (width: Float, height: Float),
+                              scaleFactor: Float) -> simd_float2
     {
-        let pixelPosition = simd_float2(
-            x: Float(point.x) * renderer.resizeScaleFactor,
-            y: Float(point.y) * renderer.resizeScaleFactor
-        )
+        guard let viewSize, viewSize.x > 0, viewSize.y > 0 else { return point * scaleFactor }
+        return point / viewSize * simd_float2(renderSize.width, renderSize.height)
+    }
+
+    private func publishCursorPosition(_ point: CGPoint, viewSize: simd_float2?, renderer: GraphRenderer)
+    {
+        let pixelPosition = Self.pixelPosition(of: simd_float2(Float(point.x), Float(point.y)),
+                                               viewSize: viewSize,
+                                               renderSize: renderer.renderEncoder.size,
+                                               scaleFactor: renderer.resizeScaleFactor)
         self.outputCursorPosition.send(pixelPosition)
         self.outputCursorPositionInFabricUnits.send(Self.fabricUnitPosition(
             from: pixelPosition,
@@ -151,23 +164,22 @@ public class CursorNode : Node
         {
             // In the output view's own coordinates where the renderer placed the event; the window's otherwise.
             let point = executionInfo.eventInfo?.location.map { CGPoint(x: CGFloat($0.x), y: CGFloat($0.y)) } ?? event.locationInWindow
+            let viewSize = executionInfo.eventInfo?.location == nil ? nil : executionInfo.eventInfo?.viewSize
 
             if moveEventTypesWeListenFor.contains(event.type)
             {
-                self.publishCursorPosition(point, renderer: renderer)
+                self.publishCursorPosition(point, viewSize: viewSize, renderer: renderer)
             }
             
             if upEventTypesWeListenFor.contains(event.type)
             {
-                print("Cursor Up")
                 self.outputTap.send( false )
             }
             else if downEventTypesWeListenFor.contains(event.type)
             {
-                print("Cursor Down")
                 self.outputTap.send( true )
              
-                self.publishCursorPosition(point, renderer: renderer)
+                self.publishCursorPosition(point, viewSize: viewSize, renderer: renderer)
 
             }
         }

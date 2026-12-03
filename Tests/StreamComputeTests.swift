@@ -5,7 +5,7 @@ import simd
 @testable import Fabric
 import Satin
 
-@Suite("Stream Compute, Points Compute stream inputs and Image to Stream", .serialized)
+@Suite("Stream Compute, Points Compute stream inputs and Stream from Image", .serialized)
 struct StreamComputeTests
 {
     /// Pulls whatever it is wired to, so the nodes before it run.
@@ -97,6 +97,34 @@ struct StreamComputeTests
         #expect(doubled == [2, 5, -6])
         let index = try #require(compute.findPort(named: "outputStream.index.Int") as NodePort<GPUStream<Int>>?)
         #expect(index.value?.count == .known(3))
+        #expect(compute.status == nil)
+    }
+
+    @Test("Stream Compute reads and writes Transform streams, one float4x4 per element")
+    func computesTransforms() throws
+    {
+        guard let harness = GraphExecutionTestHarness(renderWidth: 64, renderHeight: 64) else { return }
+        let settings = StreamComputeSettings(
+            inputs: [StreamKernelField(name: "source", elementType: .Transform)],
+            outputs: [StreamKernelField(name: "moved", elementType: .Transform)],
+            countSource: "source",
+            kernelSource: """
+            void streamCompute(uint id, constant StreamComputeUniforms &uniforms, thread const StreamComputeInputs &inputs, thread StreamComputeOutput &out)
+            {
+                float4x4 moved = inputs.source.read(id);
+                moved[3] += float4(float(id), 0.0, 0.0, 0.0);
+                out.moved = moved;
+            }
+            """)
+        let graph = Graph(context: harness.context)
+        let compute = StreamComputeNode(context: harness.context, settings: settings)
+        compute.inputEveryFrame.value = false
+        graph.addNode(compute)
+        let input = try #require(compute.findPort(named: "inputStream.source.Transform") as NodePort<GPUStream<simd_float4x4>>?)
+        input.value = try stream(ContiguousArray([matrix_identity_float4x4, matrix_identity_float4x4]), harness)
+
+        let moved = try #require(try readBack(compute.port(named: "outputStream.moved.Transform"), as: simd_float4x4.self, type: .Transform, in: graph, harness))
+        #expect(moved.map { $0.columns.3 } == [simd_float4(0, 0, 0, 1), simd_float4(1, 0, 0, 1)])
         #expect(compute.status == nil)
     }
 
@@ -196,7 +224,7 @@ struct StreamComputeTests
         #expect(compute.status == nil)
     }
 
-    @Test("Image to Stream gives each sampled pixel's color and texture coordinate, in rows from the top left")
+    @Test("Stream from Image gives each sampled pixel's color and texture coordinate, in rows from the top left")
     func imageBecomesStreams() throws
     {
         guard let harness = GraphExecutionTestHarness(renderWidth: 64, renderHeight: 64) else { return }
@@ -242,7 +270,7 @@ struct StreamComputeTests
         return texture
     }
 
-    @Test("Image to Stream samples the image as presented: flipped and rotated images read in their presented order")
+    @Test("Stream from Image samples the image as presented: flipped and rotated images read in their presented order")
     func imageToStreamFollowsPresentation() throws
     {
         guard let harness = GraphExecutionTestHarness(renderWidth: 64, renderHeight: 64) else { return }

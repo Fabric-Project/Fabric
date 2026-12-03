@@ -5,7 +5,7 @@ import simd
 @testable import Fabric
 import Satin
 
-@Suite("Point Index, Get and Set Point Attribute", .serialized)
+@Suite("Points Index, Get and Points Set Attribute", .serialized)
 struct PointAttributeNodesTests
 {
     /// Pulls whatever it is wired to, so the nodes before it run.
@@ -58,9 +58,9 @@ struct PointAttributeNodesTests
         return arrays.map { $0?.value }
     }
 
-    // MARK: - Point Index
+    // MARK: - Points Index
 
-    @Test("Point Index numbers every point, and Fraction runs from 0 to 1")
+    @Test("Points Index numbers every point, and Fraction runs from 0 to 1")
     func pointIndexNumbersPoints() throws
     {
         guard let harness = GraphExecutionTestHarness(renderWidth: 16, renderHeight: 16) else { return }
@@ -73,13 +73,14 @@ struct PointAttributeNodesTests
         #expect(values[0] == [0, 1, 2, 3])
         let fraction = try #require(values[1])
         #expect(fraction.count == 4)
-        for (value, expected) in zip(fraction, [Float(0), 1.0 / 3.0, 2.0 / 3.0, 1])
+        let expectedFractions: [Float] = [0, 1.0 / 3.0, 2.0 / 3.0, 1]
+        for (value, expected) in zip(fraction, expectedFractions)
         {
             #expect(abs(value - expected) < 1e-6)
         }
     }
 
-    @Test("Point Index streams carry the points' GPU count")
+    @Test("Points Index streams carry the points' GPU count")
     func pointIndexKeepsAGPUCount() throws
     {
         guard let harness = GraphExecutionTestHarness(renderWidth: 16, renderHeight: 16) else { return }
@@ -87,7 +88,7 @@ struct PointAttributeNodesTests
         let drawArguments = try PointsDrawArguments(buffer: arguments, offset: 0)
         let position = try PublishedAttribute.publishing(ContiguousArray(repeating: simd_float3.zero, count: 3), scalar: .float32, components: 3,
                                                          allocator: harness.context.gpuAllocator)
-        let counted = try Satin.Points(attributes: [(.position, position)], topology: .implicit, bounds: .unknown, drawArguments: drawArguments)
+        let counted = try Satin.Points(attributes: [(.position, position)], bounds: .unknown, drawArguments: drawArguments)
 
         let graph = Graph(context: harness.context)
         let index = PointIndexNode(context: harness.context)
@@ -100,9 +101,9 @@ struct PointAttributeNodesTests
         #expect(index.outputFraction.value?.count == .gpu(drawArguments, capacity: 3))
     }
 
-    // MARK: - Set Point Attribute
+    // MARK: - Points Set Attribute
 
-    @Test("Set Point Attribute adds a color per point without copying, keeping the rest")
+    @Test("Points Set Attribute adds a color per point without copying, keeping the rest")
     func setsAColorPerPoint() throws
     {
         guard let harness = GraphExecutionTestHarness(renderWidth: 16, renderHeight: 16) else { return }
@@ -130,7 +131,7 @@ struct PointAttributeNodesTests
         #expect(replaced.attributes.count == 2)
     }
 
-    @Test("Set Point Attribute passes the points through, with a warning, when the stream's count differs")
+    @Test("Points Set Attribute passes the points through, with a warning, when the stream's count differs")
     func differentCountsPassThrough() throws
     {
         guard let harness = GraphExecutionTestHarness(renderWidth: 16, renderHeight: 16) else { return }
@@ -145,7 +146,7 @@ struct PointAttributeNodesTests
         #expect(node.deriveStatuses().count == 1)
     }
 
-    @Test("Set Point Attribute's stream takes the attribute's type, on the same port")
+    @Test("Points Set Attribute's stream takes the attribute's type, on the same port")
     func settingsTypeTheStream() throws
     {
         guard let harness = GraphExecutionTestHarness(renderWidth: 16, renderHeight: 16) else { return }
@@ -170,7 +171,7 @@ struct PointAttributeNodesTests
         #expect(node.outputPoints.value?.attribute(.custom("heat")) != nil)
     }
 
-    @Test("Set Point Attribute passes the points through when the stream isn't wired")
+    @Test("Points Set Attribute passes the points through when the stream isn't wired")
     func unwiredStreamPassesThrough() throws
     {
         guard let harness = GraphExecutionTestHarness(renderWidth: 16, renderHeight: 16) else { return }
@@ -181,9 +182,9 @@ struct PointAttributeNodesTests
         #expect(node.outputPoints.value == input)
     }
 
-    // MARK: - Get Point Attribute
+    // MARK: - Points Get Attribute
 
-    @Test("Get Point Attribute gives the attribute's own buffer as a stream, keeping a GPU count")
+    @Test("Points Get Attribute gives the attribute's own buffer as a stream, keeping a GPU count")
     func getsAnAttributeAsAStream() throws
     {
         guard let harness = GraphExecutionTestHarness(renderWidth: 16, renderHeight: 16) else { return }
@@ -193,7 +194,7 @@ struct PointAttributeNodesTests
                                                        components: 4, allocator: harness.context.gpuAllocator)
         let arguments = try #require(harness.context.device.makeBuffer(length: 16, options: .storageModeShared))
         let drawArguments = try PointsDrawArguments(buffer: arguments, offset: 0)
-        let points = try Satin.Points(attributes: [(.position, position), (.color, colors)], topology: .implicit, bounds: .unknown,
+        let points = try Satin.Points(attributes: [(.position, position), (.color, colors)], bounds: .unknown,
                                       drawArguments: drawArguments)
 
         let node = GetPointAttributeNode(context: harness.context)
@@ -207,7 +208,7 @@ struct PointAttributeNodesTests
         #expect(node.deriveStatuses().isEmpty)
     }
 
-    @Test("Get Point Attribute warns and gives nothing when the points lack the attribute")
+    @Test("Points Get Attribute warns and gives nothing when the points lack the attribute")
     func missingAttributeGivesNothing() throws
     {
         guard let harness = GraphExecutionTestHarness(renderWidth: 16, renderHeight: 16) else { return }
@@ -221,7 +222,7 @@ struct PointAttributeNodesTests
         #expect(node.deriveStatuses().count == 1)
     }
 
-    @Test("Set then Get Point Attribute round-trips a custom attribute's buffer")
+    @Test("Set then Points Get Attribute round-trips a custom attribute's buffer")
     func setThenGetRoundTrips() throws
     {
         guard let harness = GraphExecutionTestHarness(renderWidth: 16, renderHeight: 16) else { return }

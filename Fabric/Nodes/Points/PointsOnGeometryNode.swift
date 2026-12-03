@@ -13,7 +13,7 @@ import simd
 /// there, and which triangle it lies on. The same Seed gives the same points.
 public final class PointsOnGeometryNode: Node
 {
-    override public class var name: String { "Points On Geometry" }
+    override public class var name: String { "Points on Geometry" }
     override public class var nodeType: Node.NodeType { .Points }
     override public class var nodeExecutionMode: Node.ExecutionMode { .Processor }
     override public class var nodeTimeMode: Node.TimeMode { .None }
@@ -133,11 +133,11 @@ public final class PointsOnGeometryNode: Node
 
         let allocator = context.gpuAllocator
         let triangleSlots = max(triangles.triangleCapacity, 1)
-        let cumulativeAreas = try allocator.makeBuffer(length: triangleSlots * 4, memoryClass: .gpuOnly, label: "Points On Geometry Areas")
-        let positions = try allocator.makeBuffer(length: count * 16, memoryClass: .gpuOnly, label: "Points On Geometry Positions")
-        let normals = try allocator.makeBuffer(length: count * 16, memoryClass: .gpuOnly, label: "Points On Geometry Normals")
-        let texcoords = try allocator.makeBuffer(length: count * 8, memoryClass: .gpuOnly, label: "Points On Geometry Texcoords")
-        let triangleIndices = try allocator.makeBuffer(length: count * 4, memoryClass: .gpuOnly, label: "Points On Geometry Triangles")
+        let cumulativeAreas = try allocator.makeBuffer(length: triangleSlots * 4, memoryClass: .gpuOnly, label: "Points on Geometry Areas")
+        let positions = try allocator.makeBuffer(length: count * 16, memoryClass: .gpuOnly, label: "Points on Geometry Positions")
+        let normals = try allocator.makeBuffer(length: count * 16, memoryClass: .gpuOnly, label: "Points on Geometry Normals")
+        let texcoords = try allocator.makeBuffer(length: count * 8, memoryClass: .gpuOnly, label: "Points on Geometry Texcoords")
+        let triangleIndices = try allocator.makeBuffer(length: count * 4, memoryClass: .gpuOnly, label: "Points on Geometry Triangles")
 
         let transform = inputTransform.value ?? matrix_identity_float4x4
         let linear = simd_float3x3(simd_make_float3(transform.columns.0), simd_make_float3(transform.columns.1), simd_make_float3(transform.columns.2))
@@ -150,9 +150,9 @@ public final class PointsOnGeometryNode: Node
 
         guard let encoder = commandBuffer.makeComputeCommandEncoder() else
         {
-            throw FabricError(.execution(.gpu), severity: .recoverable, message: "Unable to encode Points On Geometry")
+            throw FabricError(.execution(.gpu), severity: .recoverable, message: "Unable to encode Points on Geometry")
         }
-        encoder.label = "Points On Geometry"
+        encoder.label = "Points on Geometry"
 
         // Each triangle's area, then the running total, so a point picks a triangle by area with one search.
         if triangles.triangleCapacity > 0
@@ -183,7 +183,7 @@ public final class PointsOnGeometryNode: Node
         let triangleAttribute = PublishedAttribute(adopting: triangleIndices, layout: AttributeLayout(scalar: .int32, components: 1, byteOffset: 0, byteStride: 4), count: count)
 
         outputPoints.send(try Satin.Points(attributes: [(.position, positionAttribute), (.normal, normalAttribute), (.texcoord, texcoordAttribute)],
-                                           topology: .implicit, bounds: .unknown), force: true)
+                                           bounds: .unknown), force: true)
         try outputPositions.sendStream(attribute: positionAttribute, count: .known(count))
         try outputNormals.sendStream(attribute: normalAttribute, count: .known(count))
         try outputTexcoords.sendStream(attribute: texcoordAttribute, count: .known(count))
@@ -203,7 +203,7 @@ public final class PointsOnGeometryNode: Node
         repeat
         {
             let groups = (remaining + scanBlock - 1) / scanBlock
-            scratch.append(try allocator.makeBuffer(length: max(groups, 1) * 4, memoryClass: .gpuOnly, label: "Points On Geometry Scan"))
+            scratch.append(try allocator.makeBuffer(length: max(groups, 1) * 4, memoryClass: .gpuOnly, label: "Points on Geometry Scan"))
             remaining = groups
         } while remaining > 1
         return scratch

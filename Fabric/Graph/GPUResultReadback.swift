@@ -1,12 +1,6 @@
 import Foundation
 import Metal
 
-/// When an analyzer makes a GPU-produced CPU value available to downstream nodes.
-public enum GPUResultDeliveryMode: String, CaseIterable, Codable {
-    case sync = "Sync" // Same execution
-    case async = "Async" // Future execution after command buffer completes
-}
-
 /// A per-node result handoff. GPU completion only marks an immutable readback ready; decoding and
 /// publishing happen on the execution owner. Each request must capture its own output storage.
 /// A next-frame result is the latest completed request, available in a later frame; no GPU wait
@@ -82,9 +76,9 @@ public final class GPUResultReadback<Value> {
     /// The reader runs only on the execution owner, after successful GPU completion. It must capture
     /// request values/resources, never consult mutable node inputs or shared output buffers.
     public func read(renderer: GraphRenderer, commandBuffer: MTLCommandBuffer,
-                     mode: GPUResultDeliveryMode, frameNumber: Int,
+                     policy: Node.ExecutionPolicy, frameNumber: Int,
                      reader: @escaping () throws -> Value) throws -> Value? {
-        if mode == .sync {
+        if policy == .synchronous {
             reset()
             try renderer.waitForGPUResults(commandBuffer: commandBuffer)
             return try reader()

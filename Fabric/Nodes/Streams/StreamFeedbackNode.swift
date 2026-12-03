@@ -21,7 +21,7 @@ public final class StreamFeedbackNode: StrategyNode
     override public class var nodeTimeMode: Node.TimeMode { .None }
     override public class var nodeDescription: String { "Sends last frame's Stream, to keep state from frame to frame: wire a stream computed from this output back into Stream. Sends Initial on the first frame and while Reset is on. Choose the element type in Settings." }
 
-    override public class var strategyOptions: [any NodeStrategyOption] { PortType.streamElementTypes }
+    override public class var strategyOptions: [any NodeStrategyOption] { PortType.streamKernelElementTypes }
 
     override public class func registerPorts(context: Context) -> [(name: String, port: Port)]
     {

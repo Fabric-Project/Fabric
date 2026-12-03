@@ -51,14 +51,14 @@ struct ContourReadbackTests {
     @Test("Deferred contour results preserve each Iterator occurrence")
     func iteratorDelivery() throws {
         let harness = try #require(GraphExecutionTestHarness())
-        func run(mode: GPUResultDeliveryMode) throws -> [Int?] {
+        func run(mode: Node.ExecutionPolicy) throws -> [Int?] {
             let graph = Graph(context: harness.context)
             let iterator = IteratorNode(context: harness.context)
             iterator.inputIteratonCount.value = 3
             let source = IteratedMask(context: harness.context)
             source.masks = try (0..<3).map { try mask(harness, boundary: 4 + $0 * 16) }
             let contour = ContourPathNode(context: harness.context)
-            contour.resultDeliveryMode = mode
+            contour.executionPolicy = mode
             contour.inputMaxSegments.value = 128
             contour.inputJoinEpsilon.value = 0.25
             let consumer = ContourConsumer(context: harness.context)
@@ -80,20 +80,20 @@ struct ContourReadbackTests {
             // Identify the widely separated masks without depending on contour start-point order.
             return consumer.observedCenters.map { $0.map { Int($0 / 16) } }
         }
-        let synchronous = try run(mode: .sync)
-        let deferred = try run(mode: .async)
+        let synchronous = try run(mode: .synchronous)
+        let deferred = try run(mode: .asynchronous)
         #expect(synchronous.count == 6)
         #expect(Array(synchronous.prefix(3)) == [0, 1, 2], "The synchronous control visits each distinct mask")
         #expect(deferred.prefix(3).allSatisfy { $0 == nil })
         #expect(Array(deferred.suffix(3)) == Array(synchronous.prefix(3)))
     }
 
-    @Test("Graph scheduling delivers contour results downstream", arguments: GPUResultDeliveryMode.allCases)
-    func graphDelivery(mode: GPUResultDeliveryMode) throws {
+    @Test("Graph scheduling delivers contour results downstream", arguments: Node.ExecutionPolicy.allCases)
+    func graphDelivery(mode: Node.ExecutionPolicy) throws {
         let harness = try #require(GraphExecutionTestHarness())
         let graph = Graph(context: harness.context)
         let node = ContourPathNode(context: harness.context)
-        node.resultDeliveryMode = mode
+        node.executionPolicy = mode
         node.inputMask.value = try mask(harness)
         node.inputMaxSegments.value = 32
         let consumer = ContourConsumer(context: harness.context)
@@ -107,7 +107,7 @@ struct ContourReadbackTests {
             let commands = try #require(renderer.makeCommandBuffer())
             try renderer.execute(graph: graph, executionInfo: harness.makeExecutionInfo(frameNumber: frameNumber),
                                  renderPassDescriptor: MTLRenderPassDescriptor(), commandBuffer: commands)
-            if frameNumber == 0 && mode == .async { #expect(consumer.pointCount == 0) }
+            if frameNumber == 0 && mode == .asynchronous { #expect(consumer.pointCount == 0) }
             else { #expect(consumer.pointCount >= 2) }
             commands.commit()
             commands.waitUntilCompleted()
@@ -149,7 +149,7 @@ struct ContourReadbackTests {
     func nextFrameContour() throws {
         let harness = try #require(GraphExecutionTestHarness())
         let node = ContourPathNode(context: harness.context)
-        node.resultDeliveryMode = .async
+        node.executionPolicy = .asynchronous
         node.inputMaxSegments.value = 32
         node.inputMask.value = try mask(harness)
         let (graph, renderer) = graph(for: node, harness: harness)
@@ -220,7 +220,7 @@ struct ContourReadbackTests {
     func abandonedFrameRetries() throws {
         let harness = try #require(GraphExecutionTestHarness())
         let node = ContourPathNode(context: harness.context)
-        node.resultDeliveryMode = .async
+        node.executionPolicy = .asynchronous
         node.inputMask.value = try mask(harness)
         node.inputMaxSegments.value = 32
         let (graph, renderer) = graph(for: node, harness: harness)

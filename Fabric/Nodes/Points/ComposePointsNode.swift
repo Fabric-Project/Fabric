@@ -51,7 +51,7 @@ public struct PointsCustomAttribute: Codable, Equatable, Hashable, Sendable
     }
 }
 
-/// Which per-point streams Compose Points takes and Decompose Points gives. Positions are always there.
+/// Which per-point streams Points Compose takes and Points Decompose gives. Positions are always there.
 public struct PointsSettings: NodeSettings
 {
     public var hasNormals: Bool
@@ -62,8 +62,6 @@ public struct PointsSettings: NodeSettings
     public var hasScales: Bool
     /// Per-point orientation as a quaternion (canonical `rotation`), as splats and instances carry.
     public var hasRotations: Bool
-    /// Adds the topology: strip starts, lengths and closings, and indices.
-    public var hasStrips: Bool
     /// In order: they take the custom slots in this order.
     public var customAttributes: [PointsCustomAttribute]
     /// Gives each point where it was last frame, for velocity and motion blur: last frame's
@@ -72,9 +70,13 @@ public struct PointsSettings: NodeSettings
     /// Adds a Previous Positions input, for points whose indices don't stay put from frame to
     /// frame, such as particles Stream Compact packs: carry each one's previous position alongside it.
     public var hasPreviousPositions: Bool
+    /// Where strokes start (canonical `strokeStart`), one Bool per point, true at each stroke's first:
+    /// Points to Line Geometry breaks the line there.
+    public var hasStrokeStarts: Bool
 
     public init(hasNormals: Bool, hasColors: Bool, hasSizes: Bool, hasTexcoords: Bool, hasScales: Bool, hasRotations: Bool,
-                hasStrips: Bool, customAttributes: [PointsCustomAttribute], tracksMotion: Bool = true, hasPreviousPositions: Bool = false)
+                customAttributes: [PointsCustomAttribute], tracksMotion: Bool = true, hasPreviousPositions: Bool = false,
+                hasStrokeStarts: Bool = false)
     {
         self.hasNormals = hasNormals
         self.hasColors = hasColors
@@ -82,10 +84,10 @@ public struct PointsSettings: NodeSettings
         self.hasTexcoords = hasTexcoords
         self.hasScales = hasScales
         self.hasRotations = hasRotations
-        self.hasStrips = hasStrips
         self.customAttributes = customAttributes
         self.tracksMotion = tracksMotion
         self.hasPreviousPositions = hasPreviousPositions
+        self.hasStrokeStarts = hasStrokeStarts
     }
 
     // Saved before motion tracking existed: tracked, with no Previous Positions input.
@@ -98,10 +100,10 @@ public struct PointsSettings: NodeSettings
         self.hasTexcoords = try container.decode(Bool.self, forKey: .hasTexcoords)
         self.hasScales = try container.decodeIfPresent(Bool.self, forKey: .hasScales) ?? false
         self.hasRotations = try container.decodeIfPresent(Bool.self, forKey: .hasRotations) ?? false
-        self.hasStrips = try container.decode(Bool.self, forKey: .hasStrips)
         self.customAttributes = try container.decode([PointsCustomAttribute].self, forKey: .customAttributes)
         self.tracksMotion = try container.decodeIfPresent(Bool.self, forKey: .tracksMotion) ?? true
         self.hasPreviousPositions = try container.decodeIfPresent(Bool.self, forKey: .hasPreviousPositions) ?? false
+        self.hasStrokeStarts = try container.decodeIfPresent(Bool.self, forKey: .hasStrokeStarts) ?? false
     }
 
     /// Positions only.
@@ -111,10 +113,10 @@ public struct PointsSettings: NodeSettings
                                                      hasTexcoords: false,
                                                      hasScales: false,
                                                      hasRotations: false,
-                                                     hasStrips: false,
                                                      customAttributes: [],
                                                      tracksMotion: false,
-                                                     hasPreviousPositions: false)
+                                                     hasPreviousPositions: false,
+                                                     hasStrokeStarts: false)
 
     /// The same settings with custom attributes Points can take (see `PointsCustomAttribute.normalized`).
     func normalized() -> PointsSettings
@@ -130,11 +132,11 @@ public struct PointsSettings: NodeSettings
 /// Builds published Points from streams without copying: each attribute is a stream's own buffer.
 public final class ComposePointsNode: Node
 {
-    override public class var name: String { "Compose Points" }
+    override public class var name: String { "Points Compose" }
     override public class var nodeType: Node.NodeType { .Points }
     override public class var nodeExecutionMode: Node.ExecutionMode { .Processor }
     override public class var nodeTimeMode: Node.TimeMode { .None }
-    override public class var nodeDescription: String { "Builds points from streams without copying them: positions, and the normals, colors, sizes, texture coordinates, scales, rotations, custom attributes and topology its settings add. Inverse of Decompose Points. Every stream must have the same count; an unwired attribute is left out. Turn arrays into streams with Array to Stream. Draw the points with Points Geometry. Track Motion gives each point last frame's position by index, for velocity and motion blur; for points whose order changes, such as packed particles, wire Previous Positions instead." }
+    override public class var nodeDescription: String { "Builds points from streams without copying them: positions, and the normals, colors, sizes, texture coordinates, scales, rotations, stroke starts and custom attributes its settings add. Inverse of Points Decompose. Every stream must have the same count; an unwired attribute is left out. Turn arrays into streams with Stream from Array. Draw the points with Geometry Compose. Track Motion gives each point last frame's position by index, for velocity and motion blur; for points whose order changes, such as packed particles, wire Previous Positions instead." }
 
     override public class func registerPorts(context: Context) -> [(name: String, port: Port)]
     {
@@ -153,11 +155,8 @@ public final class ComposePointsNode: Node
     private static let texcoordsPortName = "inputTexcoords"
     private static let scalesPortName = "inputScales"
     private static let rotationsPortName = "inputRotations"
+    private static let strokeStartsPortName = "inputStrokeStarts"
     private static let previousPositionsPortName = "inputPreviousPositions"
-    private static let stripStartsPortName = "inputStripStarts"
-    private static let stripLengthsPortName = "inputStripLengths"
-    private static let stripsClosedPortName = "inputStripsClosed"
-    private static let indicesPortName = "inputIndices"
     private static let customPortPrefix = "inputCustom."
     /// The component count is part of the key, so a key's port type never changes.
     private static func customPortName(_ attribute: PointsCustomAttribute) -> String
@@ -216,7 +215,7 @@ public final class ComposePointsNode: Node
     }
 
     /// Adds the inputs the settings ask for and removes the rest, keeping each surviving port,
-    /// then orders them: Positions, the standard attributes, custom attributes, strips, output.
+    /// then orders them: Positions, the standard attributes, custom attributes, output.
     private func rebuildAttributePorts()
     {
         let settings = pointsSettings
@@ -227,6 +226,7 @@ public final class ComposePointsNode: Node
         if settings.hasTexcoords { wanted.append((Self.texcoordsPortName, "Texture Coordinates", .Stream(elementType: .Vector2), "One texture coordinate per point")) }
         if settings.hasScales { wanted.append((Self.scalesPortName, "Scales", .Stream(elementType: .Vector3), "One scale per point, along each axis")) }
         if settings.hasRotations { wanted.append((Self.rotationsPortName, "Rotations", .Stream(elementType: .Vector4), "One orientation per point, a unit quaternion x y z w")) }
+        if settings.hasStrokeStarts { wanted.append((Self.strokeStartsPortName, "Stroke Starts", .Stream(elementType: .Bool), "True at each stroke's first point, where Points to Line Geometry breaks the line")) }
         if settings.hasPreviousPositions
         {
             wanted.append((Self.previousPositionsPortName, "Previous Positions", .Stream(elementType: .Vector3),
@@ -237,22 +237,10 @@ public final class ComposePointsNode: Node
             wanted.append((Self.customPortName(attribute), attribute.name, Self.streamType(components: attribute.components),
                            "One \(attribute.name) per point"))
         }
-        if settings.hasStrips
-        {
-            wanted.append((Self.stripStartsPortName, "Strip Starts", .Array(portType: .Int),
-                           "Where each strip starts, in order. Empty: each starts where the last ended, the first at 0"))
-            wanted.append((Self.stripLengthsPortName, "Strip Lengths", .Array(portType: .Int),
-                           "How many points each strip takes, in order. Empty, with no Indices: every point in order, unstripped"))
-            wanted.append((Self.stripsClosedPortName, "Strips Closed", .Array(portType: .Bool),
-                           "Whether each strip returns to its first point. A strip past the end of this is open"))
-            wanted.append((Self.indicesPortName, "Indices", .Array(portType: .Int),
-                           "Points in the order they connect, instead of strips when not empty. Not with a GPU count"))
-        }
 
         let wantedNames = Set(wanted.map({ $0.name }))
         let dynamicNames = [Self.normalsPortName, Self.colorsPortName, Self.sizesPortName, Self.texcoordsPortName,
-                            Self.scalesPortName, Self.rotationsPortName, Self.previousPositionsPortName,
-                            Self.stripStartsPortName, Self.stripLengthsPortName, Self.stripsClosedPortName, Self.indicesPortName]
+                            Self.scalesPortName, Self.rotationsPortName, Self.previousPositionsPortName, Self.strokeStartsPortName]
         for port in ports
         {
             guard let registryName = registryKey(of: port),
@@ -291,7 +279,6 @@ public final class ComposePointsNode: Node
     {
         case partialStream
         case countsDiffer(String)
-        case stripsWithGPUCount
 
         var message: String
         {
@@ -299,7 +286,6 @@ public final class ComposePointsNode: Node
             {
             case .partialStream: return "Positions covers only part of its buffer; Points can't draw part of a stream yet"
             case .countsDiffer(let name): return "\(name) has a different count from Positions"
-            case .stripsWithGPUCount: return "Strips or Indices can't be used with a count the GPU wrote"
             }
         }
     }
@@ -376,6 +362,10 @@ public final class ComposePointsNode: Node
         {
             try appendAttribute(.rotation, portName: Self.rotationsPortName, displayName: "Rotations", as: simd_float4.self, count: count, to: &attributes)
         }
+        if settings.hasStrokeStarts
+        {
+            try appendAttribute(.strokeStart, portName: Self.strokeStartsPortName, displayName: "Stroke Starts", as: Bool.self, count: count, to: &attributes)
+        }
         try appendPreviousPositions(positions: positions, path: path, commandBuffer: commandBuffer, to: &attributes)
         for custom in settings.customAttributes
         {
@@ -389,15 +379,12 @@ public final class ComposePointsNode: Node
             }
         }
 
-        let topology = topology()
         switch count
         {
         case .known:
-            return try Satin.Points(attributes: attributes, topology: topology, bounds: .unknown)
+            return try Satin.Points(attributes: attributes, bounds: .unknown)
         case let .gpu(arguments, _):
-            guard case .implicit = topology else { throw AssemblyProblem.stripsWithGPUCount }
-            return try Satin.Points(attributes: attributes, topology: .implicit, bounds: .unknown,
-                                    drawArguments: arguments)
+            return try Satin.Points(attributes: attributes, bounds: .unknown, drawArguments: arguments)
         }
     }
 
@@ -529,37 +516,6 @@ public final class ComposePointsNode: Node
     }
     """
 
-    /// Indices when there are any; else strips from Strip Starts, Strip Lengths and Strips Closed;
-    /// else every point in order. Points rejects strips out of order or range, and indices past the end.
-    private func topology() -> PointTopology
-    {
-        guard pointsSettings.hasStrips else { return .implicit }
-        let indices = intArray(Self.indicesPortName)
-        if !indices.isEmpty
-        {
-            return .indexed(ContiguousArray(indices.map { UInt32(clamping: $0) }))
-        }
-        let lengths = intArray(Self.stripLengthsPortName)
-        guard !lengths.isEmpty else { return .implicit }
-        let starts = intArray(Self.stripStartsPortName)
-        let closed = (findPort(named: Self.stripsClosedPortName) as NodePort<ContiguousArray<Bool>>?)?.value ?? []
-        var strips = ContiguousArray<PointStrip>()
-        var nextStart = 0
-        for (index, length) in lengths.enumerated()
-        {
-            let start = index < starts.count ? max(starts[index], 0) : nextStart
-            let end = start + max(length, 0)
-            strips.append(PointStrip(range: start ..< end, closed: index < closed.count && closed[index]))
-            nextStart = end
-        }
-        return .strips(strips)
-    }
-
-    private func intArray(_ portName: String) -> ContiguousArray<Int>
-    {
-        (findPort(named: portName) as NodePort<ContiguousArray<Int>>?)?.value ?? []
-    }
-
     // MARK: Settings View
 
     @MainActor
@@ -648,7 +604,7 @@ struct PointsSettingsForm: View
             Toggle("Texture Coordinates", isOn: $settings.hasTexcoords)
             Toggle("Scales", isOn: $settings.hasScales)
             Toggle("Rotations", isOn: $settings.hasRotations)
-            Toggle("Strips", isOn: $settings.hasStrips)
+            Toggle("Stroke Starts", isOn: $settings.hasStrokeStarts)
 
             if showsMotion
             {

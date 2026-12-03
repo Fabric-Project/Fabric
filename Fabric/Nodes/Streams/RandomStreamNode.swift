@@ -12,7 +12,7 @@ import simd
 /// stream; Every Frame gives a new one each frame, for respawning particles somewhere new.
 public final class RandomStreamNode: StrategyNode
 {
-    override public class var name: String { "Random Stream" }
+    override public class var name: String { "Stream Random" }
     override public class var nodeType: Node.NodeType { .Streams }
     override public class var nodeExecutionMode: Node.ExecutionMode { .Processor }
     override public class var nodeTimeMode: Node.TimeMode { .TimeBase }
@@ -164,6 +164,6 @@ public final class RandomStreamNode: StrategyNode
                                             minimum: StreamOperationKernel.uniformVector(from: resolvedMinimum),
                                             maximum: StreamOperationKernel.uniformVector(from: resolvedMaximum))
         try operationKernel.encode(uniforms: &uniforms, inputs: [], count: .known(count), outputType: elementType, output: output,
-                                   label: "Random Stream", commandBuffer: commandBuffer, allocator: context.gpuAllocator)
+                                   label: "Stream Random", commandBuffer: commandBuffer, allocator: context.gpuAllocator)
     }
 }

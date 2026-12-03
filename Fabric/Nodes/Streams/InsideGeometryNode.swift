@@ -18,7 +18,7 @@ import simd
 /// triangles rather than millions.
 public final class InsideGeometryNode: Node
 {
-    override public class var name: String { "Inside Geometry" }
+    override public class var name: String { "Stream Inside Geometry" }
     override public class var nodeType: Node.NodeType { .Streams }
     override public class var nodeExecutionMode: Node.ExecutionMode { .Processor }
     override public class var nodeTimeMode: Node.TimeMode { .None }
@@ -127,11 +127,11 @@ public final class InsideGeometryNode: Node
         let capacity = count.capacity
         let floatLayout = AttributeLayout(scalar: .float32, components: 1, byteOffset: 0, byteStride: 4)
 
-        let maskBuffer = try context.gpuAllocator.makeBuffer(length: max(capacity, 1) * 4, memoryClass: .gpuOnly, label: "Inside Geometry Mask")
-        let distanceBuffer = try context.gpuAllocator.makeBuffer(length: max(capacity, 1) * 4, memoryClass: .gpuOnly, label: "Inside Geometry Distance")
+        let maskBuffer = try context.gpuAllocator.makeBuffer(length: max(capacity, 1) * 4, memoryClass: .gpuOnly, label: "Stream Inside Geometry Mask")
+        let distanceBuffer = try context.gpuAllocator.makeBuffer(length: max(capacity, 1) * 4, memoryClass: .gpuOnly, label: "Stream Inside Geometry Distance")
         // The live triangles in the positions' space, three float4s each (w = 1 for a valid one).
         let gathered = try context.gpuAllocator.makeBuffer(length: max(triangles.triangleCapacity, 1) * 48, memoryClass: .gpuOnly,
-                                                           label: "Inside Geometry Triangles")
+                                                           label: "Stream Inside Geometry Triangles")
 
         var uniforms = Uniforms(transform: inputTransform.value ?? matrix_identity_float4x4,
                                 count: UInt32(capacity),
@@ -140,9 +140,9 @@ public final class InsideGeometryNode: Node
 
         guard let encoder = commandBuffer.makeComputeCommandEncoder() else
         {
-            throw FabricError(.execution(.gpu), severity: .recoverable, message: "Unable to encode Inside Geometry")
+            throw FabricError(.execution(.gpu), severity: .recoverable, message: "Unable to encode Stream Inside Geometry")
         }
-        encoder.label = "Inside Geometry"
+        encoder.label = "Stream Inside Geometry"
 
         if triangles.triangleCapacity > 0
         {

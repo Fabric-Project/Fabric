@@ -130,25 +130,27 @@ struct NodeSettingsTests
                                      displayName: "X", min: 0, max: 255, isRelative: false)
         let shader = (LiveImageNode(context: context).settings as? LiveImageSettings)?.shaderSource ?? ""
         let cases: [(name: String, node: Node, settings: any NodeSettings)] = [
-            ("Particle Trail", ParticleTrailNode(context: context), ParticleTrailSettings(idAttribute: "particleID", maximumSamples: 7, maximumParticles: 19, missingParticles: .remove)),
             ("Strategy", SampleAndHoldNode(context: context), StrategyNodeSettings(strategy: PortType.String.rawValue)),
-            ("Array to Stream", ArrayToStreamNode(context: context), StrategyNodeSettings(strategy: PortType.Vector3.rawValue)),
+            ("Stream from Array", ArrayToStreamNode(context: context), StrategyNodeSettings(strategy: PortType.Vector3.rawValue)),
             ("Stream to Array", StreamToArrayNode(context: context), StrategyNodeSettings(strategy: PortType.Quaternion.rawValue)),
             ("Material", BasicColorMaterialNode(context: context), MaterialSettings(pointSprite: .image)),
             ("Light", DirectionalLightNode(context: context), LightShadowSettings(shadowResolution: 2048)),
             ("Stream Feedback", StreamFeedbackNode(context: context), StrategyNodeSettings(strategy: PortType.Vector3.rawValue)),
             ("Stream Math", StreamMathNode(context: context), StrategyNodeSettings(strategy: PortType.Vector4.rawValue)),
             ("Stream Select", StreamSelectNode(context: context), StrategyNodeSettings(strategy: PortType.Int.rawValue)),
-            ("Random Stream", RandomStreamNode(context: context), StrategyNodeSettings(strategy: PortType.Vector2.rawValue)),
+            ("Stream Random", RandomStreamNode(context: context), StrategyNodeSettings(strategy: PortType.Vector2.rawValue)),
             ("Stream Noise", StreamNoiseNode(context: context), StrategyNodeSettings(strategy: PortType.Vector2.rawValue)),
-            ("Decompose Points", DecomposePointsNode(context: context),
-             PointsSettings(hasNormals: false, hasColors: true, hasSizes: false, hasTexcoords: true, hasScales: true, hasRotations: true, hasStrips: true,
-                            customAttributes: [PointsCustomAttribute(name: "age", components: 2)])),
-            ("Set Point Attribute", SetPointAttributeNode(context: context),
+            ("Points Decompose", DecomposePointsNode(context: context),
+             PointsSettings(hasNormals: false, hasColors: true, hasSizes: false, hasTexcoords: true, hasScales: true, hasRotations: true,
+                            customAttributes: [PointsCustomAttribute(name: "age", components: 2)], tracksMotion: true, hasPreviousPositions: false,
+                            hasStrokeStarts: true)),
+            ("Points Set Attribute", SetPointAttributeNode(context: context),
              PointAttributeSettings(attribute: .custom, customAttribute: PointsCustomAttribute(name: "heat", components: 3))),
-            ("Get Point Attribute", GetPointAttributeNode(context: context),
-             PointAttributeSettings(attribute: .rotation, customAttribute: PointsCustomAttribute(name: "age", components: 2))),
+            ("Points Get Attribute", GetPointAttributeNode(context: context),
+             PointAttributeSettings(attribute: .strokeStart, customAttribute: PointsCustomAttribute(name: "age", components: 2))),
             ("Routing", SwitchNode(context: context), RoutingSettings(portType: .Int, routeCount: 5)),
+            ("Stream Distance Matrix", StreamDistanceMatrixNode(context: context),
+             StreamDistanceMatrixSettings(strategy: PortType.Vector2.rawValue, maximumPairs: 1_234)),
             ("String Formatter", StringFormatterNode(context: context), FormatStringSettings(formatString: "{a} {b}")),
             ("String Scanner", StringScannerNode(context: context), FormatStringSettings(formatString: "{a:d}")),
             ("Math Expression", MathExpressionNode(context: context), MathExpressionSettings(stringExpression: "a + b")),
@@ -165,7 +167,7 @@ struct NodeSettingsTests
                                    countSource: "source",
                                    kernelSource: "void streamCompute(uint id, constant StreamComputeUniforms &uniforms, thread const StreamComputeInputs &inputs, thread StreamComputeOutput &out) { out.doubled = 2.0 * inputs.source.read(id); out.index = int(id); }")),
             ("Points", ComposePointsNode(context: context),
-             PointsSettings(hasNormals: true, hasColors: true, hasSizes: false, hasTexcoords: true, hasScales: false, hasRotations: false, hasStrips: true,
+             PointsSettings(hasNormals: true, hasColors: true, hasSizes: false, hasTexcoords: true, hasScales: false, hasRotations: false,
                             customAttributes: [PointsCustomAttribute(name: "heat", components: 1), PointsCustomAttribute(name: "wind", components: 3)])),
             ("JavaScript", JavaScriptNode(context: context), JavaScriptSettings(scriptSource: script, selectedTimeMode: .TimeBase)),
             ("Live Image", LiveImageNode(context: context), LiveImageSettings(shaderSource: shader + "\n// edited\n")),
@@ -224,11 +226,9 @@ struct NodeSettingsTests
         let timeline = TimelineSettings(duration: 2, tracks: [TimelineTrack(name: "A", duration: 2), TimelineTrack(name: "B", duration: 2)])
         let osc = OSCReceiveSettings(listenPort: 9100, addressBindings: [OSCAddressBinding(address: "/x", dataType: .float)])
         let midi = MIDIInputSettings(selectedInputID: nil, configuredInputs: [DetectedMIDIInput(type: .controlChange, channel: 0, number: 7)])
-        let points = PointsSettings(hasNormals: false, hasColors: true, hasSizes: true, hasTexcoords: false, hasScales: false, hasRotations: false, hasStrips: true,
+        let points = PointsSettings(hasNormals: false, hasColors: true, hasSizes: true, hasTexcoords: false, hasScales: false, hasRotations: false,
                                     customAttributes: [PointsCustomAttribute(name: "age", components: 2)])
-        let trail = ParticleTrailSettings(idAttribute: "particle", maximumSamples: 9, maximumParticles: 17, missingParticles: .remove)
         let cases: [(name: String, built: Node, fresh: Node, settings: any NodeSettings)] = [
-            ("Particle Trail", ParticleTrailNode(context: context, settings: trail), ParticleTrailNode(context: context), trail),
             ("Strategy",
              SampleAndHoldNode(context: context, settings: StrategyNodeSettings(strategy: PortType.String.rawValue)),
              SampleAndHoldNode(context: context),
@@ -307,8 +307,8 @@ struct NodeSettingsTests
             #expect(built.settings?.isEqual(to: settings) == true, "\(name): settings")
             #expect(fresh.settings?.isEqual(to: settings) == true, "\(name): applied settings")
             #expect(shape(built) == shape(fresh), "\(name): ports")
-            // Local model and particle-history settings do not change port schemas.
-            #expect(shape(built) != freshShape || built is LocalModelSettingsMirroring || built is ParticleTrailNode, "\(name): the settings shape the ports")
+            // Local model settings do not change port schemas.
+            #expect(shape(built) != freshShape || built is LocalModelSettingsMirroring, "\(name): the settings shape the ports")
         }
     }
 

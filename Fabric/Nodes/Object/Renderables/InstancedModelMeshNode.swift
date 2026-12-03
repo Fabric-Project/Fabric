@@ -44,7 +44,7 @@ public class InstancedModelMeshNode : InstancedMeshNode
         return model
     }
     
-    override public func deriveStatuses() -> [NodeStatus] { modelLoader.status.map { [$0] } ?? [] }
+    override public func deriveStatuses() -> [NodeStatus] { super.deriveStatuses() + (modelLoader.status.map { [$0] } ?? []) }
 
     /// The loaded model's skeletons and animated objects; nil when nothing in it moves.
     private var animation: AssetAnimation? = nil
@@ -100,9 +100,10 @@ public class InstancedModelMeshNode : InstancedMeshNode
 
             // Animated objects move parts within the model; skinned parts sit with their
             // skeletons, which only animated objects move.
-            if self.inputTransforms.valueDidChange || (timeChanged && self.animation?.objectAnimation != nil)
+            if self.inputTransforms.valueDidChange || transformsNeedApplying || (timeChanged && self.animation?.objectAnimation != nil)
             {
                 self.placeInstances()
+                transformsNeedApplying = false
             }
         }
     }
@@ -114,15 +115,19 @@ public class InstancedModelMeshNode : InstancedMeshNode
     {
         guard let model = self.model else { return }
 
-        // Without transforms yet, one instance shows the model where it was loaded.
-        let transforms = self.inputTransforms.value ?? [matrix_identity_float4x4]
-
         for case let part as InstancedMesh in model.getChildren(true)
         {
             let partInModel = model.worldMatrixInverse * part.worldMatrix
-            let modelToPart = partInModel.inverse
-            part.setInstanceMatrices(transforms.map { modelToPart * $0 * partInModel })
-            part.drawCount = transforms.count
+            if inputTransforms.value == nil
+            {
+                // Preserve the model loader's preview when no transform stream is connected.
+                part.setInstanceMatrices([matrix_identity_float4x4])
+                part.drawCount = 1
+            }
+            else
+            {
+                applyTransforms(to: part, coordinateTransform: partInModel)
+            }
         }
     }
     

@@ -12,7 +12,7 @@ import simd
 /// buffer, so a stream already sent never changes.
 public final class ArrayToStreamNode: StrategyNode
 {
-    override public class var name: String { "Array to Stream" }
+    override public class var name: String { "Stream from Array" }
     override public class var nodeType: Node.NodeType { .Streams }
     override public class var nodeExecutionMode: Node.ExecutionMode { .Processor }
     override public class var nodeTimeMode: Node.TimeMode { .None }
@@ -60,7 +60,8 @@ public final class ArrayToStreamNode: StrategyNode
         case .Vector2:    try publish(simd_float2.self)
         case .Vector3:    try publish(simd_float3.self)
         case .Vector4:    try publish(simd_float4.self)
-        case .Quaternion: try publish(simd_quatf.self)
+        case .Transform:  try publish(simd_float4x4.self)
+        case .Bool:       try publish(Bool.self)
         default:          return
         }
     }

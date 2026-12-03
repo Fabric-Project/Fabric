@@ -485,16 +485,17 @@ open class Node : Codable, Equatable, Identifiable, Hashable, Copyable, CustomDe
         }
     }
 
-    /// The rebuild step for one port: a port of the wanted type is left alone;
-    /// one of another type is replaced (see `Node.replacePort`) by a fresh port
-    /// of the wanted type on the same id; a missing port is added.
+    /// The rebuild step for one port: a port of the wanted type and name is left alone;
+    /// one of another type or name is replaced (see `Node.replacePort`) by a fresh port
+    /// of the wanted type on the same id, since a port's name can't change in place; a
+    /// missing port is added.
     public func addOrReplaceDynamicPortPreservingIdentity(name registryName: String,
                                                           displayName: String,
                                                           portType: PortType,
                                                           kind: PortKind,
                                                           description: String)
     {
-        if let existing: Port = findPort(named: registryName), existing.portType != portType
+        if let existing: Port = findPort(named: registryName), existing.portType != portType || existing.name != displayName
         {
             replacePort(existing, with: portType.makeFreshPort(name: displayName,
                                                                 kind: kind,

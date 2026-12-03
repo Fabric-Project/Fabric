@@ -39,7 +39,8 @@ struct StreamPortTests
             (.Stream(elementType: .Vector2), "Stream of Vector 2", GPUStream<simd_float2>.self),
             (.Stream(elementType: .Vector3), "Stream of Vector 3", GPUStream<simd_float3>.self),
             (.Stream(elementType: .Vector4), "Stream of Vector 4", GPUStream<simd_float4>.self),
-            (.Stream(elementType: .Quaternion), "Stream of Quaternion", GPUStream<simd_quatf>.self),
+            (.Stream(elementType: .Transform), "Stream of Transform", GPUStream<simd_float4x4>.self),
+            (.Stream(elementType: .Bool), "Stream of Bool", GPUStream<Bool>.self),
         ]
         for (type, name, valueType) in expected
         {
@@ -53,10 +54,37 @@ struct StreamPortTests
     @Test("A stream of an element it can't carry is not a port type")
     func unsupportedStreamNamesDoNotParse()
     {
-        #expect(PortType(rawValue: "Stream of Bool") == nil)
         #expect(PortType(rawValue: "Stream of Color") == nil)
-        #expect(PortType(rawValue: "Stream of Transform") == nil)
+        #expect(PortType(rawValue: "Stream of Quaternion") == nil, "rotations travel as Vector 4 streams")
         #expect(PortType(rawValue: "Stream of Stream of Float") == nil)
+    }
+
+    @Test("A Transform stream stores one 64-byte float4x4 per element, column by column")
+    func transformStreamsAreMatrices() throws
+    {
+        guard let context = makeContext() else { return }
+        let moved = simd_float4x4(simd_float4(1, 0, 0, 0), simd_float4(0, 2, 0, 0), simd_float4(0, 0, 3, 0), simd_float4(4, 5, 6, 1))
+        let published = try simd_float4x4.publishStream([matrix_identity_float4x4, moved], allocator: context.gpuAllocator).attribute
+        #expect(published.layout.components == 16)
+        #expect(published.layout.byteStride == 64)
+        #expect(published.buffer.contents().load(fromByteOffset: 64 + 12 * 4, as: Float.self) == 4, "the translation is the last column")
+        #expect(simd_float4x4.readStream(published.buffer.contents(), layout: published.layout, count: 2) == [matrix_identity_float4x4, moved])
+        #expect(throws: GPUStreamError.self) { try GPUStream<simd_float4>(attribute: published) }
+    }
+
+    @Test("A Bool stream stores one byte per element, and reads any nonzero byte as true")
+    func boolStreamsAreBytes() throws
+    {
+        guard let context = makeContext() else { return }
+        let published = try Bool.publishStream([true, false, true], allocator: context.gpuAllocator).attribute
+        #expect(published.layout.scalar == .uint8)
+        #expect(published.layout.byteStride == 1)
+        #expect(Bool.readStream(published.buffer.contents(), layout: published.layout, count: 3) == [true, false, true])
+
+        published.buffer.contents().storeBytes(of: UInt8(7), toByteOffset: 1, as: UInt8.self)
+        #expect(Bool.readStream(published.buffer.contents(), layout: published.layout, count: 3) == [true, true, true])
+        #expect(throws: GPUStreamError.self) { try GPUStream<Float>(attribute: published) }
+        #expect(PortType.streamKernelElementTypes.contains(.Bool) == false, "kernels don't compute with Bool")
     }
 
     @Test("Streams connect only to the same element type, or to Virtual")
@@ -71,7 +99,7 @@ struct StreamPortTests
         #expect(!vector3.canConnect(to: .Array(portType: .Virtual)))
         #expect(!vector3.canConnect(to: .NumericVirtual))
         #expect(vector3.canConnect(to: .Virtual))
-        #expect(!PortType.Stream(elementType: .Vector4).canConnect(to: .Stream(elementType: .Quaternion)))
+        #expect(!PortType.Stream(elementType: .Int).canConnect(to: .Stream(elementType: .Bool)))
         #expect(!PortType.Stream(elementType: .Int).canConnect(to: .Stream(elementType: .Float)))
     }
 
