@@ -133,9 +133,6 @@ public indirect enum PortType : RawRepresentable, Codable, Equatable, CaseIterab
     /// The element types a stream can carry. Colors and rotations (unit quaternions x y z w) travel
     /// as Vector 4 streams; transforms as one 4×4 matrix per element.
     public static let streamElementTypes: [PortType] = [.Float, .Int, .Vector2, .Vector3, .Vector4, .Transform, .Bool]
-    /// The element types Stream kernels read and write: every stream element type but Bool, which
-    /// streams carry between nodes, to and from arrays and points, but kernels don't compute with.
-    public static let streamKernelElementTypes: [PortType] = [.Float, .Int, .Vector2, .Vector3, .Vector4, .Transform]
 
     public init?(rawValue: String)
     {

@@ -13,7 +13,7 @@ import simd
 public struct StreamKernelField: Codable, Equatable, Hashable, Sendable
 {
     public var name: String
-    /// The element type's name, one of `PortType.streamKernelElementTypes`, as settings save it.
+    /// The element type's name, one of `PortType.streamElementTypes`, as settings save it.
     public var elementTypeName: String
 
     public init(name: String, elementType: PortType)
@@ -36,7 +36,7 @@ public struct StreamKernelField: Codable, Equatable, Hashable, Sendable
             guard PointsCustomAttribute.isIdentifier(name),
                   seen.insert(name).inserted,
                   let elementType = PortType(rawValue: field.elementTypeName),
-                  PortType.streamKernelElementTypes.contains(elementType),
+                  PortType.streamElementTypes.contains(elementType),
                   result.count < limit
             else { continue }
             result.append(StreamKernelField(name: name, elementType: elementType))
@@ -73,6 +73,7 @@ enum StreamKernel
         case .Vector3: return "float3"
         case .Vector4: return "float4"
         case .Transform: return "float4x4"
+        case .Bool: return "bool"
         default: return "float"
         }
     }
@@ -87,6 +88,7 @@ enum StreamKernel
         case .Vector3: return "FabricFloat3Stream"
         case .Vector4: return "FabricFloat4Stream"
         case .Transform: return "FabricFloat4x4Stream"
+        case .Bool: return "FabricBoolStream"
         default: return "FabricFloatStream"
         }
     }
@@ -103,7 +105,8 @@ enum StreamKernel
 
         func store(_ expression: String) -> String
         {
-            bufferType == "float4" && components == 3 ? "float4(\(expression), 0.0)" : expression
+            if scalar == .uint8 { return "uchar((\(expression)) ? 1 : 0)" }
+            return bufferType == "float4" && components == 3 ? "float4(\(expression), 0.0)" : expression
         }
     }
 
@@ -116,6 +119,7 @@ enum StreamKernel
         case .Vector3: return OutputStorage(bufferType: "float4", byteStride: 16, components: 3, scalar: .float32, defaultValue: "float3(0.0)")
         case .Vector4: return OutputStorage(bufferType: "float4", byteStride: 16, components: 4, scalar: .float32, defaultValue: "float4(0.0)")
         case .Transform: return OutputStorage(bufferType: "float4x4", byteStride: 64, components: 16, scalar: .float32, defaultValue: "float4x4(1.0)")
+        case .Bool: return OutputStorage(bufferType: "uchar", byteStride: 1, components: 1, scalar: .uint8, defaultValue: "false")
         default: return OutputStorage(bufferType: "float", byteStride: 4, components: 1, scalar: .float32, defaultValue: "0.0")
         }
     }
@@ -143,11 +147,12 @@ enum StreamKernel
             return layout.hasGPUCount != 0 ? min(gpuCount[0], layout.capacity) : layout.capacity;
         }
 
-        // Scalar 0 is float32, 1 float16, 2 int32.
+        // Scalar 0 is float32, 1 float16, 2 int32, 3 uint8.
         float component(uint id, uint index) const {
             device const uchar *element = data + layout.offset + id * layout.stride;
             if (layout.scalar == 1) { return float(((device const half *)element)[index]); }
             if (layout.scalar == 2) { return float(((device const int *)element)[index]); }
+            if (layout.scalar == 3) { return float(element[index]); }
             return ((device const float *)element)[index];
         }
 
@@ -166,6 +171,13 @@ enum StreamKernel
         FabricStreamData stream;
         uint count() const { return stream.count(); }
         int read(uint id) const { return id < stream.count() ? stream.integer(id) : 0; }
+    };
+
+    // One byte per element; any nonzero byte is true.
+    struct FabricBoolStream {
+        FabricStreamData stream;
+        uint count() const { return stream.count(); }
+        bool read(uint id) const { return id < stream.count() && stream.data[stream.layout.offset + id * stream.layout.stride] != 0; }
     };
 
     struct FabricFloat2Stream {
@@ -315,7 +327,14 @@ enum StreamKernel
                 continue
             }
             let layout = stream.attribute.layout
-            let scalar: UInt32 = layout.scalar == .float16 ? 1 : layout.scalar == .int32 ? 2 : 0
+            let scalar: UInt32
+            switch layout.scalar
+            {
+            case .float16: scalar = 1
+            case .int32: scalar = 2
+            case .uint8: scalar = 3
+            default: scalar = 0
+            }
             encoder.setBuffer(stream.attribute.buffer, offset: 0, index: firstBuffer + 2 * index)
             switch stream.count
             {

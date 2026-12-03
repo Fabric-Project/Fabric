@@ -104,23 +104,20 @@ struct ParticleStreamTests
 
     // MARK: Compact
 
-    @Test("Stream Compact keeps elements above or below Threshold, in order, and everything with Keep unwired",
-          arguments: [StreamCompactRule.aboveThreshold, .belowThreshold])
-    func compactKeeps(rule: StreamCompactRule) throws
+    @Test("Stream Compact keeps the elements whose Keep is true, in order, and everything with Keep unwired")
+    func compactKeeps() throws
     {
         guard let harness = GraphExecutionTestHarness(renderWidth: 16, renderHeight: 16) else { return }
         let graph = Graph(context: harness.context)
         let compact = StreamCompactNode(context: harness.context, settings: Self.single)
         let values: ContiguousArray<Float> = [5, 1, 7, 2, 9]
         floatPort(compact, StreamCompactNode.inputPrefix)?.value = try stream(values, harness)
-        compact.inputKeep.value = try stream(values, harness)
-        compact.inputThreshold.value = 3
-        compact.rule = rule
+        compact.inputKeep.value = try stream([true, false, true, false, true], harness)
         graph.addNode(compact)
         let result = readback(try #require(floatPort(compact, StreamCompactNode.outputPrefix)), as: Float.self, type: .Float, in: graph, harness)
 
         try run(graph, frames: 1, harness)
-        #expect(result?.value == (rule == .aboveThreshold ? [5, 7, 9] : [1, 2]))
+        #expect(result?.value == [5, 7, 9])
 
         compact.inputKeep.value = nil
         try run(graph, frames: 1, harness)
@@ -141,7 +138,7 @@ struct ParticleStreamTests
         (compact.findPort(named: StreamCompactNode.inputPrefix + "twice." + twice.elementTypeName) as NodePort<GPUStream<simd_float3>>?)?.value =
             try stream(ContiguousArray(indices.map { simd_float3(repeating: $0 * 2) }), harness)
         // Keep every third element.
-        compact.inputKeep.value = try stream(ContiguousArray((0 ..< count).map { $0 % 3 == 0 ? Float(1) : 0 }), harness)
+        compact.inputKeep.value = try stream(ContiguousArray((0 ..< count).map { $0 % 3 == 0 }), harness)
         graph.addNode(compact)
         let kept = readback(try #require(compact.findPort(named: StreamCompactNode.outputPrefix + "index." + index.elementTypeName)),
                             as: Float.self, type: .Float, in: graph, harness)
@@ -169,14 +166,16 @@ struct ParticleStreamTests
         let age = StreamMathNode(context: harness.context, strategy: PortType.Float)
         (age.findPort(named: "inputBValue") as ParameterPort<Float>?)?.value = 1
         let compact = StreamCompactNode(context: harness.context, settings: Self.single)
-        compact.inputThreshold.value = 3.5
-        compact.rule = .belowThreshold
-        for node in [feedback, emit, age, compact] as [Node] { graph.addNode(node) }
+        // Alive while younger than 3.5.
+        let young = StreamCompareNode(context: harness.context, strategy: PortType.Float)
+        (young.findPort(named: "inputBValue") as ParameterPort<Float>?)?.value = 3.5
+        for node in [feedback, emit, age, young, compact] as [Node] { graph.addNode(node) }
 
         graph.connect(feedback.port(named: "outputStream"), to: try #require(floatPort(emit, StreamEmitNode.currentPrefix)))
         graph.connect(try #require(floatPort(emit, StreamEmitNode.outputPrefix)), to: age.port(named: "inputA"))
         graph.connect(age.port(named: "outputStream"), to: try #require(floatPort(compact, StreamCompactNode.inputPrefix)))
-        graph.connect(age.port(named: "outputStream"), to: compact.inputKeep)
+        graph.connect(age.port(named: "outputStream"), to: young.port(named: "inputA"))
+        graph.connect(young.port(named: "outputStream"), to: compact.inputKeep)
         let alive = try #require(floatPort(compact, StreamCompactNode.outputPrefix))
         graph.connect(alive, to: feedback.port(named: "inputStream"))
         let result = readback(alive, as: Float.self, type: .Float, in: graph, harness)

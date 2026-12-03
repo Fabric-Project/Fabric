@@ -11,7 +11,13 @@ struct InstancedMeshStreamTests
     /// Lit pixels after drawing a small plane once per transform in `offsets`, drawn up to `gpuCount` when given.
     private func litPixels(offsets: [Float], gpuCount: UInt32? = nil) throws -> Int
     {
-        guard let harness = GraphExecutionTestHarness(renderWidth: 64, renderHeight: 64) else { return 0 }
+        try draw(offsets: offsets, gpuCount: gpuCount).litPixels
+    }
+
+    /// Draws as `litPixels` does, and gives the mesh drawn too.
+    private func draw(offsets: [Float], gpuCount: UInt32? = nil) throws -> (litPixels: Int, mesh: InstancedMesh?)
+    {
+        guard let harness = GraphExecutionTestHarness(renderWidth: 64, renderHeight: 64) else { return (0, nil) }
         let graph = Graph(context: harness.context)
         let plane = PlaneGeometryNode(context: harness.context)
         plane.inputWidth.value = 0.3
@@ -41,7 +47,21 @@ struct InstancedMeshStreamTests
         defer { try? renderer.stopExecution() }
         let texture = try harness.execute(graph: graph, executionInfo: harness.makeExecutionInfo(), drawScene: true)
         #expect(mesh.deriveStatuses().isEmpty)
-        return try lit(texture, harness)
+        return (try lit(texture, harness), mesh.object)
+    }
+
+    @Test("Transforms the CPU wrote give the mesh bounds around every copy, so it culls; a GPU count leaves them unknown")
+    func cpuWrittenTransformsCull() throws
+    {
+        let known = try draw(offsets: [-0.5, 0.5])
+        let mesh = try #require(known.mesh)
+        #expect(mesh.cullingBoundsAreKnown)
+        // A plane 0.3 wide at x -0.5 and 0.5.
+        #expect(abs(mesh.worldBounds.min.x - -0.65) < 1e-4)
+        #expect(abs(mesh.worldBounds.max.x - 0.65) < 1e-4)
+
+        let counted = try draw(offsets: [-0.5, 0.5], gpuCount: 1)
+        #expect(try #require(counted.mesh).cullingBoundsAreKnown == false)
     }
 
     @Test("Each transform draws a copy, and a GPU count draws only that many")

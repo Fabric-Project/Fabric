@@ -50,6 +50,38 @@ struct GPUInstanceTransformKernelTests {
         }
     }
 
+    @Test("Inactive instance capacity is left untouched")
+    func inactiveCapacity() throws {
+        let device = try #require(MTLCreateSystemDefaultDevice())
+        let library = try device.makeLibrary(source: GPUInstanceTransforms.source, options: nil)
+        let pipeline = try device.makeComputePipelineState(function: #require(library.makeFunction(name: GPUInstanceTransforms.functionNames[0])))
+        let transforms = try buffer(matrix_identity_float4x4, device: device)
+        let count = try buffer(UInt32(0), device: device)
+        let result = try #require(device.makeBuffer(length: MemoryLayout<InstanceMatrixUniforms>.stride, options: .storageModeShared))
+        let bytes = result.contents().bindMemory(to: UInt8.self, capacity: result.length)
+        bytes.initialize(repeating: 0x5A, count: result.length)
+        var uniforms = GPUInstanceTransforms.Uniforms(
+            worldMatrix: matrix_identity_float4x4, previousWorldMatrix: matrix_identity_float4x4,
+            coordinateTransform: matrix_identity_float4x4, previousCoordinateTransform: matrix_identity_float4x4,
+            capacity: 1, stride: 64, offset: 0, hasGPUCount: 1,
+            previousCapacity: 1, previousStride: 64, previousOffset: 0, previousHasGPUCount: 0)
+        let commands = try #require(device.makeCommandQueue()?.makeCommandBuffer())
+        let encoder = try #require(commands.makeComputeCommandEncoder())
+        encoder.setComputePipelineState(pipeline)
+        encoder.setBuffer(transforms, offset: 0, index: 0)
+        encoder.setBuffer(result, offset: 0, index: 1)
+        encoder.setBytes(&uniforms, length: MemoryLayout<GPUInstanceTransforms.Uniforms>.stride, index: 2)
+        encoder.setBuffer(count, offset: 0, index: 3)
+        encoder.setBuffer(transforms, offset: 0, index: 4)
+        encoder.setBuffer(count, offset: 0, index: 5)
+        encoder.dispatchThreads(MTLSize(width: 1, height: 1, depth: 1), threadsPerThreadgroup: MTLSize(width: 1, height: 1, depth: 1))
+        encoder.endEncoding()
+        commands.commit()
+        commands.waitUntilCompleted()
+        #expect(commands.status == .completed)
+        #expect((0..<result.length).allSatisfy { bytes[$0] == 0x5A })
+    }
+
     @Test("Indirect counts clamp to capacity, including zero active instances")
     func drawCounts() throws {
         let device = try #require(MTLCreateSystemDefaultDevice())

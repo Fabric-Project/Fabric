@@ -79,13 +79,23 @@ A list of Nodes (planned and implemented) for Fabric.
 - [x] Stream Compute (a Metal function writes typed streams from the streams it reads; count from Count or an input, GPU counts included)
 - [x] Stream from Image (an image's colors and texture coordinates as streams, every Step pixels)
 - [x] Stream Feedback (last frame's stream, to keep state such as particle positions; Initial on the first frame and on Reset)
-- [x] Stream Math (elementwise add, subtract, multiply, divide, multiply add, mix, min, max; B and C are streams or values)
-- [x] Stream Select (A where a condition stream is above a threshold, B elsewhere, such as respawning particles)
+- [x] Stream Math (elementwise add, subtract, multiply, divide, multiply add, mix, min, max; Operation a parameter; B and C each a value or a stream, chosen in Settings; C used only by Multiply Add and Mix)
+- [x] Stream Compare (each Float or Int element of A against B: less, less or equal, greater, greater or equal, equal, not equal, an Operation parameter, with Tolerance for Float equality; Bool stream out; B a value or a stream, chosen in Settings)
+- [x] Stream Logic (And, Or, Xor of Bool streams, Not of A, an Operation parameter; B a value or a stream, chosen in Settings)
+- [x] Stream Range (whether each Float or Int element lies between Minimum and Maximum; Include Minimum, Include Maximum and Invert parameters; Bool stream out; a Minimum above Maximum is empty, never swapped)
+- [x] Stream Remap (each element from an input interval to an output interval, component by component; intervals may run backwards; a Clamp parameter; a zero-width input gives Output Minimum)
+- [x] Stream Clamp (each element kept between Minimum and Maximum, component by component; bounds the wrong way round are swapped, with a warning when both are values; each bound a value or a stream)
+- [x] Stream Ramp (eases from Start to End by each element of a Fraction stream, every component by one curve, an Easing parameter of the tween nodes' curves; Fraction held between 0 and 1; Start and End each a value or a stream)
+- [x] Stream Transform (a Transform applied to each Vector3 or Vector4 element by a Mode parameter: Position, affine with no divide for Vector3 and homogeneous keeping w for Vector4, Direction, or Normal, inverse transpose and unit length; Transform a value or a stream, one element applying to all)
+- [x] Stream Sample (Source read at each fractional Position, 0 first and 1 last; Nearest or Linear; Clamp or Wrap; an empty Source gives zeros)
+- [x] Stream Reduce (a stream's Sum, Minimum, Maximum or Average as a one-element stream; Average for Float and vector streams; Int sums wrap at 32 bits; an empty stream sums to one zero and otherwise gives an empty stream; GPU counts carried)
+- [x] Stream Scan (Inclusive or Exclusive running sums, component by component; GPU counts carried)
+- [x] Stream Bounds (a Vector3 stream's Minimum, Maximum, Center and Size, each a one-element stream, in one pass; empty for an empty stream)
+- [x] Stream Select (A where a Bool condition stream is true, B elsewhere, such as respawning particles; A and B each a stream or a value, chosen in Settings)
 - [x] Stream Random (seeded random elements between Minimum and Maximum, optionally new each frame)
 - [x] Stream Noise (a noise or curl noise field of 1 to 4 components sampled at each position, at a Time you give)
-- [ ] Particle Trail (out of the build until its design is reviewed)
 - [x] Stream Emit (appends new particles' streams after the current ones, up to Maximum Count; the count is written on the GPU)
-- [x] Stream Compact (keeps the elements whose Keep value passes Threshold, packed in order, across every stream, such as killing old particles; GPU count)
+- [x] Stream Compact (keeps the elements whose Bool Keep is true, packed in order, across every stream, such as killing old particles; GPU count)
 - [x] Stream Attractor (a force toward a point, or away with a negative Strength, fading over a Radius)
 - [x] Stream Vortex (a force swirling around an axis, with Pull toward it, fading over a Radius)
 - [x] Stream Inside Geometry (a 0–1 mask and signed distance: whether each position lies inside a mesh, by generalized winding number)
@@ -126,8 +136,8 @@ Text (with Pieces set) and cutting plugins such as Sunder make geometry with pie
 
 - [x] Mesh
 - [x] Instanced Mesh
-- [x] Model Mesh (3D Model Loader)
-- [x] Instanced Model Mesh
+- [x] Model Mesh (3D Model Loader; Center & Fit centres the model and scales its largest side to 1 unit; Merge Meshes joins still parts sharing a material and placement into fewer draws)
+- [x] Instanced Model Mesh (Center & Fit centres the model and scales its largest side to 1 unit, so each instance places it as a primitive; Merge Meshes joins still parts sharing a material and placement into fewer draws; still instance transforms encode no work)
 - [x] Image Mesh
 - [x] Orthographic Camera
 - [x] Perspective Camera

@@ -84,7 +84,9 @@ struct StreamPortTests
         published.buffer.contents().storeBytes(of: UInt8(7), toByteOffset: 1, as: UInt8.self)
         #expect(Bool.readStream(published.buffer.contents(), layout: published.layout, count: 3) == [true, true, true])
         #expect(throws: GPUStreamError.self) { try GPUStream<Float>(attribute: published) }
-        #expect(PortType.streamKernelElementTypes.contains(.Bool) == false, "kernels don't compute with Bool")
+        let everyType = PortType.streamElementTypes.enumerated().map { StreamKernelField(name: "field\($0.offset)", elementType: $0.element) }
+        #expect(StreamKernelField.normalized(everyType, reserved: [], limit: everyType.count) == everyType,
+                "custom kernels read and write every stream element type, Bool included")
     }
 
     @Test("Streams connect only to the same element type, or to Virtual")

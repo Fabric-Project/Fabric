@@ -68,7 +68,7 @@ struct StreamOperationTests
         return array?.value
     }
 
-    @Test("Stream Math adds a value to every element, and multiply-adds with a one-element stream applied to all")
+    @Test("Stream Math adds a value to every element, and multiply-adds with a one-element B stream applied to all")
     func mathOperates() throws
     {
         guard let harness = GraphExecutionTestHarness(renderWidth: 16, renderHeight: 16) else { return }
@@ -81,8 +81,8 @@ struct StreamOperationTests
         #expect(try readBack(add.port(named: "outputStream"), as: Float.self, type: .Float, in: graph, harness) == [11, 12, 13])
 
         let multiplyGraph = Graph(context: harness.context)
-        let multiplyAdd = StreamMathNode(context: harness.context, strategy: PortType.Float)
-        multiplyAdd.operation = .multiplyAdd
+        let multiplyAdd = StreamMathNode(context: harness.context, settings: StreamOperandSettings(strategy: PortType.Float.rawValue, sources: ["b": .stream]))
+        multiplyAdd.operation = StreamMathOperation.multiplyAdd.rawValue
         (multiplyAdd.findPort(named: "inputA") as NodePort<GPUStream<Float>>?)?.value = try stream([1, 2, 3], harness)
         (multiplyAdd.findPort(named: "inputB") as NodePort<GPUStream<Float>>?)?.value = try stream([2], harness)
         (multiplyAdd.findPort(named: "inputCValue") as ParameterPort<Float>?)?.value = 3
@@ -90,13 +90,13 @@ struct StreamOperationTests
         #expect(try readBack(multiplyAdd.port(named: "outputStream"), as: Float.self, type: .Float, in: multiplyGraph, harness) == [7, 8, 9])
     }
 
-    @Test("Stream Select picks A where the condition is above the threshold and B elsewhere")
+    @Test("Stream Select picks A where the condition is true and B elsewhere")
     func selectPicks() throws
     {
         guard let harness = GraphExecutionTestHarness(renderWidth: 16, renderHeight: 16) else { return }
         let graph = Graph(context: harness.context)
         let select = StreamSelectNode(context: harness.context, strategy: PortType.Vector3)
-        select.inputCondition.value = try stream([1, -1, 1], harness)
+        select.inputCondition.value = try stream([true, false, true], harness)
         (select.findPort(named: "inputA") as NodePort<GPUStream<simd_float3>>?)?.value = try stream([[1, 1, 1], [2, 2, 2], [3, 3, 3]], harness)
         (select.findPort(named: "inputB") as NodePort<GPUStream<simd_float3>>?)?.value = try stream([[10, 10, 10], [20, 20, 20], [30, 30, 30]], harness)
         graph.addNode(select)

@@ -176,6 +176,40 @@ struct ModelMeshNodeStatusTests
         #expect(meshes.allSatisfy { $0.localMatrix.columns.3 == simd_float4(5, 0, 0, 1) })
     }
 
+    @Test("Center & Fit centres a model on the origin with its largest side 1 unit, and puts it back", arguments: [false, true])
+    func centerAndFit(instanced: Bool) throws
+    {
+        guard let harness = GraphExecutionTestHarness() else { return }
+        let node = ModelMeshNode(context: harness.context)
+        node.inputFilePathParam.value = try files.file(named: "translated.usda", contents: translatedTriangleUSDA).path
+        let loader = ModelFileLoader(instanced: instanced)
+        guard case let .loaded(model, _) = loader.load(path: node.inputFilePathParam.value, mergesMeshes: true, for: node) else
+        {
+            Issue.record("The model didn't load")
+            return
+        }
+        let authored = model.worldBounds
+
+        loader.setCenterAndFit(true)
+        let fitted = model.worldBounds
+        let size = fitted.max - fitted.min
+        #expect(abs(simd_reduce_max(size) - 1) < 1e-5)
+        #expect(simd_length((fitted.min + fitted.max) / 2) < 1e-5)
+
+        loader.setCenterAndFit(false)
+        #expect(simd_distance(model.worldBounds.min, authored.min) < 1e-5)
+        #expect(simd_distance(model.worldBounds.max, authored.max) < 1e-5)
+    }
+
+    @Test("Center & Fit leaves empty bounds alone")
+    func centerAndFitEmpty()
+    {
+        #expect(ModelFileLoader.centerAndFitMatrix(for: Bounds(min: simd_float3(repeating: .infinity), max: simd_float3(repeating: -.infinity))) == matrix_identity_float4x4)
+        let matrix = ModelFileLoader.centerAndFitMatrix(for: Bounds(min: [1, 1, 1], max: [5, 3, 2]))
+        #expect(matrix * simd_float4(3, 2, 1.5, 1) == simd_float4(0, 0, 0, 1))
+        #expect(matrix * simd_float4(5, 2, 1.5, 1) == simd_float4(0.5, 0, 0, 1))
+    }
+
     @Test("Instanced Model Mesh keeps a mesh's material per submesh")
     func instancedModelKeepsSubmeshes() throws
     {
