@@ -57,6 +57,7 @@ Required:
 Optional:
 
 - `FabricPluginDisplayName`
+- `FabricPluginShowsNodeBrowserSection` (boolean, defaults to `false`). Set it to `true` to show your visible nodes together under the plugin's display name in the node browser's **All** view. Search and the built-in type filters also include those nodes.
 - `FabricPluginAuthor`
 - `FabricPluginDescription`
 - `CFBundleShortVersionString`
@@ -71,6 +72,10 @@ Example:
 <array>
     <string>MyPlugin.MyCustomNode</string>
 </array>
+<key>FabricPluginDisplayName</key>
+<string>My Plugin</string>
+<key>FabricPluginShowsNodeBrowserSection</key>
+<true/>
 ```
 
 ## Lifecycle

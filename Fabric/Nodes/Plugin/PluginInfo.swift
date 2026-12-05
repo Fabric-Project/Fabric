@@ -21,6 +21,7 @@ public struct PluginInfo
     public let nodeClassNames: [String]
     public let principalClassName: String?
     public let bundle: Bundle
+    let showsNodeBrowserSection: Bool
 
     public init(id: String,
                 name: String,
@@ -45,6 +46,7 @@ public struct PluginInfo
         self.nodeClassNames = nodeClassNames
         self.principalClassName = principalClassName
         self.bundle = bundle
+        self.showsNodeBrowserSection = false
     }
 
     public init(bundle: Bundle) throws
@@ -85,5 +87,6 @@ public struct PluginInfo
         self.nodeClassNames = nodeClassNames
         self.principalClassName = principalClassName
         self.bundle = bundle
+        self.showsNodeBrowserSection = infoDictionary["FabricPluginShowsNodeBrowserSection"] as? Bool ?? false
     }
 }

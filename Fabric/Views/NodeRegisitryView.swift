@@ -25,26 +25,11 @@ public struct NodeRegisitryView: View {
     private var isSearchFocused: Bool { self.focus.wrappedValue == .registrySearch }
 
 
-    @State private var filteredNodesForTypes: [Node.NodeType:[NodeClassWrapper]] = [:]
-    @State private var filteredNodes: [NodeClassWrapper] = []
+    @State private var filteredSections: [NodeBrowserSection] = []
 
-
-    /// Flat ordered list of currently visible nodes, respecting header filter and search.
-    ///
-    /// SwiftUI's List handles arrow-key navigation internally, but only when the List itself
-    /// holds keyboard focus. Our UX requires the search field to retain focus for typing while
-    /// arrow keys simultaneously navigate the list. List exposes no API to drive selection
-    /// externally (no moveSelectionDown(), no ordered-item query, no "select first" command),
-    /// and it silently retains stale UUIDs in the selection binding when items leave the data
-    /// source. This property bridges that gap — it gives us the ordered item list needed by
-    /// selectFirstNode(), moveSelection(by:), selection reconciliation after filtering,
-    /// and the "No Results Found" overlay (via numNodesToShow / haveNodesToShow).
-    /// When the List has focus (e.g. after a click), its native keyboard handling takes over
-    /// and these helpers are bypassed via the isSearchFocused guard.
-
-    private var numNodesToShow: Int { self.filteredNodes.count }
-
-    private var haveNodesToShow: Bool { self.numNodesToShow > 0 }
+    /// Keep manual keyboard navigation and selection reconciliation in the same
+    /// order as the visible list while the search field holds focus.
+    private var filteredNodes: [NodeClassWrapper] { self.filteredSections.flatMap(\.nodes) }
 
     public init(graphRenderer:GraphRenderer, editingContext: GraphCanvasContext, focus: FocusState<FabricEditorFocusTarget?>.Binding) {
         self.graphRenderer = graphRenderer
@@ -54,8 +39,6 @@ public struct NodeRegisitryView: View {
     
     public var body: some View
     {
-        let nodeTypes = self.headerSelection.nodeTypes()
-        
         VStack(spacing: 0)
         {
             Divider()
@@ -71,30 +54,25 @@ public struct NodeRegisitryView: View {
             ScrollViewReader { listProxy in
                 List(selection:$selection)
                 {
-                    ForEach(nodeTypes, id: \.self) { nodeType in
+                    ForEach(self.filteredSections) { section in
+                        Section(header: Text(section.title)) {
+                            ForEach(section.nodes) { node in
+                                VStack(alignment: .leading, spacing: 4)
+                                {
+                                    Text(node.nodeName)
+                                        .font( .system(size: 11) )
 
-                        if let filteredNodesForType:[NodeClassWrapper] = self.filteredNodesForTypes[nodeType],
-                           filteredNodesForType.isEmpty == false
-                        {
-                            Section(header: Text("\(nodeType)")) {
-                                ForEach(filteredNodesForType) { node in
-                                    VStack(alignment: .leading, spacing: 4)
+                                    if self.selection.contains(node.id)
                                     {
-                                        Text(node.nodeName)
-                                            .font( .system(size: 11) )
-                                        
-                                        if self.selection.contains(node.id)
-                                        {
-                                            Text(node.nodeDescription)
-                                                .font( .system(size: 10) )
-                                                .foregroundStyle(.secondary)
-                                                .lineLimit(nil)
-                                        }
+                                        Text(node.nodeDescription)
+                                            .font( .system(size: 10) )
+                                            .foregroundStyle(.secondary)
+                                            .lineLimit(nil)
                                     }
-                                    .tag(node.id)
-                                    .id(node.id)
-                                    .draggable(NodeRegistryDragData(wrapperID: node.id))
                                 }
+                                .tag(node.id)
+                                .id(node.id)
+                                .draggable(NodeRegistryDragData(wrapperID: node.id))
                             }
                         }
                     }
@@ -134,7 +112,7 @@ public struct NodeRegisitryView: View {
 
                         Spacer()
                     }
-                    .opacity( self.haveNodesToShow ? 0.0 : 1.0 )
+                    .opacity(self.filteredSections.isEmpty ? 1.0 : 0.0)
                 }
                 .onChange(of: self.selection) { _, newSelection in
                     if let id = newSelection.first
@@ -222,15 +200,18 @@ public struct NodeRegisitryView: View {
 
     private func updateFilteredNodes()
     {
-        let filterResults = self.headerSelection.nodeTypes().map { t in (t, self.filteredNodes(forType: t)) }
-        
-        self.filteredNodesForTypes = Dictionary(uniqueKeysWithValues:filterResults )
-        
-        self.filteredNodes = filterResults.flatMap { $0.1 }
+        guard let registry = try? NodeRegistry.shared else
+        {
+            self.filteredSections = []
+            return
+        }
 
-        // This would be nice but dictionary is unordered :(
-//        self.filteredNodes = self.filteredNodesForTypes.values.flatMap( { $0} ).compactMap( { $0 } )
-
+        self.filteredSections = NodeBrowserSection.filteredSections(
+            from: registry.availableNodes,
+            pluginSectionNames: registry.nodeBrowserPluginSectionNames,
+            typeGroup: self.headerSelection,
+            search: self.searchString
+        )
     }
     
     private func addSelectedNodes()
@@ -260,7 +241,7 @@ public struct NodeRegisitryView: View {
 
     private func selectFirstNode()
     {
-        if let first = self.filteredNodes.first
+        if let first = self.filteredSections.first?.nodes.first
         {
             self.selection = [first.id]
         }
@@ -289,12 +270,5 @@ public struct NodeRegisitryView: View {
         }
 
         self.selection = [nodes[newIndex].id]
-    }
-
-    func filteredNodes(forType nodeType:Node.NodeType) -> [NodeClassWrapper]
-    {
-        let availableNodes:[NodeClassWrapper] = (try? NodeRegistry.shared.availableNodes) ?? []
-        let nodesForType:[NodeClassWrapper] = availableNodes.filter( { $0.nodeType == nodeType })
-        return  self.searchString.isEmpty ? nodesForType : nodesForType.filter {  $0.nodeName.localizedStandardContains(self.searchString) }
     }
 }

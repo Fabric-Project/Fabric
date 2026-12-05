@@ -30,6 +30,9 @@ public class NodeRegistry
         let availableNodes = PluginLoader.shared.pluginNodeWrappers
         self.availableNodes = availableNodes
         self.subgraphNodes = availableNodes.filter { $0.subgraphClass != nil }
+        self.nodeBrowserPluginSectionNames = PluginLoader.shared.loadedPlugins.compactMapValues { plugin in
+            plugin.showsNodeBrowserSection ? plugin.displayName : nil
+        }
         self.allSupportedDropTypes = Self.nodeFileLoadingClasses.flatMap { $0.supportedContentTypes }
     }
 
@@ -72,6 +75,9 @@ public class NodeRegistry
 
     /// Every registered node.
     public let availableNodes: [NodeClassWrapper]
+
+    /// Display names keyed by bundle ID for plugins that opted into a browser section.
+    let nodeBrowserPluginSectionNames: [String: String]
 
     /// The registered node classes that are a kind of subgraph, in
     /// registration order: the core kinds and any a plugin adds. For choices
