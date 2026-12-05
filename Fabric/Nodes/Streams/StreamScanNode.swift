@@ -8,13 +8,6 @@ import Metal
 import Satin
 import simd
 
-/// Which running sum Stream Scan gives.
-public enum StreamScanMode: String, CaseIterable
-{
-    case inclusive = "Inclusive"
-    case exclusive = "Exclusive"
-}
-
 /// Running sums of a stream on the GPU: each element of Result is the sum of Stream's elements up
 /// to it, with it (Inclusive) or before it (Exclusive).
 public final class StreamScanNode: StrategyNode

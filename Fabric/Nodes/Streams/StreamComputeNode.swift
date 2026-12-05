@@ -9,50 +9,6 @@ import Metal
 import SwiftUI
 import simd
 
-// MARK: - Settings
-
-/// The streams a Stream Compute node reads and writes, where its count comes from, and the function.
-public struct StreamComputeSettings: NodeSettings
-{
-    /// Each is an input port and `inputs.<name>`, read with `read(id)` and `count()`.
-    public var inputs: [StreamKernelField]
-    /// Each is an output port and a field of `out`.
-    public var outputs: [StreamKernelField]
-    /// An input's name, to write as many elements as it has, a GPU-written count included; empty
-    /// for the Count input.
-    public var countSource: String
-    /// Metal source defining `streamCompute`, which fills one element of every output.
-    public var kernelSource: String
-
-    public init(inputs: [StreamKernelField], outputs: [StreamKernelField], countSource: String, kernelSource: String)
-    {
-        self.inputs = inputs
-        self.outputs = outputs
-        self.countSource = countSource
-        self.kernelSource = kernelSource
-    }
-
-    /// A spiral of positions, every frame.
-    public static let standard = StreamComputeSettings(inputs: [],
-                                                       outputs: [StreamKernelField(name: "position", elementType: .Vector3)],
-                                                       countSource: "",
-                                                       kernelSource: StreamComputeNode.defaultKernelSource)
-
-    static let maximumOutputs = 8
-
-    /// Inputs and outputs a kernel can declare, and a count source among the inputs.
-    func normalized() -> StreamComputeSettings
-    {
-        var result = self
-        result.inputs = StreamKernelField.normalized(inputs, reserved: [], limit: StreamKernel.maximumInputs)
-        result.outputs = StreamKernelField.normalized(outputs, reserved: [], limit: Self.maximumOutputs)
-        if !result.inputs.contains(where: { $0.name == countSource }) { result.countSource = "" }
-        return result
-    }
-}
-
-// MARK: - Node
-
 /// Streams written on the GPU by a Metal function you write, from the streams it reads. The node
 /// wraps it in a kernel that runs it once per element and stores each output.
 public final class StreamComputeNode: Node
@@ -299,48 +255,15 @@ public final class StreamComputeNode: Node
 
     // MARK: Settings View
 
-    @MainActor
-    @Observable final class SettingsModel
-    {
-        /// The inputs, outputs and count, applied as they change; the function is the editor's.
-        var settings: StreamComputeSettings
-        {
-            didSet
-            {
-                guard let node, settings != node.computeSettings else { return }
-                var applied = settings
-                applied.kernelSource = node.computeSettings.kernelSource
-                node.setSettings(applied)
-            }
-        }
-        let editor: MetalKernelEditorModel
-
-        private weak var node: StreamComputeNode?
-
-        init(node: StreamComputeNode)
-        {
-            self.node = node
-            self.settings = node.computeSettings
-            self.editor = MetalKernelEditorModel(node: node)
-        }
-
-        func refreshFromNode()
-        {
-            guard let node else { return }
-            if settings != node.computeSettings { settings = node.computeSettings }
-            editor.refreshFromNode()
-        }
-    }
-
     /// Nil until a settings view asks for it.
-    private var _settingsModelStorage: SettingsModel?
+    private var _settingsModelStorage: StreamComputeSettingsModel?
 
-    var settingsModel: SettingsModel
+    var settingsModel: StreamComputeSettingsModel
     {
         performOnMainSync
         {
             if let model = _settingsModelStorage { return model }
-            let model = SettingsModel(node: self)
+            let model = StreamComputeSettingsModel(node: self)
             _settingsModelStorage = model
             return model
         }
@@ -373,32 +296,4 @@ extension StreamComputeNode: MetalKernelSourceEditing
     }
 
     var kernelCompileFailure: String? { kernel.failure }
-}
-
-struct StreamComputeSettingsView: View
-{
-    @Bindable var model: StreamComputeNode.SettingsModel
-
-    var body: some View
-    {
-        VStack(alignment: .leading, spacing: 12)
-        {
-            CodeEditorGuidance(
-                "Write streams on the GPU with a Metal function. `streamCompute(id, uniforms, inputs, out)` fills element `id` of every output below: `uniforms.count` of them, or the counted input's `inputs.name.count()`. `uniforms.time`, `uniforms.deltaTime` and `uniforms.parameters` come from the node; read an input with `inputs.name.read(id)`.",
-                guide: "[Metal Shading Language specification ↗](https://developer.apple.com/metal/Metal-Shading-Language-Specification.pdf)")
-
-            HStack(alignment: .top)
-            {
-                StreamKernelFieldsEditor(title: "Inputs", fields: $model.settings.inputs)
-                StreamKernelFieldsEditor(title: "Outputs", fields: $model.settings.outputs)
-            }
-
-            StreamKernelCountSourcePicker(countSource: $model.settings.countSource, inputs: model.settings.normalized().inputs)
-
-            MetalKernelDeclarations(declarations: StreamComputeNode.declarations(for: model.settings.normalized()))
-
-            MetalKernelCodeEditor(model: model.editor)
-        }
-        .padding(10)
-    }
 }

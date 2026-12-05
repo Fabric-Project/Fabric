@@ -39,6 +39,10 @@ struct ContentView: View {
     // route and move focus. Never shadow it with plain @State.
     @FocusState private var focusTarget: FabricEditorFocusTarget?
 
+    // What the inspector's Help tab describes: the registry and the inspector
+    // each hand it their selection.
+    @State private var nodeHelp = NodeHelpContext()
+
     init(document: FabricDocument, documentURL: URL? = nil) {
         self.document = document
         self.documentURL = documentURL
@@ -54,6 +58,7 @@ struct ContentView: View {
         {
             NodeRegisitryView(graphRenderer:self.document.renderer,
                               editingContext: self.document.editingContext,
+                              nodeHelp: self.nodeHelp,
                               focus: self.$focusTarget)
                 .navigationSplitViewColumnWidth(min: 150, ideal: 200, max:250)
 
@@ -161,7 +166,9 @@ struct ContentView: View {
             }
             .inspector(isPresented: self.$inspectorVisibility)
             {
-                NodeSelectionInspector(editingContext: self.document.editingContext)
+                NodeSelectionInspector(editingContext: self.document.editingContext,
+                                       nodeHelp: self.nodeHelp,
+                                       focus: self.$focusTarget)
                     .inspectorColumnWidth(min:250, ideal:250, max:300)
             }
             // Menu commands read and steer real focus through this binding —

@@ -171,42 +171,15 @@ public final class SetPointAttributeNode: Node
 
     // MARK: Settings View
 
-    @MainActor
-    @Observable final class SettingsModel
-    {
-        var settings: PointAttributeSettings
-        {
-            didSet
-            {
-                guard let node, settings != node.attributeSettings else { return }
-                node.setSettings(settings)
-            }
-        }
-
-        private weak var node: SetPointAttributeNode?
-
-        init(node: SetPointAttributeNode)
-        {
-            self.node = node
-            self.settings = node.attributeSettings
-        }
-
-        func refreshFromNode()
-        {
-            guard let node, settings != node.attributeSettings else { return }
-            settings = node.attributeSettings
-        }
-    }
-
     /// Nil until a settings view asks for it.
-    private var _settingsModelStorage: SettingsModel?
+    private var _settingsModelStorage: NodeSettingsModel<PointAttributeSettings>?
 
-    var settingsModel: SettingsModel
+    var settingsModel: NodeSettingsModel<PointAttributeSettings>
     {
         performOnMainSync
         {
             if let model = _settingsModelStorage { return model }
-            let model = SettingsModel(node: self)
+            let model = NodeSettingsModel(node: self, settings: attributeSettings)
             _settingsModelStorage = model
             return model
         }
@@ -216,19 +189,12 @@ public final class SetPointAttributeNode: Node
 
     override public func settingsView() -> AnyView
     {
-        performOnMainSync { AnyView(SetPointAttributeSettingsView(model: settingsModel)) }
+        performOnMainSync
+        {
+            AnyView(PointAttributeSettingsForm(settings: Bindable(settingsModel).settings,
+                                               caption: "The attribute the stream sets. A canonical one takes its own stream type; a custom one, a name and its components."))
+        }
     }
 
     override public var settingsSize: SettingsViewSize { .Small }
-}
-
-struct SetPointAttributeSettingsView: View
-{
-    @Bindable var model: SetPointAttributeNode.SettingsModel
-
-    var body: some View
-    {
-        PointAttributeSettingsForm(settings: $model.settings,
-                                   caption: "The attribute the stream sets. A canonical one takes its own stream type; a custom one, a name and its components.")
-    }
 }

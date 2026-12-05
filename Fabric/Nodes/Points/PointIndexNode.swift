@@ -14,7 +14,7 @@ import simd
 public final class PointIndexNode: Node
 {
     override public class var name: String { "Points Index" }
-    override public class var nodeType: Node.NodeType { .Streams }
+    override public class var nodeType: Node.NodeType { .Points }
     override public class var nodeExecutionMode: Node.ExecutionMode { .Processor }
     override public class var nodeTimeMode: Node.TimeMode { .None }
     override public class var nodeDescription: String { "Each point's index as a stream, one element per point: Index counts 0, 1, 2… as Ints, the same as Stream Index gives, and Fraction runs from 0 at the first point to 1 at the last. Feed them to Stream Math, Stream Noise or Points Set Attribute, to color or size points by where they are in order." }

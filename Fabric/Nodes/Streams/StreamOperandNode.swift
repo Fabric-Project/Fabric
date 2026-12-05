@@ -9,72 +9,6 @@ import Satin
 import SwiftUI
 import simd
 
-/// Where an operand comes from: one value for every element, or a stream.
-public enum StreamOperandSource: String, CaseIterable, Codable, Sendable
-{
-    case value = "Value"
-    case stream = "Stream"
-}
-
-/// The settings of a node with Value-or-Stream operands: its element type, as the strategy, and
-/// each operand's source by its key. These change the ports; the operation and toggles are
-/// parameters, as they don't.
-public struct StreamOperandSettings: StrategySettings
-{
-    public var strategy: String
-    public var sources: [String: StreamOperandSource]
-
-    public init(strategy: String, sources: [String: StreamOperandSource])
-    {
-        self.strategy = strategy
-        self.sources = sources
-    }
-}
-
-/// An on-off parameter of a whole node, such as Stream Range's Invert: read by the kernel as a
-/// `bool` named `key`, the same for every element.
-public struct StreamOperandToggle: Equatable
-{
-    public let key: String
-    public let name: String
-    public let description: String
-    public let defaultValue: Bool
-
-    public init(key: String, name: String, description: String, defaultValue: Bool)
-    {
-        self.key = key
-        self.name = name
-        self.description = description
-        self.defaultValue = defaultValue
-    }
-}
-
-/// One secondary operand: `key` names it in the kernel, a Metal identifier, and its ports;
-/// `valueType` is its type, the stream's element type in Stream mode.
-public struct StreamOperand: Equatable
-{
-    public let key: String
-    public let name: String
-    public let valueType: PortType
-    public let description: String
-    /// What a new Value port starts at; nil for the type's own default.
-    public let defaultValue: PortValue?
-
-    public init(key: String, name: String, valueType: PortType, description: String, defaultValue: PortValue? = nil)
-    {
-        self.key = key
-        self.name = name
-        self.valueType = valueType
-        self.description = description
-        self.defaultValue = defaultValue
-    }
-
-    public static func == (lhs: StreamOperand, rhs: StreamOperand) -> Bool
-    {
-        lhs.key == rhs.key && lhs.name == rhs.name && lhs.valueType == rhs.valueType && lhs.description == rhs.description
-    }
-}
-
 /// Elementwise GPU nodes of a primary stream, A, and secondary operands, each a value for every
 /// element or a stream, chosen in Settings. A sets the count. An operand stream with one element
 /// applies to every element; any other count than A's gives no elements, checked on the GPU when a
@@ -233,7 +167,7 @@ open class StreamOperandNode: StrategyNode
     {
         let container = try decoder.container(keyedBy: OperandCodingKeys.self)
         self.sources = try container.decodeIfPresent([String: StreamOperandSource].self, forKey: .sources) ?? [:]
-        let remembered = try container.decodeIfPresent([String: RememberedValue].self, forKey: .rememberedOperandValues) ?? [:]
+        let remembered = try container.decodeIfPresent([String: StreamOperandRememberedValue].self, forKey: .rememberedOperandValues) ?? [:]
         self.rememberedValues = remembered.compactMapValues(\.portValue)
         try super.init(from: decoder)
     }
@@ -242,7 +176,7 @@ open class StreamOperandNode: StrategyNode
     {
         try super.encode(to: encoder)
         // Only values set aside: a Value port saves its own.
-        let remembered = rememberedValues.compactMapValues(RememberedValue.init)
+        let remembered = rememberedValues.compactMapValues(StreamOperandRememberedValue.init)
         guard !remembered.isEmpty else { return }
         var container = encoder.container(keyedBy: OperandCodingKeys.self)
         try container.encode(remembered, forKey: .rememberedOperandValues)
@@ -672,122 +606,17 @@ open class StreamOperandNode: StrategyNode
         performOnMainSync { AnyView(StreamOperandSettingsView(node: self, model: operandModel)) }
     }
 
-    @MainActor
-    @Observable final class OperandModel
-    {
-        private(set) var operands: [StreamOperand] = []
-        /// Each current operand's source, defaults resolved.
-        private(set) var sources: [String: StreamOperandSource] = [:]
-        private weak var node: StreamOperandNode?
-
-        init(node: StreamOperandNode)
-        {
-            self.node = node
-            self.operands = node.currentOperands
-            self.sources = Self.resolvedSources(of: node)
-        }
-
-        private static func resolvedSources(of node: StreamOperandNode) -> [String: StreamOperandSource]
-        {
-            Dictionary(uniqueKeysWithValues: node.currentOperands.map { ($0.key, node.source(of: $0.key)) })
-        }
-
-        func source(of key: String) -> StreamOperandSource { sources[key] ?? .value }
-
-        func setSource(_ source: StreamOperandSource, for key: String)
-        {
-            node?.setSource(source, for: key)
-        }
-
-        func refreshFromNode()
-        {
-            guard let node else { return }
-            operands = node.currentOperands
-            sources = Self.resolvedSources(of: node)
-        }
-    }
-
     /// Nil until a settings view asks for it.
-    private var _operandModelStorage: OperandModel?
+    private var _operandModelStorage: StreamOperandSettingsModel?
 
-    var operandModel: OperandModel
+    var operandModel: StreamOperandSettingsModel
     {
         performOnMainSync
         {
             if let model = _operandModelStorage { return model }
-            let model = OperandModel(node: self)
+            let model = StreamOperandSettingsModel(node: self)
             _operandModelStorage = model
             return model
         }
-    }
-}
-
-/// An operand value as the node saves it while its port is set aside.
-private struct RememberedValue: Codable
-{
-    var type: String
-    var numbers: [Double]
-
-    init?(_ value: PortValue)
-    {
-        switch value
-        {
-        case .Bool(let bool): type = PortType.Bool.rawValue; numbers = [bool ? 1 : 0]
-        case .Int(let int): type = PortType.Int.rawValue; numbers = [Double(int)]
-        case .Float(let float): type = PortType.Float.rawValue; numbers = [Double(float)]
-        case .Vector2(let vector): type = PortType.Vector2.rawValue; numbers = [vector.x, vector.y].map(Double.init)
-        case .Vector3(let vector): type = PortType.Vector3.rawValue; numbers = [vector.x, vector.y, vector.z].map(Double.init)
-        case .Vector4(let vector): type = PortType.Vector4.rawValue; numbers = [vector.x, vector.y, vector.z, vector.w].map(Double.init)
-        case .Transform(let matrix):
-            type = PortType.Transform.rawValue
-            numbers = [matrix.columns.0, matrix.columns.1, matrix.columns.2, matrix.columns.3].flatMap { [$0.x, $0.y, $0.z, $0.w] }.map(Double.init)
-        default: return nil
-        }
-    }
-
-    var portValue: PortValue?
-    {
-        let floats = numbers.map(Float.init)
-        switch PortType(rawValue: type)
-        {
-        case .Bool where numbers.count == 1: return .Bool(numbers[0] != 0)
-        case .Int where numbers.count == 1: return .Int(Int(numbers[0]))
-        case .Float where numbers.count == 1: return .Float(floats[0])
-        case .Vector2 where numbers.count == 2: return .Vector2(simd_float2(floats[0], floats[1]))
-        case .Vector3 where numbers.count == 3: return .Vector3(simd_float3(floats[0], floats[1], floats[2]))
-        case .Vector4 where numbers.count == 4: return .Vector4(simd_float4(floats[0], floats[1], floats[2], floats[3]))
-        case .Transform where numbers.count == 16:
-            return .Transform(simd_float4x4(simd_float4(floats[0 ..< 4]), simd_float4(floats[4 ..< 8]),
-                                            simd_float4(floats[8 ..< 12]), simd_float4(floats[12 ..< 16])))
-        default: return nil
-        }
-    }
-}
-
-private struct StreamOperandSettingsView: View
-{
-    let node: StreamOperandNode
-    @Bindable var model: StreamOperandNode.OperandModel
-
-    var body: some View
-    {
-        VStack(alignment: .leading)
-        {
-            if type(of: node).strategyOptions.count > 1
-            {
-                StrategyPickerView(model: node.strategySettingsModel)
-            }
-
-            ForEach(model.operands, id: \.key) { operand in
-                Picker("\(operand.name) Source", selection: Binding(get: { model.source(of: operand.key) },
-                                                                     set: { model.setSource($0, for: operand.key) }))
-                {
-                    ForEach(StreamOperandSource.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-                }
-                .pickerStyle(.segmented)
-                .controlSize(.small)
-            }
-        }
-        .padding()
     }
 }

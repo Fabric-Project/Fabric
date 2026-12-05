@@ -14,7 +14,7 @@ import simd
 public final class GetPointAttributeNode: Node
 {
     override public class var name: String { "Points Get Attribute" }
-    override public class var nodeType: Node.NodeType { .Streams }
+    override public class var nodeType: Node.NodeType { .Points }
     override public class var nodeExecutionMode: Node.ExecutionMode { .Processor }
     override public class var nodeTimeMode: Node.TimeMode { .None }
     override public class var nodeDescription: String { "One attribute of points as a stream, without copying it: a color, size, normal or any other per point. Choose the attribute in Settings: a canonical one gives its own stream type, and a custom one a name and one to four components. Outputs nothing when the points don't carry it. Inverse of Points Set Attribute; Points Decompose gives several at once." }
@@ -145,42 +145,15 @@ public final class GetPointAttributeNode: Node
 
     // MARK: Settings View
 
-    @MainActor
-    @Observable final class SettingsModel
-    {
-        var settings: PointAttributeSettings
-        {
-            didSet
-            {
-                guard let node, settings != node.attributeSettings else { return }
-                node.setSettings(settings)
-            }
-        }
-
-        private weak var node: GetPointAttributeNode?
-
-        init(node: GetPointAttributeNode)
-        {
-            self.node = node
-            self.settings = node.attributeSettings
-        }
-
-        func refreshFromNode()
-        {
-            guard let node, settings != node.attributeSettings else { return }
-            settings = node.attributeSettings
-        }
-    }
-
     /// Nil until a settings view asks for it.
-    private var _settingsModelStorage: SettingsModel?
+    private var _settingsModelStorage: NodeSettingsModel<PointAttributeSettings>?
 
-    var settingsModel: SettingsModel
+    var settingsModel: NodeSettingsModel<PointAttributeSettings>
     {
         performOnMainSync
         {
             if let model = _settingsModelStorage { return model }
-            let model = SettingsModel(node: self)
+            let model = NodeSettingsModel(node: self, settings: attributeSettings)
             _settingsModelStorage = model
             return model
         }
@@ -190,19 +163,12 @@ public final class GetPointAttributeNode: Node
 
     override public func settingsView() -> AnyView
     {
-        performOnMainSync { AnyView(GetPointAttributeSettingsView(model: settingsModel)) }
+        performOnMainSync
+        {
+            AnyView(PointAttributeSettingsForm(settings: Bindable(settingsModel).settings,
+                                               caption: "The attribute to read. A canonical one gives its own stream type; a custom one, a name and its components."))
+        }
     }
 
     override public var settingsSize: SettingsViewSize { .Small }
-}
-
-struct GetPointAttributeSettingsView: View
-{
-    @Bindable var model: GetPointAttributeNode.SettingsModel
-
-    var body: some View
-    {
-        PointAttributeSettingsForm(settings: $model.settings,
-                                   caption: "The attribute to read. A canonical one gives its own stream type; a custom one, a name and its components.")
-    }
 }

@@ -9,60 +9,6 @@ import Metal
 import SwiftUI
 import simd
 
-// MARK: - Settings
-
-/// The attributes a Points Compute node writes and the function that writes them.
-public struct PointsComputeSettings: NodeSettings
-{
-    public var hasNormals: Bool
-    public var hasColors: Bool
-    public var hasSizes: Bool
-    public var hasTexcoords: Bool
-    /// In order: they take the custom slots in this order, and become fields of the output.
-    public var customAttributes: [PointsCustomAttribute]
-    /// Each is an input port and `inputs.<name>`, read with `read(id)` and `count()`.
-    public var streamInputs: [StreamKernelField]
-    /// A stream input's name, to write as many points as it has, a GPU-written count included;
-    /// empty for the Count input.
-    public var countSource: String
-    /// Metal source defining `pointsCompute`, which fills one point (see `PointsComputeNode`).
-    public var kernelSource: String
-
-    public init(hasNormals: Bool, hasColors: Bool, hasSizes: Bool, hasTexcoords: Bool,
-                customAttributes: [PointsCustomAttribute], streamInputs: [StreamKernelField], countSource: String, kernelSource: String)
-    {
-        self.hasNormals = hasNormals
-        self.hasColors = hasColors
-        self.hasSizes = hasSizes
-        self.hasTexcoords = hasTexcoords
-        self.customAttributes = customAttributes
-        self.streamInputs = streamInputs
-        self.countSource = countSource
-        self.kernelSource = kernelSource
-    }
-
-    /// Colored, sized points on a breathing sphere.
-    public static let standard = PointsComputeSettings(hasNormals: false, hasColors: true, hasSizes: true, hasTexcoords: false,
-                                                       customAttributes: [], streamInputs: [], countSource: "",
-                                                       kernelSource: PointsComputeNode.defaultKernelSource)
-
-    /// Custom attributes named as shader fields that don't clash with the standard ones, stream
-    /// inputs a kernel can declare, and a count source among them.
-    func normalized() -> PointsComputeSettings
-    {
-        var result = self
-        result.customAttributes = PointsCustomAttribute.normalized(customAttributes, requiringIdentifiers: true)
-            .filter { !Self.standardFieldNames.contains($0.name) }
-        result.streamInputs = StreamKernelField.normalized(streamInputs, reserved: [], limit: StreamKernel.maximumInputs)
-        if !result.streamInputs.contains(where: { $0.name == countSource }) { result.countSource = "" }
-        return result
-    }
-
-    static let standardFieldNames: Set<String> = ["position", "normal", "color", "size", "texcoord"]
-}
-
-// MARK: - Node
-
 /// Points written every frame on the GPU by a Metal function you write. The node wraps it in a
 /// kernel that runs it once per point and stores each attribute its settings turn on.
 public final class PointsComputeNode: BaseGPUPointsNode
@@ -347,48 +293,15 @@ public final class PointsComputeNode: BaseGPUPointsNode
 
     // MARK: Settings View
 
-    @MainActor
-    @Observable final class SettingsModel
-    {
-        /// The outputs, inputs and count, applied as they change; the function is the editor's.
-        var settings: PointsComputeSettings
-        {
-            didSet
-            {
-                guard let node, settings != node.computeSettings else { return }
-                var applied = settings
-                applied.kernelSource = node.computeSettings.kernelSource
-                node.setSettings(applied)
-            }
-        }
-        let editor: MetalKernelEditorModel
-
-        private weak var node: PointsComputeNode?
-
-        init(node: PointsComputeNode)
-        {
-            self.node = node
-            self.settings = node.computeSettings
-            self.editor = MetalKernelEditorModel(node: node)
-        }
-
-        func refreshFromNode()
-        {
-            guard let node else { return }
-            if settings != node.computeSettings { settings = node.computeSettings }
-            editor.refreshFromNode()
-        }
-    }
-
     /// Nil until a settings view asks for it.
-    private var _settingsModelStorage: SettingsModel?
+    private var _settingsModelStorage: PointsComputeSettingsModel?
 
-    var settingsModel: SettingsModel
+    var settingsModel: PointsComputeSettingsModel
     {
         performOnMainSync
         {
             if let model = _settingsModelStorage { return model }
-            let model = SettingsModel(node: self)
+            let model = PointsComputeSettingsModel(node: self)
             _settingsModelStorage = model
             return model
         }
@@ -421,40 +334,4 @@ extension PointsComputeNode: MetalKernelSourceEditing
     }
 
     var kernelCompileFailure: String? { kernelFailure }
-}
-
-struct PointsComputeSettingsView: View
-{
-    @Bindable var model: PointsComputeNode.SettingsModel
-
-    var body: some View
-    {
-        VStack(alignment: .leading, spacing: 12)
-        {
-            CodeEditorGuidance(
-                "Write points on the GPU with a Metal function. `pointsCompute(id, uniforms, inputs, point)` fills point `id` of `uniforms.count`: its position and the attributes turned on below. `uniforms.time`, `uniforms.deltaTime` and `uniforms.parameters` come from the node; read a stream input with `inputs.name.read(id)`, and its length with `inputs.name.count()`.",
-                guide: "[Metal Shading Language specification ↗](https://developer.apple.com/metal/Metal-Shading-Language-Specification.pdf)")
-
-            HStack
-            {
-                Toggle("Normals", isOn: $model.settings.hasNormals)
-                Toggle("Colors", isOn: $model.settings.hasColors)
-                Toggle("Sizes", isOn: $model.settings.hasSizes)
-                Toggle("Texture Coordinates", isOn: $model.settings.hasTexcoords)
-            }
-
-            HStack(alignment: .top)
-            {
-                PointsCustomAttributesEditor(attributes: $model.settings.customAttributes)
-                StreamKernelFieldsEditor(title: "Stream Inputs", fields: $model.settings.streamInputs)
-            }
-
-            StreamKernelCountSourcePicker(countSource: $model.settings.countSource, inputs: model.settings.normalized().streamInputs)
-
-            MetalKernelDeclarations(declarations: PointsComputeNode.declarations(for: model.settings.normalized()))
-
-            MetalKernelCodeEditor(model: model.editor)
-        }
-        .padding(10)
-    }
 }

@@ -8,34 +8,6 @@ import Metal
 import Satin
 import SwiftUI
 
-let streamSplitMinimumStreamCount = 2
-let streamSplitMaximumStreamCount = 16
-
-/// How Stream Split shares a stream's elements between its outputs.
-public enum StreamSplitMode: String, CaseIterable, Codable, Sendable
-{
-    /// Block Size elements to each stream in turn, round and round: block-cyclic.
-    case roundRobin = "Round Robin"
-    /// One equal block per stream, in order.
-    case planar = "Planar"
-}
-
-/// The settings of a Stream Split: the element type, as the strategy, how it shares the elements,
-/// and how many streams it makes.
-public struct StreamSplitSettings: StrategySettings
-{
-    public var strategy: String
-    public var mode: StreamSplitMode
-    public var streamCount: Int
-
-    public init(strategy: String, mode: StreamSplitMode, streamCount: Int)
-    {
-        self.strategy = strategy
-        self.mode = mode
-        self.streamCount = streamCount
-    }
-}
-
 /// Splits one stream into several on the GPU. Round Robin deals Block Size elements to each stream
 /// in turn, round and round; Planar cuts the stream into one equal block per stream. Every stream
 /// gets the same count. Copies bytes, so it serves every stream type.
@@ -274,80 +246,17 @@ public final class StreamSplitNode: StrategyNode
         performOnMainSync { AnyView(StreamSplitSettingsView(node: self, model: splitModel)) }
     }
 
-    @MainActor
-    @Observable final class SplitModel
-    {
-        var mode: StreamSplitMode
-        {
-            didSet
-            {
-                guard mode != node?.mode else { return }
-                node?.setMode(mode)
-            }
-        }
-        var streamCount: Int
-        {
-            didSet
-            {
-                guard streamCount != node?.streamCount else { return }
-                node?.setStreamCount(streamCount)
-            }
-        }
-        private weak var node: StreamSplitNode?
-
-        init(node: StreamSplitNode)
-        {
-            self.node = node
-            self.mode = node.mode
-            self.streamCount = node.streamCount
-        }
-
-        func refreshFromNode()
-        {
-            guard let node else { return }
-            if mode != node.mode { mode = node.mode }
-            if streamCount != node.streamCount { streamCount = node.streamCount }
-        }
-    }
-
     /// Nil until a settings view asks for it.
-    private var _splitModelStorage: SplitModel?
+    private var _splitModelStorage: StreamSplitSettingsModel?
 
-    var splitModel: SplitModel
+    var splitModel: StreamSplitSettingsModel
     {
         performOnMainSync
         {
             if let model = _splitModelStorage { return model }
-            let model = SplitModel(node: self)
+            let model = StreamSplitSettingsModel(node: self)
             _splitModelStorage = model
             return model
         }
-    }
-}
-
-private struct StreamSplitSettingsView: View
-{
-    let node: StreamSplitNode
-    @Bindable var model: StreamSplitNode.SplitModel
-
-    var body: some View
-    {
-        VStack(alignment: .leading)
-        {
-            StrategyPickerView(model: node.strategySettingsModel)
-
-            Picker("Mode", selection: $model.mode)
-            {
-                ForEach(StreamSplitMode.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-            }
-            .pickerStyle(.segmented)
-            .controlSize(.small)
-
-            Stepper(value: $model.streamCount, in: streamSplitMinimumStreamCount...streamSplitMaximumStreamCount)
-            {
-                Text("Streams \(model.streamCount)")
-            }
-        }
-        .padding()
     }
 }

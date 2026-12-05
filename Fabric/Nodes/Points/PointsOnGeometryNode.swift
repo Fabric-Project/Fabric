@@ -51,27 +51,10 @@ public final class PointsOnGeometryNode: Node
     private var placeholder: MTLBuffer?
     private var failure: String? { didSet { if failure != oldValue { invalidatePresentation() } } }
 
-    /// The pose last read: Transform Pieces poses the same geometry object again when only its
-    /// transforms change, so a new pose is noticed by its palette's version, not a new input.
-    private var lastPose: (palette: ObjectIdentifier, version: Int)?
+    private var poseTracker = GeometryPoseTracker()
 
     /// A posed geometry can change pose with no new input: run every frame while one is connected.
     override public var isDirty: Bool { super.isDirty || inputGeometry.value?.jointPalette != nil }
-
-    /// Brings the geometry's pose up to date and says whether it moved since the last read.
-    private func poseChanged() -> Bool
-    {
-        guard let geometry = inputGeometry.value else
-        {
-            defer { lastPose = nil }
-            return lastPose != nil
-        }
-        // A posed view applies new transforms to its palette when updated.
-        geometry.update()
-        let pose = geometry.jointPalette.map { (palette: ObjectIdentifier($0), version: $0.poseVersion) }
-        defer { lastPose = pose }
-        return pose?.palette != lastPose?.palette || pose?.version != lastPose?.version
-    }
 
     override public func enableExecution(renderer: GraphRenderer) throws
     {
@@ -106,7 +89,7 @@ public final class PointsOnGeometryNode: Node
                                  commandBuffer: MTLCommandBuffer) throws
     {
         // Read every execution, so the last pose stays current whatever else changed.
-        let posed = poseChanged()
+        let posed = poseTracker.poseChanged(inputGeometry.value)
         guard ports.contains(where: { $0.kind == .Inlet && $0.valueDidChange }) || outputPoints.value == nil || posed else { return }
 
         let count = max(inputCount.value ?? 0, 0)
@@ -146,7 +129,7 @@ public final class PointsOnGeometryNode: Node
                                 count: UInt32(count), triangleCapacity: UInt32(triangles.triangleCapacity),
                                 seed: UInt32(truncatingIfNeeded: inputSeed.value ?? 0))
 
-        let scanScratch = try Self.makeScanScratch(count: triangles.triangleCapacity, allocator: allocator)
+        let scanScratch = try StreamScan.makeScratch(count: triangles.triangleCapacity, stride: 4, allocator: allocator, label: "Points on Geometry Scan")
 
         guard let encoder = commandBuffer.makeComputeCommandEncoder() else
         {
@@ -162,8 +145,8 @@ public final class PointsOnGeometryNode: Node
             encoder.setBuffer(cumulativeAreas, offset: 0, index: 1)
             triangles.bind(encoder: encoder, firstBuffer: 2, placeholder: placeholder)
             BaseGPUPointsNode.dispatchPerPoint(encoder, pipeline: pipelines[0], count: triangles.triangleCapacity)
-            Self.encodeInclusiveScan(cumulativeAreas, count: triangles.triangleCapacity, scratch: scanScratch[...], encoder: encoder,
-                                     scan: pipelines[2], addOffsets: pipelines[3])
+            StreamScan.encodeInclusive(cumulativeAreas, count: triangles.triangleCapacity, scratch: scanScratch[...], encoder: encoder,
+                                       scan: pipelines[2], addOffsets: pipelines[3])
         }
 
         encoder.setComputePipelineState(pipelines[1])
@@ -188,53 +171,6 @@ public final class PointsOnGeometryNode: Node
         try outputNormals.sendStream(attribute: normalAttribute, count: .known(count))
         try outputTexcoords.sendStream(attribute: texcoordAttribute, count: .known(count))
         try outputTriangleIndices.sendStream(attribute: triangleAttribute, count: .known(count))
-    }
-
-    // MARK: Scan
-
-    static let scanBlock = 1024
-
-    /// The block totals for each level of a scan of `count` elements, allocated before the encoder
-    /// opens so a failed allocation can't leave it open.
-    static func makeScanScratch(count: Int, allocator: GPUAllocator) throws -> [MTLBuffer]
-    {
-        var scratch: [MTLBuffer] = []
-        var remaining = count
-        repeat
-        {
-            let groups = (remaining + scanBlock - 1) / scanBlock
-            scratch.append(try allocator.makeBuffer(length: max(groups, 1) * 4, memoryClass: .gpuOnly, label: "Points on Geometry Scan"))
-            remaining = groups
-        } while remaining > 1
-        return scratch
-    }
-
-    /// Inclusive prefix sum of `count` floats in `buffer`, in place: per block of 1024, then the
-    /// blocks' totals scanned the same way (recursively), then each block's offset added back.
-    /// `scratch` holds the block totals for each level, from `makeScanScratch`.
-    static func encodeInclusiveScan(_ buffer: MTLBuffer, count: Int, scratch: ArraySlice<MTLBuffer>,
-                                    encoder: MTLComputeCommandEncoder,
-                                    scan: MTLComputePipelineState, addOffsets: MTLComputePipelineState)
-    {
-        guard let sums = scratch.first else { return }
-        let groups = (count + scanBlock - 1) / scanBlock
-        var length = UInt32(count)
-        let threadgroup = MTLSize(width: 256, height: 1, depth: 1)
-
-        encoder.setComputePipelineState(scan)
-        encoder.setBuffer(buffer, offset: 0, index: 0)
-        encoder.setBuffer(sums, offset: 0, index: 1)
-        encoder.setBytes(&length, length: 4, index: 2)
-        encoder.dispatchThreadgroups(MTLSize(width: groups, height: 1, depth: 1), threadsPerThreadgroup: threadgroup)
-
-        guard groups > 1 else { return }
-        encodeInclusiveScan(sums, count: groups, scratch: scratch.dropFirst(), encoder: encoder, scan: scan, addOffsets: addOffsets)
-
-        encoder.setComputePipelineState(addOffsets)
-        encoder.setBuffer(buffer, offset: 0, index: 0)
-        encoder.setBuffer(sums, offset: 0, index: 1)
-        encoder.setBytes(&length, length: 4, index: 2)
-        encoder.dispatchThreadgroups(MTLSize(width: groups, height: 1, depth: 1), threadsPerThreadgroup: threadgroup)
     }
 
     // MARK: Kernels
@@ -287,57 +223,6 @@ public final class PointsOnGeometryNode: Node
             if (!isfinite(area)) { area = 0.0; }
         }
         areas[t] = area;
-    }
-
-    /// Inclusive scan of 1024 floats per threadgroup (256 threads × 4), in place; the block's total to `sums`.
-    kernel void pointsOnGeometryScan(device float *data [[buffer(0)]],
-                                     device float *sums [[buffer(1)]],
-                                     constant uint &length [[buffer(2)]],
-                                     uint group [[threadgroup_position_in_grid]],
-                                     uint t [[thread_index_in_threadgroup]],
-                                     uint lane [[thread_index_in_simdgroup]],
-                                     uint simdGroup [[simdgroup_index_in_threadgroup]],
-                                     uint simdWidth [[threads_per_simdgroup]]) {
-        threadgroup float simdTotals[32];
-        const uint base = group * 1024 + t * 4;
-        float items[4];
-        float sum = 0.0;
-        for (uint i = 0; i < 4; ++i) {
-            items[i] = base + i < length ? data[base + i] : 0.0;
-            sum += items[i];
-        }
-
-        const float prefix = simd_prefix_exclusive_sum(sum);
-        if (lane == simdWidth - 1) { simdTotals[simdGroup] = prefix + sum; }
-        threadgroup_barrier(mem_flags::mem_threadgroup);
-        if (simdGroup == 0) {
-            const uint groups = (256 + simdWidth - 1) / simdWidth;
-            const float total = lane < groups ? simdTotals[lane] : 0.0;
-            const float offset = simd_prefix_exclusive_sum(total);
-            if (lane < groups) { simdTotals[lane] = offset; }
-        }
-        threadgroup_barrier(mem_flags::mem_threadgroup);
-
-        float running = simdTotals[simdGroup] + prefix;
-        for (uint i = 0; i < 4; ++i) {
-            running += items[i];
-            if (base + i < length) { data[base + i] = running; }
-        }
-        if (t == 255) { sums[group] = running; }
-    }
-
-    /// Adds the scanned totals of the blocks before each block.
-    kernel void pointsOnGeometryAddOffsets(device float *data [[buffer(0)]],
-                                           device const float *sums [[buffer(1)]],
-                                           constant uint &length [[buffer(2)]],
-                                           uint group [[threadgroup_position_in_grid]],
-                                           uint t [[thread_index_in_threadgroup]]) {
-        if (group == 0) { return; }
-        const float offset = sums[group - 1];
-        const uint base = group * 1024 + t * 4;
-        for (uint i = 0; i < 4; ++i) {
-            if (base + i < length) { data[base + i] += offset; }
-        }
     }
 
     kernel void pointsOnGeometrySample(constant PointsOnGeometryUniforms &uniforms [[buffer(0)]],
@@ -402,5 +287,7 @@ public final class PointsOnGeometryNode: Node
         texcoords[id] = weights.x * geometry.texcoord(v.x) + weights.y * geometry.texcoord(v.y) + weights.z * geometry.texcoord(v.z);
         triangleIndices[id] = int(t);
     }
+
+    \(StreamScan.source(type: "float", scanName: "pointsOnGeometryScan", addOffsetsName: "pointsOnGeometryAddOffsets"))
     """
 }

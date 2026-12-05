@@ -12,6 +12,7 @@ public struct NodeRegisitryView: View {
 
     public let graphRenderer: GraphRenderer
     public let editingContext: GraphCanvasContext
+    private let nodeHelp: NodeHelpContext
 
     /// The editor-wide focus state. The search field binds to `.registrySearch`
     /// and the list to `.registryList`, so "search focused" is read from real
@@ -21,13 +22,15 @@ public struct NodeRegisitryView: View {
     @State private var searchString:String = ""
     @State private var selection = Set<UUID>()
     @State private var headerSelection: Node.NodeTypeGroups = .All
+    @State private var typeSelection: Node.NodeType? = .Object(objectType: .Mesh)
 
     private var isSearchFocused: Bool { self.focus.wrappedValue == .registrySearch }
+
+    private var isRegistryFocused: Bool { self.isSearchFocused || self.focus.wrappedValue == .registryList }
 
 
     @State private var filteredNodesForTypes: [Node.NodeType:[NodeClassWrapper]] = [:]
     @State private var filteredNodes: [NodeClassWrapper] = []
-
 
     /// Flat ordered list of currently visible nodes, respecting header filter and search.
     ///
@@ -46,9 +49,10 @@ public struct NodeRegisitryView: View {
 
     private var haveNodesToShow: Bool { self.numNodesToShow > 0 }
 
-    public init(graphRenderer:GraphRenderer, editingContext: GraphCanvasContext, focus: FocusState<FabricEditorFocusTarget?>.Binding) {
+    public init(graphRenderer:GraphRenderer, editingContext: GraphCanvasContext, nodeHelp: NodeHelpContext, focus: FocusState<FabricEditorFocusTarget?>.Binding) {
         self.graphRenderer = graphRenderer
         self.editingContext = editingContext
+        self.nodeHelp = nodeHelp
         self.focus = focus
     }
     
@@ -58,15 +62,7 @@ public struct NodeRegisitryView: View {
         
         VStack(spacing: 0)
         {
-            Divider()
-            
-            Spacer()
-
             self.headerBar()
-
-            Spacer()
-
-            Divider()
 
             ScrollViewReader { listProxy in
                 List(selection:$selection)
@@ -78,17 +74,21 @@ public struct NodeRegisitryView: View {
                         {
                             Section(header: Text("\(nodeType)")) {
                                 ForEach(filteredNodesForType) { node in
-                                    VStack(alignment: .leading, spacing: 4)
+                                    // One line per row, so a row never changes
+                                    // height: the node's description is the
+                                    // inspector's Help tab.
+                                    HStack
                                     {
                                         Text(node.nodeName)
                                             .font( .system(size: 11) )
-                                        
-                                        if self.selection.contains(node.id)
+
+                                        if node.isThirdParty
                                         {
-                                            Text(node.nodeDescription)
-                                                .font( .system(size: 10) )
+                                            Spacer()
+
+                                            Image(systemName: "puzzlepiece.extension")
                                                 .foregroundStyle(.secondary)
-                                                .lineLimit(nil)
+                                                .help(PluginLoader.shared.loadedPlugins[node.pluginBundleID]?.displayName ?? node.pluginBundleID)
                                         }
                                     }
                                     .tag(node.id)
@@ -143,6 +143,8 @@ public struct NodeRegisitryView: View {
                             listProxy.scrollTo(id)
                         }
                     }
+
+                    self.showSelectionHelp()
                 }
             }
             
@@ -163,6 +165,14 @@ public struct NodeRegisitryView: View {
             if focused, self.selection.isEmpty
             {
                 self.selectFirstNode()
+            }
+        }
+        // Coming back to the registry without changing its selection still
+        // makes its selection the help's subject again.
+        .onChange(of: self.isRegistryFocused) { _, focused in
+            if focused
+            {
+                self.showSelectionHelp()
             }
         }
         // Manual key handling for search-focused mode. When the List has focus these return
@@ -186,25 +196,41 @@ public struct NodeRegisitryView: View {
     
     @ViewBuilder private func headerBar() -> some View
     {
-        HStack
-        {
-            Spacer()
+        VStack(spacing:0) {
             
-            ForEach(Node.NodeTypeGroups.allCases, id: \.self) { nodeGroup in
-                
-                Button(nodeGroup.rawValue, systemImage: nodeGroup.imageName()) {
-                    self.headerSelection = nodeGroup
-                    self.focus.wrappedValue = .registrySearch
+            IconTabBar
+            {
+                ForEach(Node.NodeTypeGroups.allCases, id: \.self) { nodeGroup in
+                    
+                    IconTabButton(nodeGroup.rawValue,
+                                  systemImage: nodeGroup.imageName(),
+                                  isSelected: nodeGroup == headerSelection) {
+                        self.headerSelection = nodeGroup
+                        self.focus.wrappedValue = .registrySearch
+                    }
                 }
-                    .labelStyle(.iconOnly)
-                    .buttonStyle(.plain)
-                    .foregroundStyle( nodeGroup == headerSelection ? Color.accentColor : Color.secondary.opacity(0.5))
-                    .tag(nodeGroup)
-                    .help(nodeGroup.rawValue)
             }
             
-            Spacer()
+            SecondaryIconTabBar
+            {
+                    ForEach(self.headerSelection.nodeTypes(), id: \.self) { nodeType in
+                        
+                        IconTabButton(nodeType.description,
+                                      systemImage: nodeType.imageName(),
+                                      isSelected: false) {
+                        }
+                    }
+                
+            }
         }
+    }
+
+    /// Hands the selected registry entry to the inspector's Help tab. With
+    /// several selected, the first visible one is described.
+    private func showSelectionHelp()
+    {
+        let selectedNode = self.filteredNodes.first { self.selection.contains($0.id) }
+        self.nodeHelp.showRegistryEntry(selectedNode)
     }
     
     private func updateFilteredNodesAndSelection()

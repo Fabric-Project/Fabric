@@ -20,6 +20,7 @@ extension Node
         case Image // Texture / Shader
         case Parameter
         case Utility
+        case Plugin
 
         func nodeTypes() -> [Node.NodeType]
         {
@@ -27,10 +28,11 @@ extension Node
             {
             case .All: return Node.NodeType.allCases
             case .SceneGraph: return Node.NodeType.ObjectType.nodeTypes() + [.Subgraph]
-            case .Mesh: return [.Points, .Streams, .Geometery, .Material]
+            case .Mesh: return [.Geometery, .Points, .Streams, .Material]
             case .Image: return Node.NodeType.ImageType.nodeTypes()
             case .Parameter: return Node.NodeType.ParameterType.nodeTypes()
             case .Utility: return [Node.NodeType.Utility]
+            case .Plugin: return []
             }
         }
 
@@ -39,11 +41,12 @@ extension Node
             switch self
             {
             case .All: return "circle.dotted.circle"
-            case .SceneGraph: return "scale.3d"
-            case .Mesh: return "cube.transparent"
+            case .SceneGraph: return "globe"
+            case .Mesh: return "cube"
             case .Image: return "camera.filters"
             case .Parameter: return "beziercurve"
             case .Utility: return "gear"
+            case .Plugin: return "puzzlepiece.extension"
             }
         }
 
@@ -135,7 +138,7 @@ extension Node
         public static var allCases: [Node.NodeType] { return
             [.Renderer ]
             + ObjectType.nodeTypes()
-            + [ .Subgraph, .Points, .Streams, .Geometery, .Material, ]
+            + [ .Subgraph, .Geometery, .Points, .Streams, .Material, ]
             + ImageType.nodeTypes()
             + ParameterType.nodeTypes()
             + [ .Utility ]
@@ -230,6 +233,95 @@ extension Node
         public func backgroundColor() -> Color
         {
             return self.color().opacity(0.6)
+        }
+        
+        
+        public func imageName() -> String
+        {
+            switch self
+            {
+            case .Image:
+                return "photo"
+
+            case .Points:
+                return "aqi.medium"
+
+            case .Streams:
+                return "water.waves"
+                
+            case .Geometery:
+                return "squareshape.split.3x3"
+
+            case .Object(let objectType):
+                
+                    switch objectType
+                    {
+                    case .Camera:
+                        return "video"
+                        
+                    case .Light:
+                        return "lightbulb"
+                        
+                    case .Mesh:
+                        return "cube.transparent"
+                        
+                    case .Loader:
+                        return "document"
+//
+//                    case .Scene:
+//                        return Color.nodeObject
+                    }
+                
+            
+            case .Material:
+                return "scribble.variable"
+
+            case .Subgraph:
+                return "capsule.on.rectangle"
+           
+            case .Renderer:
+                return "sparkles.tv"
+
+            case .Parameter(let parmeterType):
+                switch parmeterType
+                {
+                case .Numeric:
+                    return "function"
+                case .Boolean:
+                    return "circle.lefthalf.filled"
+                case .Number:
+                    return "number"
+                case .Vector:
+                    return "line.diagonal"
+                case .Quaternion:
+                    return "rotate.3d"
+                case .Transform:
+                    return "move.3d"
+                case .Color:
+                    return "paintpalette"
+
+                case .String:
+                    return "textformat.characters"
+                case .Array:
+                    return "square.grid.3x3"
+                case .Dictionary:
+                    return "square.2.layers.3d.top.filled"
+                case .IO:
+                    return "cable.coaxial"
+                    
+                default:
+                    return "button.programmable"
+                }
+                        
+            case .Utility:
+                return "gear"
+            }
+            
+        }
+        
+        func image() -> Image
+        {
+            return SwiftUI.Image(systemName: imageName())
         }
     }
 }

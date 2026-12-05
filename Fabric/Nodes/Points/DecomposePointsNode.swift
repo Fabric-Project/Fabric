@@ -14,7 +14,7 @@ import simd
 public final class DecomposePointsNode: Node
 {
     override public class var name: String { "Points Decompose" }
-    override public class var nodeType: Node.NodeType { .Streams }
+    override public class var nodeType: Node.NodeType { .Points }
     override public class var nodeExecutionMode: Node.ExecutionMode { .Processor }
     override public class var nodeTimeMode: Node.TimeMode { .None }
     override public class var nodeDescription: String { "Splits points into streams without copying them: positions, and the normals, colors, sizes, texture coordinates, scales, rotations, stroke starts and custom attributes its settings add. An attribute the points don't carry outputs nothing. Spherical harmonics can't be a stream, so they stay with the points. Inverse of Points Compose." }
@@ -38,22 +38,6 @@ public final class DecomposePointsNode: Node
     private static let rotationsPortName = "outputRotations"
     private static let strokeStartsPortName = "outputStrokeStarts"
     private static let customPortPrefix = "outputCustom."
-    /// The component count is part of the key, so a key's port type never changes.
-    private static func customPortName(_ attribute: PointsCustomAttribute) -> String
-    {
-        customPortPrefix + attribute.name + "." + String(attribute.components)
-    }
-
-    private static func streamType(components: Int) -> PortType
-    {
-        switch components
-        {
-        case 1: return .Stream(elementType: .Float)
-        case 2: return .Stream(elementType: .Vector2)
-        case 3: return .Stream(elementType: .Vector3)
-        default: return .Stream(elementType: .Vector4)
-        }
-    }
 
     // MARK: Settings
 
@@ -109,7 +93,7 @@ public final class DecomposePointsNode: Node
         if settings.hasStrokeStarts { wanted.append((Self.strokeStartsPortName, "Stroke Starts", .Stream(elementType: .Bool), "True at each stroke's first point")) }
         for attribute in settings.customAttributes
         {
-            wanted.append((Self.customPortName(attribute), attribute.name, Self.streamType(components: attribute.components),
+            wanted.append((attribute.portName(prefix: Self.customPortPrefix), attribute.name, .Stream(elementType: attribute.streamElementType),
                            "One \(attribute.name) per point"))
         }
 
@@ -205,7 +189,7 @@ public final class DecomposePointsNode: Node
         for custom in settings.customAttributes
         {
             let attribute = points?.attribute(.custom(custom.name))
-            let portName = Self.customPortName(custom)
+            let portName = custom.portName(prefix: Self.customPortPrefix)
             switch custom.components
             {
             case 1: sendStream(attribute, count: count, as: Float.self, portName: portName, displayName: custom.name, mismatched: &mismatched)
@@ -254,42 +238,15 @@ public final class DecomposePointsNode: Node
 
     // MARK: Settings View
 
-    @MainActor
-    @Observable final class SettingsModel
-    {
-        var settings: PointsSettings
-        {
-            didSet
-            {
-                guard let node, settings != node.pointsSettings else { return }
-                node.setSettings(settings)
-            }
-        }
-
-        private weak var node: DecomposePointsNode?
-
-        init(node: DecomposePointsNode)
-        {
-            self.node = node
-            self.settings = node.pointsSettings
-        }
-
-        func refreshFromNode()
-        {
-            guard let node, settings != node.pointsSettings else { return }
-            settings = node.pointsSettings
-        }
-    }
-
     /// Nil until a settings view asks for it.
-    private var _settingsModelStorage: SettingsModel?
+    private var _settingsModelStorage: NodeSettingsModel<PointsSettings>?
 
-    var settingsModel: SettingsModel
+    var settingsModel: NodeSettingsModel<PointsSettings>
     {
         performOnMainSync
         {
             if let model = _settingsModelStorage { return model }
-            let model = SettingsModel(node: self)
+            let model = NodeSettingsModel(node: self, settings: pointsSettings)
             _settingsModelStorage = model
             return model
         }
@@ -299,19 +256,12 @@ public final class DecomposePointsNode: Node
 
     override public func settingsView() -> AnyView
     {
-        performOnMainSync { AnyView(PointsToStreamsSettingsView(model: settingsModel)) }
+        performOnMainSync
+        {
+            AnyView(PointsSettingsForm(settings: Bindable(settingsModel).settings,
+                                       caption: "Positions are always an output. Turn on the other per-point streams to split out."))
+        }
     }
 
     override public var settingsSize: SettingsViewSize { .Medium }
-}
-
-struct PointsToStreamsSettingsView: View
-{
-    @Bindable var model: DecomposePointsNode.SettingsModel
-
-    var body: some View
-    {
-        PointsSettingsForm(settings: $model.settings,
-                           caption: "Positions are always an output. Turn on the other per-point streams to split out.")
-    }
 }

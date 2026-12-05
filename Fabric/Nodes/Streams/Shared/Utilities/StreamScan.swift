@@ -9,7 +9,8 @@ import Satin
 
 /// An inclusive prefix sum on the GPU, in place, of any type Metal's `simd_prefix_exclusive_sum`
 /// takes: per block of 1024, then the blocks' totals, scanned the same way, added back. Stream
-/// Compact scans its places with it in uints, Stream Scan a stream's elements.
+/// Compact scans its places with it in uints, Stream Scan a stream's elements, and Points on Geometry its
+/// triangles' areas in floats.
 enum StreamScan
 {
     static let block = 1024

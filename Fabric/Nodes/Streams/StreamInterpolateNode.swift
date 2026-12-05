@@ -9,30 +9,6 @@ import Satin
 import SwiftUI
 import simd
 
-/// How Stream Interpolate reads between elements.
-public enum StreamInterpolation: String, CaseIterable
-{
-    /// The closest element.
-    case nearest = "Nearest"
-    /// The two elements around the position, blended.
-    case linear = "Linear"
-    /// A smooth curve through every element, from the two on each side (a cardinal spline).
-    case cubic = "Cubic"
-    /// A smoother curve near, but not through, the elements, from the two on each side.
-    case bSpline = "B-Spline"
-
-    var kernelIndex: UInt32 { UInt32(Self.allCases.firstIndex(of: self) ?? 0) }
-}
-
-/// What Stream Interpolate does with a position outside 0 to 1.
-public enum StreamInterpolateEdge: String, CaseIterable
-{
-    case clamp = "Clamp"
-    case wrap = "Wrap"
-
-    var kernelIndex: UInt32 { UInt32(Self.allCases.firstIndex(of: self) ?? 0) }
-}
-
 /// Reads a stream at fractional positions on the GPU: one Result element per element of Position,
 /// 0 the first element of Source and 1 its last.
 public final class StreamInterpolateNode: StrategyNode
@@ -349,63 +325,17 @@ public final class StreamInterpolateNode: StrategyNode
         performOnMainSync { AnyView(StreamInterpolateSettingsView(node: self, model: positionModel)) }
     }
 
-    @MainActor
-    @Observable final class PositionModel
-    {
-        private(set) var positionSource: StreamOperandSource
-        private weak var node: StreamInterpolateNode?
-
-        init(node: StreamInterpolateNode)
-        {
-            self.node = node
-            self.positionSource = node.positionSource
-        }
-
-        func setPositionSource(_ source: StreamOperandSource)
-        {
-            node?.setPositionSource(source)
-        }
-
-        func refreshFromNode()
-        {
-            guard let node else { return }
-            positionSource = node.positionSource
-        }
-    }
-
     /// Nil until a settings view asks for it.
-    private var _positionModelStorage: PositionModel?
+    private var _positionModelStorage: StreamInterpolateSettingsModel?
 
-    var positionModel: PositionModel
+    var positionModel: StreamInterpolateSettingsModel
     {
         performOnMainSync
         {
             if let model = _positionModelStorage { return model }
-            let model = PositionModel(node: self)
+            let model = StreamInterpolateSettingsModel(node: self)
             _positionModelStorage = model
             return model
         }
-    }
-}
-
-private struct StreamInterpolateSettingsView: View
-{
-    let node: StreamInterpolateNode
-    @Bindable var model: StreamInterpolateNode.PositionModel
-
-    var body: some View
-    {
-        VStack(alignment: .leading)
-        {
-            StrategyPickerView(model: node.strategySettingsModel)
-
-            Picker("Position Source", selection: Binding(get: { model.positionSource }, set: { model.setPositionSource($0) }))
-            {
-                ForEach(StreamOperandSource.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-            }
-            .pickerStyle(.segmented)
-            .controlSize(.small)
-        }
-        .padding()
     }
 }

@@ -11,17 +11,92 @@ import UniformTypeIdentifiers
 
 public struct NodeSelectionInspector: View
 {
-    let editingContext: GraphCanvasContext
+    private enum InspectorTab
+    {
+        case parameters
+        case help
+    }
 
-    public init(editingContext: GraphCanvasContext)
+    let editingContext: GraphCanvasContext
+    let nodeHelp: NodeHelpContext
+
+    /// The editor-wide focus state, read so the canvas taking focus makes its
+    /// selection the help's subject again.
+    private let focus: FocusState<FabricEditorFocusTarget?>.Binding
+
+    @State private var selectedTab: InspectorTab = .parameters
+
+    public init(editingContext: GraphCanvasContext, nodeHelp: NodeHelpContext, focus: FocusState<FabricEditorFocusTarget?>.Binding)
     {
         self.editingContext = editingContext
+        self.nodeHelp = nodeHelp
+        self.focus = focus
     }
 
     public var body: some View {
 
         let currentGraph = self.editingContext.currentGraph
+        let selectedNodes = currentGraph.selectedNodes
+        let isCanvasFocused = self.focus.wrappedValue == .canvas
 
+        VStack(spacing: 0)
+        {
+            IconTabBar
+            {
+                IconTabButton(selectedNodes.isEmpty ? "Document" : "Node",
+                              systemImage: selectedNodes.isEmpty ? "doc" : "app.connected.to.app.below.fill",
+                              isSelected: self.selectedTab == .parameters) {
+                    self.selectedTab = .parameters
+                }
+
+                IconTabButton("Help",
+                              systemImage: "questionmark.circle",
+                              isSelected: self.selectedTab == .help) {
+                    self.selectedTab = .help
+                }
+            }
+
+            switch self.selectedTab
+            {
+            case .parameters:
+                InspectorParametersTab(currentGraph: currentGraph, selectedNodes: selectedNodes)
+
+            case .help:
+                InspectorHelpTab(nodeHelp: self.nodeHelp)
+            }
+            
+            Spacer()
+        }
+        .onChange(of: selectedNodes.map(\.id)) {
+            self.showCanvasSelectionHelp(in: currentGraph)
+        }
+        .onChange(of: isCanvasFocused) { _, focused in
+            if focused
+            {
+                self.showCanvasSelectionHelp(in: currentGraph)
+            }
+        }
+    }
+
+    /// Hands the canvas selection to the Help tab: the node last clicked when
+    /// it is still selected, otherwise the last of the selection.
+    private func showCanvasSelectionHelp(in graph: Graph)
+    {
+        let selectedNodes = graph.selectedNodes
+        let selectedNode = selectedNodes.first { $0.id == graph.lastNode?.id } ?? selectedNodes.last
+        self.nodeHelp.showCanvasNode(selectedNode)
+    }
+}
+
+/// The inspector's first tab: the document's published parameters and a card
+/// per selected node.
+private struct InspectorParametersTab: View
+{
+    let currentGraph: Graph
+    let selectedNodes: [Node]
+
+    var body: some View
+    {
         InspectorStack
         {
             InspectorSection("Published")
@@ -36,7 +111,7 @@ public struct NodeSelectionInspector: View
 
             InspectorSectionHeading("Selected")
 
-            ForEach(currentGraph.selectedNodes) { node in
+            ForEach(selectedNodes) { node in
                 SelectedNodeCard(nodeViewModel: currentGraph.viewModel(for: node),
                                  fileContentTypes: Self.fileContentTypes(for: node))
             }
@@ -50,7 +125,46 @@ public struct NodeSelectionInspector: View
         }
         return [.data]
     }
+}
 
+/// The inspector's Help tab: the description of the node last chosen in the
+/// registry or on the canvas. It scrolls, so a long description never resizes
+/// anything around it.
+private struct InspectorHelpTab: View
+{
+    let nodeHelp: NodeHelpContext
+
+    var body: some View
+    {
+        if let topic = nodeHelp.topic
+        {
+            InspectorStack
+            {
+                VStack(alignment: .leading)
+                {
+                    InspectorSectionHeading(topic.title)
+
+                    if let subtitle = topic.subtitle
+                    {
+                        Text(subtitle)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+
+                Text(topic.nodeDescription)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        else
+        {
+            ContentUnavailableView("No Selection",
+                                   systemImage: "questionmark.circle",
+                                   description: Text("Select a node in the sidebar or on the canvas."))
+        }
+    }
 }
 
 /// One inspector card per selected node. A separate view so each card

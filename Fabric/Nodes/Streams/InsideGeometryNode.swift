@@ -51,27 +51,10 @@ public final class InsideGeometryNode: Node
     private var layoutScratch = ContiguousArray<StreamKernel.Layout>()
     private var failure: String? { didSet { if failure != oldValue { invalidatePresentation() } } }
 
-    /// The pose last read: Transform Pieces poses the same geometry object again when only its
-    /// transforms change, so a new pose is noticed by its palette's version, not a new input.
-    private var lastPose: (palette: ObjectIdentifier, version: Int)?
+    private var poseTracker = GeometryPoseTracker()
 
     /// A posed geometry can change pose with no new input: run every frame while one is connected.
     override public var isDirty: Bool { super.isDirty || inputGeometry.value?.jointPalette != nil }
-
-    /// Brings the geometry's pose up to date and says whether it moved since the last read.
-    private func poseChanged() -> Bool
-    {
-        guard let geometry = inputGeometry.value else
-        {
-            defer { lastPose = nil }
-            return lastPose != nil
-        }
-        // A posed view applies new transforms to its palette when updated.
-        geometry.update()
-        let pose = geometry.jointPalette.map { (palette: ObjectIdentifier($0), version: $0.poseVersion) }
-        defer { lastPose = pose }
-        return pose?.palette != lastPose?.palette || pose?.version != lastPose?.version
-    }
 
     override public func enableExecution(renderer: GraphRenderer) throws
     {
@@ -97,7 +80,7 @@ public final class InsideGeometryNode: Node
                                  commandBuffer: MTLCommandBuffer) throws
     {
         // Read every execution, so the last pose stays current whatever else changed.
-        let posed = poseChanged()
+        let posed = poseTracker.poseChanged(inputGeometry.value)
         guard ports.contains(where: { $0.kind == .Inlet && $0.valueDidChange }) || outputMask.value == nil || posed else { return }
 
         guard let positions = inputPositions.value, let geometry = inputGeometry.value,

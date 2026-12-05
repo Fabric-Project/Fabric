@@ -9,126 +9,6 @@ import Metal
 import SwiftUI
 import simd
 
-// MARK: - Settings
-
-/// A named per-point attribute of one to four floats, beyond the standard ones.
-public struct PointsCustomAttribute: Codable, Equatable, Hashable, Sendable
-{
-    public var name: String
-    /// 1 to 4: a Float, Vector 2, Vector 3 or Vector 4 array input.
-    public var components: Int
-
-    public init(name: String, components: Int)
-    {
-        self.name = name
-        self.components = components
-    }
-
-    /// `attributes` as Points can take them: named, unique, one to four components, no more than
-    /// there are custom slots, and, when `requiringIdentifiers`, named as shader identifiers.
-    static func normalized(_ attributes: [PointsCustomAttribute], requiringIdentifiers: Bool) -> [PointsCustomAttribute]
-    {
-        var seenNames = Set<String>()
-        var result: [PointsCustomAttribute] = []
-        for attribute in attributes
-        {
-            let name = attribute.name.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !name.isEmpty,
-                  !requiringIdentifiers || isIdentifier(name),
-                  seenNames.insert(name).inserted,
-                  result.count < AttributeName.customIndices.count
-            else { continue }
-            result.append(PointsCustomAttribute(name: name, components: min(max(attribute.components, 1), 4)))
-        }
-        return result
-    }
-
-    /// A letter or underscore, then letters, digits or underscores.
-    static func isIdentifier(_ name: String) -> Bool
-    {
-        guard let first = name.unicodeScalars.first, first == "_" || (first.isASCII && first.properties.isAlphabetic) else { return false }
-        return name.unicodeScalars.allSatisfy { $0 == "_" || ($0.isASCII && ($0.properties.isAlphabetic || $0.properties.numericType != nil)) }
-    }
-}
-
-/// Which per-point streams Points Compose takes and Points Decompose gives. Positions are always there.
-public struct PointsSettings: NodeSettings
-{
-    public var hasNormals: Bool
-    public var hasColors: Bool
-    public var hasSizes: Bool
-    public var hasTexcoords: Bool
-    /// Per-point scale along each axis (canonical `scale`), as splats and instances carry.
-    public var hasScales: Bool
-    /// Per-point orientation as a quaternion (canonical `rotation`), as splats and instances carry.
-    public var hasRotations: Bool
-    /// In order: they take the custom slots in this order.
-    public var customAttributes: [PointsCustomAttribute]
-    /// Gives each point where it was last frame, for velocity and motion blur: last frame's
-    /// positions, matched by index, unless Previous Positions is wired.
-    public var tracksMotion: Bool
-    /// Adds a Previous Positions input, for points whose indices don't stay put from frame to
-    /// frame, such as particles Stream Compact packs: carry each one's previous position alongside it.
-    public var hasPreviousPositions: Bool
-    /// Where strokes start (canonical `strokeStart`), one Bool per point, true at each stroke's first:
-    /// Points to Line Geometry breaks the line there.
-    public var hasStrokeStarts: Bool
-
-    public init(hasNormals: Bool, hasColors: Bool, hasSizes: Bool, hasTexcoords: Bool, hasScales: Bool, hasRotations: Bool,
-                customAttributes: [PointsCustomAttribute], tracksMotion: Bool = true, hasPreviousPositions: Bool = false,
-                hasStrokeStarts: Bool = false)
-    {
-        self.hasNormals = hasNormals
-        self.hasColors = hasColors
-        self.hasSizes = hasSizes
-        self.hasTexcoords = hasTexcoords
-        self.hasScales = hasScales
-        self.hasRotations = hasRotations
-        self.customAttributes = customAttributes
-        self.tracksMotion = tracksMotion
-        self.hasPreviousPositions = hasPreviousPositions
-        self.hasStrokeStarts = hasStrokeStarts
-    }
-
-    // Saved before motion tracking existed: tracked, with no Previous Positions input.
-    public init(from decoder: any Decoder) throws
-    {
-        let container = try decoder.container(keyedBy: CodingKeys.self)
-        self.hasNormals = try container.decode(Bool.self, forKey: .hasNormals)
-        self.hasColors = try container.decode(Bool.self, forKey: .hasColors)
-        self.hasSizes = try container.decode(Bool.self, forKey: .hasSizes)
-        self.hasTexcoords = try container.decode(Bool.self, forKey: .hasTexcoords)
-        self.hasScales = try container.decodeIfPresent(Bool.self, forKey: .hasScales) ?? false
-        self.hasRotations = try container.decodeIfPresent(Bool.self, forKey: .hasRotations) ?? false
-        self.customAttributes = try container.decode([PointsCustomAttribute].self, forKey: .customAttributes)
-        self.tracksMotion = try container.decodeIfPresent(Bool.self, forKey: .tracksMotion) ?? true
-        self.hasPreviousPositions = try container.decodeIfPresent(Bool.self, forKey: .hasPreviousPositions) ?? false
-        self.hasStrokeStarts = try container.decodeIfPresent(Bool.self, forKey: .hasStrokeStarts) ?? false
-    }
-
-    /// Positions only, tracking motion.
-    public static let positionsOnly = PointsSettings(hasNormals: false,
-                                                     hasColors: false,
-                                                     hasSizes: false,
-                                                     hasTexcoords: false,
-                                                     hasScales: false,
-                                                     hasRotations: false,
-                                                     customAttributes: [],
-                                                     tracksMotion: true,
-                                                     hasPreviousPositions: false,
-                                                     hasStrokeStarts: false)
-
-    /// The same settings with custom attributes Points can take (see `PointsCustomAttribute.normalized`).
-    func normalized() -> PointsSettings
-    {
-        var result = self
-        result.customAttributes = PointsCustomAttribute.normalized(customAttributes, requiringIdentifiers: false)
-        return result
-    }
-}
-
-// MARK: - Node
-
 /// Builds published Points from streams without copying: each attribute is a stream's own buffer.
 public final class ComposePointsNode: Node
 {
@@ -158,22 +38,6 @@ public final class ComposePointsNode: Node
     private static let strokeStartsPortName = "inputStrokeStarts"
     private static let previousPositionsPortName = "inputPreviousPositions"
     private static let customPortPrefix = "inputCustom."
-    /// The component count is part of the key, so a key's port type never changes.
-    private static func customPortName(_ attribute: PointsCustomAttribute) -> String
-    {
-        customPortPrefix + attribute.name + "." + String(attribute.components)
-    }
-
-    private static func streamType(components: Int) -> PortType
-    {
-        switch components
-        {
-        case 1: return .Stream(elementType: .Float)
-        case 2: return .Stream(elementType: .Vector2)
-        case 3: return .Stream(elementType: .Vector3)
-        default: return .Stream(elementType: .Vector4)
-        }
-    }
 
     // MARK: Settings
 
@@ -234,7 +98,7 @@ public final class ComposePointsNode: Node
         }
         for attribute in settings.customAttributes
         {
-            wanted.append((Self.customPortName(attribute), attribute.name, Self.streamType(components: attribute.components),
+            wanted.append((attribute.portName(prefix: Self.customPortPrefix), attribute.name, .Stream(elementType: attribute.streamElementType),
                            "One \(attribute.name) per point"))
         }
 
@@ -369,7 +233,7 @@ public final class ComposePointsNode: Node
         try appendPreviousPositions(positions: positions, path: path, commandBuffer: commandBuffer, to: &attributes)
         for custom in settings.customAttributes
         {
-            let portName = Self.customPortName(custom)
+            let portName = custom.portName(prefix: Self.customPortPrefix)
             switch custom.components
             {
             case 1: try appendAttribute(.custom(custom.name), portName: portName, displayName: custom.name, as: Float.self, count: count, to: &attributes)
@@ -518,42 +382,15 @@ public final class ComposePointsNode: Node
 
     // MARK: Settings View
 
-    @MainActor
-    @Observable final class SettingsModel
-    {
-        var settings: PointsSettings
-        {
-            didSet
-            {
-                guard let node, settings != node.pointsSettings else { return }
-                node.setSettings(settings)
-            }
-        }
-
-        private weak var node: ComposePointsNode?
-
-        init(node: ComposePointsNode)
-        {
-            self.node = node
-            self.settings = node.pointsSettings
-        }
-
-        func refreshFromNode()
-        {
-            guard let node, settings != node.pointsSettings else { return }
-            settings = node.pointsSettings
-        }
-    }
-
     /// Nil until a settings view asks for it.
-    private var _settingsModelStorage: SettingsModel?
+    private var _settingsModelStorage: NodeSettingsModel<PointsSettings>?
 
-    var settingsModel: SettingsModel
+    var settingsModel: NodeSettingsModel<PointsSettings>
     {
         performOnMainSync
         {
             if let model = _settingsModelStorage { return model }
-            let model = SettingsModel(node: self)
+            let model = NodeSettingsModel(node: self, settings: pointsSettings)
             _settingsModelStorage = model
             return model
         }
@@ -563,124 +400,13 @@ public final class ComposePointsNode: Node
 
     override public func settingsView() -> AnyView
     {
-        performOnMainSync { AnyView(PointsSettingsView(model: settingsModel)) }
+        performOnMainSync
+        {
+            AnyView(PointsSettingsForm(settings: Bindable(settingsModel).settings,
+                                       caption: "Positions are always an input. Turn on the other per-point streams these points carry.",
+                                       showsMotion: true))
+        }
     }
 
     override public var settingsSize: SettingsViewSize { .Medium }
-}
-
-struct PointsSettingsView: View
-{
-    @Bindable var model: ComposePointsNode.SettingsModel
-
-    var body: some View
-    {
-        PointsSettingsForm(settings: $model.settings,
-                           caption: "Positions are always an input. Turn on the other per-point streams these points carry.",
-                           showsMotion: true)
-    }
-}
-
-/// The toggles and custom attributes of a `PointsSettings`, for every node that takes one.
-struct PointsSettingsForm: View
-{
-    @Binding var settings: PointsSettings
-    let caption: String
-    /// Track Motion and Previous Positions, for a node that publishes points.
-    var showsMotion = false
-
-    var body: some View
-    {
-        VStack(alignment: .leading)
-        {
-            Text(caption)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-
-            Toggle("Normals", isOn: $settings.hasNormals)
-            Toggle("Colors", isOn: $settings.hasColors)
-            Toggle("Sizes", isOn: $settings.hasSizes)
-            Toggle("Texture Coordinates", isOn: $settings.hasTexcoords)
-            Toggle("Scales", isOn: $settings.hasScales)
-            Toggle("Rotations", isOn: $settings.hasRotations)
-            Toggle("Stroke Starts", isOn: $settings.hasStrokeStarts)
-
-            if showsMotion
-            {
-                Divider()
-                Toggle("Track Motion", isOn: $settings.tracksMotion)
-                    .help("Gives each point where it was last frame, matched by index, for velocity and motion blur")
-                Toggle("Previous Positions", isOn: $settings.hasPreviousPositions)
-                    .help("An input for each point's previous position, for points whose order changes, such as particles Stream Compact packs")
-            }
-
-            Divider()
-
-            PointsCustomAttributesEditor(attributes: $settings.customAttributes)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding()
-    }
-}
-
-/// Lists custom point attributes, removes them, and adds one by name and component count.
-struct PointsCustomAttributesEditor: View
-{
-    @Binding var attributes: [PointsCustomAttribute]
-    @State private var newAttributeName = ""
-    @State private var newAttributeComponents = 1
-
-    var body: some View
-    {
-        VStack(alignment: .leading)
-        {
-            Text("Custom Attributes")
-                .font(.headline)
-            ForEach(attributes, id: \.name)
-            { attribute in
-                PointsCustomAttributeRow(attribute: attribute)
-                {
-                    attributes.removeAll { $0.name == attribute.name }
-                }
-            }
-
-            HStack
-            {
-                TextField("Name", text: $newAttributeName)
-                Picker("Components", selection: $newAttributeComponents)
-                {
-                    ForEach(1 ... 4, id: \.self) { components in
-                        Text(components, format: .number).tag(components)
-                    }
-                }
-                .labelsHidden()
-                Button("Add", systemImage: "plus")
-                {
-                    attributes.append(PointsCustomAttribute(name: newAttributeName, components: newAttributeComponents))
-                    newAttributeName = ""
-                }
-                .disabled(newAttributeName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-            }
-        }
-    }
-}
-
-private struct PointsCustomAttributeRow: View
-{
-    let attribute: PointsCustomAttribute
-    let remove: () -> Void
-
-    var body: some View
-    {
-        HStack
-        {
-            Text(attribute.name)
-            Spacer()
-            Text("\(attribute.components) components")
-                .foregroundStyle(.secondary)
-            Button("Remove", systemImage: "minus", action: remove)
-                .labelStyle(.iconOnly)
-        }
-    }
 }

@@ -9,20 +9,6 @@ import Satin
 import simd
 import SwiftUI
 
-/// The settings of a Stream Distance Matrix: the element type, as the strategy, and the most pairs
-/// it measures.
-public struct StreamDistanceMatrixSettings: StrategySettings
-{
-    public var strategy: String
-    public var maximumPairs: Int
-
-    public init(strategy: String, maximumPairs: Int)
-    {
-        self.strategy = strategy
-        self.maximumPairs = maximumPairs
-    }
-}
-
 /// Every unique pair of a stream's elements on the GPU: the condensed distance matrix, its upper
 /// triangle, one distance per pair (i, j) with i < j, in order (0, 1), (0, 2) … (1, 2) …, with each
 /// pair's two indices. Compact the pairs by distance and gather positions by First and Second to
@@ -149,46 +135,15 @@ public final class StreamDistanceMatrixNode: StrategyNode
         performOnMainSync { AnyView(StreamDistanceMatrixSettingsView(node: self, model: maximumPairsModel)) }
     }
 
-    @MainActor
-    @Observable final class MaximumPairsModel
-    {
-        var maximumPairs: Int
-        {
-            didSet
-            {
-                guard maximumPairs != node?.maximumPairs else { return }
-                node?.setMaximumPairs(maximumPairs)
-            }
-        }
-        private weak var node: StreamDistanceMatrixNode?
-
-        /// The most elements measured in full at this many pairs.
-        var elementCount: Int { StreamDistanceMatrixNode.elementCount(withinPairs: maximumPairs) }
-        /// The GPU memory the three outputs take at this many pairs.
-        var memoryByteCount: Int64 { Int64(maximumPairs) * Int64(StreamDistanceMatrixNode.bytesPerPair) }
-
-        init(node: StreamDistanceMatrixNode)
-        {
-            self.node = node
-            self.maximumPairs = node.maximumPairs
-        }
-
-        func refreshFromNode()
-        {
-            guard let node, maximumPairs != node.maximumPairs else { return }
-            maximumPairs = node.maximumPairs
-        }
-    }
-
     /// Nil until a settings view asks for it.
-    private var _maximumPairsModelStorage: MaximumPairsModel?
+    private var _maximumPairsModelStorage: StreamDistanceMatrixSettingsModel?
 
-    var maximumPairsModel: MaximumPairsModel
+    var maximumPairsModel: StreamDistanceMatrixSettingsModel
     {
         performOnMainSync
         {
             if let model = _maximumPairsModelStorage { return model }
-            let model = MaximumPairsModel(node: self)
+            let model = StreamDistanceMatrixSettingsModel(node: self)
             _maximumPairsModelStorage = model
             return model
         }
@@ -415,31 +370,4 @@ public final class StreamDistanceMatrixNode: StrategyNode
         pairs[3] = 0;
     }
     """
-}
-
-private struct StreamDistanceMatrixSettingsView: View
-{
-    let node: StreamDistanceMatrixNode
-    @Bindable var model: StreamDistanceMatrixNode.MaximumPairsModel
-
-    var body: some View
-    {
-        VStack(alignment: .leading)
-        {
-            StrategyPickerView(model: node.strategySettingsModel)
-
-            LabeledContent("Maximum Pairs")
-            {
-                TextField("Maximum Pairs", value: $model.maximumPairs, format: .number)
-                    .labelsHidden()
-                    .controlSize(.small)
-            }
-
-            Text("Up to \(model.elementCount.formatted()) elements, \(model.memoryByteCount.formatted(.byteCount(style: .memory))) of GPU memory")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .padding()
-    }
 }
