@@ -132,7 +132,7 @@ struct NodeSettingsTests
         let cases: [(name: String, node: Node, settings: any NodeSettings)] = [
             ("Strategy", SampleAndHoldNode(context: context), StrategyNodeSettings(strategy: PortType.String.rawValue)),
             ("Stream from Array", ArrayToStreamNode(context: context), StrategyNodeSettings(strategy: PortType.Vector3.rawValue)),
-            ("Stream to Array", StreamToArrayNode(context: context), StrategyNodeSettings(strategy: PortType.Quaternion.rawValue)),
+            ("Stream to Array", StreamToArrayNode(context: context), StrategyNodeSettings(strategy: PortType.Transform.rawValue)),
             ("Material", BasicColorMaterialNode(context: context), MaterialSettings(pointSprite: .image)),
             ("Light", DirectionalLightNode(context: context), LightShadowSettings(shadowResolution: 2048)),
             ("Stream Feedback", StreamFeedbackNode(context: context), StrategyNodeSettings(strategy: PortType.Vector3.rawValue)),
@@ -174,6 +174,8 @@ struct NodeSettingsTests
             ("Routing", SwitchNode(context: context), RoutingSettings(portType: .Int, routeCount: 5)),
             ("Stream Distance Matrix", StreamDistanceMatrixNode(context: context),
              StreamDistanceMatrixSettings(strategy: PortType.Vector2.rawValue, maximumPairs: 1_234)),
+            ("Stream Split", StreamSplitNode(context: context),
+             StreamSplitSettings(strategy: PortType.Vector3.rawValue, mode: .planar, streamCount: 5)),
             ("String Formatter", StringFormatterNode(context: context), FormatStringSettings(formatString: "{a} {b}")),
             ("String Scanner", StringScannerNode(context: context), FormatStringSettings(formatString: "{a:d}")),
             ("Math Expression", MathExpressionNode(context: context), MathExpressionSettings(stringExpression: "a + b")),

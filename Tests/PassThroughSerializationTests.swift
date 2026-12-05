@@ -29,7 +29,7 @@ struct PassThroughSerializationTests
         + leaves.map { PortType.Array(portType: $0) }
         + leaves.map { PortType.Dictionary(valueType: $0) }
         + [PortType.Array(portType: .Array(portType: .Float)), .Dictionary(valueType: .Array(portType: .Float))]
-        + [PortType.Float, .Int, .Vector2, .Vector3, .Vector4, .Quaternion].map { PortType.Stream(elementType: $0) }
+        + PortType.streamElementTypes.map { PortType.Stream(elementType: $0) }
 
     @Test("Every passthrough a port can make is registered, so it can be saved", arguments: portTypes)
     func passThroughIsRegistered(portType: PortType) throws

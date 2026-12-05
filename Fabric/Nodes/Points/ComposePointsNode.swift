@@ -106,7 +106,7 @@ public struct PointsSettings: NodeSettings
         self.hasStrokeStarts = try container.decodeIfPresent(Bool.self, forKey: .hasStrokeStarts) ?? false
     }
 
-    /// Positions only.
+    /// Positions only, tracking motion.
     public static let positionsOnly = PointsSettings(hasNormals: false,
                                                      hasColors: false,
                                                      hasSizes: false,
@@ -114,7 +114,7 @@ public struct PointsSettings: NodeSettings
                                                      hasScales: false,
                                                      hasRotations: false,
                                                      customAttributes: [],
-                                                     tracksMotion: false,
+                                                     tracksMotion: true,
                                                      hasPreviousPositions: false,
                                                      hasStrokeStarts: false)
 

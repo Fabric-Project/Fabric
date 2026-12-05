@@ -85,6 +85,6 @@ struct PolyhedronGeometryNodeTests
 
         let connectivity = try #require(decompose.outputConnectivity.value)
         let indices = Int.readStream(connectivity.attribute.buffer.contents(), layout: connectivity.attribute.layout, count: solid.geometry.indexCount)
-        #expect(indices == solid.geometry.indexData.map { Int($0) })
+        #expect(indices == ContiguousArray(solid.geometry.indexData.map { Int($0) }) )
     }
 }

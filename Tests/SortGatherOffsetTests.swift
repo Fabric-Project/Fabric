@@ -222,6 +222,132 @@ struct SortGatherOffsetTests
         #expect(interleave.deriveStatuses().count == 1)
     }
 
+    @Test("Stream Deinterleave undoes Stream Interleave")
+    func deinterleaveUndoesInterleave() throws
+    {
+        guard let harness = GraphExecutionTestHarness(renderWidth: 16, renderHeight: 16) else { return }
+        let graph = Graph(context: harness.context)
+        let interleave = StreamInterleaveNode(context: harness.context, strategy: PortType.Vector3)
+        let deinterleave = StreamDeinterleaveNode(context: harness.context, strategy: PortType.Vector3)
+        #expect(deinterleave.ports.map(\.name) == ["Stream", "A", "B"])
+        graph.addNode(interleave)
+        graph.addNode(deinterleave)
+        let starts: ContiguousArray<simd_float3> = [[0, 0, 0], [1, 0, 0], [2, 0, 0]]
+        let ends: ContiguousArray<simd_float3> = [[0, 1, 0], [1, 1, 0], [2, 1, 0]]
+        try #require(interleave.findPort(named: "inputA") as NodePort<GPUStream<simd_float3>>?).value = try stream(starts, harness)
+        try #require(interleave.findPort(named: "inputB") as NodePort<GPUStream<simd_float3>>?).value = try stream(ends, harness)
+        graph.connect(interleave.port(named: "outputStream"), to: deinterleave.port(named: "inputStream"))
+        let a = readback(deinterleave.port(named: "outputA"), type: .Vector3, in: graph, harness)
+        let b = readback(deinterleave.port(named: "outputB"), type: .Vector3, in: graph, harness)
+        try runFrame(graph, harness)
+        #expect(values(a, as: simd_float3.self) == starts)
+        #expect(values(b, as: simd_float3.self) == ends)
+        #expect(deinterleave.deriveStatuses().isEmpty)
+    }
+
+    @Test("Stream Deinterleave leaves out an odd last element, with a warning, and halves a GPU-written count")
+    func deinterleaveOddAndGPUCount() throws
+    {
+        guard let harness = GraphExecutionTestHarness(renderWidth: 16, renderHeight: 16) else { return }
+        let graph = Graph(context: harness.context)
+        let deinterleave = StreamDeinterleaveNode(context: harness.context, strategy: PortType.Float)
+        graph.addNode(deinterleave)
+        try #require(deinterleave.findPort(named: "inputStream") as NodePort<GPUStream<Float>>?).value =
+            try stream(ContiguousArray<Float>([1, 2, 3, 4, 5]), harness)
+        let a = readback(deinterleave.port(named: "outputA"), type: .Float, in: graph, harness)
+        let b = readback(deinterleave.port(named: "outputB"), type: .Float, in: graph, harness)
+        try runFrame(graph, harness)
+        #expect(values(a, as: Float.self) == [1, 3])
+        #expect(values(b, as: Float.self) == [2, 4])
+        #expect(deinterleave.deriveStatuses().count == 1)
+
+        // A GPU count of five of six gives each two elements, without a warning: the CPU can't know it.
+        let counted = Graph(context: harness.context)
+        let halves = StreamDeinterleaveNode(context: harness.context, strategy: PortType.Float)
+        counted.addNode(halves)
+        let arguments = try #require(harness.context.device.makeBuffer(length: PointsDrawArguments.recordLength, options: .storageModeShared))
+        arguments.contents().storeBytes(of: UInt32(5), as: UInt32.self)
+        let count = GPUStreamCount.gpu(try PointsDrawArguments(buffer: arguments, offset: 0), capacity: 6)
+        let six = try Float.publishStream(ContiguousArray<Float>([1, 2, 3, 4, 5, 6]), allocator: harness.context.gpuAllocator).attribute
+        try #require(halves.findPort(named: "inputStream") as NodePort<GPUStream<Float>>?).value = try GPUStream(attribute: six, count: count)
+        let countedA = readback(halves.port(named: "outputA"), type: .Float, in: counted, harness)
+        let countedB = readback(halves.port(named: "outputB"), type: .Float, in: counted, harness)
+        try runFrame(counted, harness)
+        #expect(values(countedA, as: Float.self) == [1, 3])
+        #expect(values(countedB, as: Float.self) == [2, 4])
+        #expect(halves.deriveStatuses().isEmpty)
+    }
+
+    /// Stream Split's streams of `input`, read back, with its statuses.
+    private func split(_ input: ContiguousArray<Float>, mode: StreamSplitMode, streamCount: Int, blockSize: Int,
+                       _ harness: GraphExecutionTestHarness) throws -> (streams: [ContiguousArray<Float>], statuses: [NodeStatus])
+    {
+        let graph = Graph(context: harness.context)
+        let node = StreamSplitNode(context: harness.context,
+                                   settings: StreamSplitSettings(strategy: PortType.Float.rawValue, mode: mode, streamCount: streamCount))
+        graph.addNode(node)
+        try #require(node.findPort(named: "inputStream") as NodePort<GPUStream<Float>>?).value = try stream(input, harness)
+        if mode == .roundRobin
+        {
+            try #require(node.findPort(named: "inputBlockSize") as ParameterPort<Int>?).value = blockSize
+        }
+        let readbacks = (0..<streamCount).map { readback(node.port(named: StreamSplitNode.outputPortName($0)), type: .Float, in: graph, harness) }
+        try runFrame(graph, harness)
+        return (readbacks.map { values($0, as: Float.self) ?? [] }, node.deriveStatuses())
+    }
+
+    @Test("Stream Split Round Robin deals Block Size elements to each stream in turn")
+    func splitRoundRobin() throws
+    {
+        guard let harness = GraphExecutionTestHarness(renderWidth: 16, renderHeight: 16) else { return }
+        let twelve = ContiguousArray<Float>((0..<12).map(Float.init))
+
+        let ones = try split(twelve, mode: .roundRobin, streamCount: 3, blockSize: 1, harness)
+        #expect(ones.streams == [[0, 3, 6, 9], [1, 4, 7, 10], [2, 5, 8, 11]])
+        #expect(ones.statuses.isEmpty)
+
+        let twos = try split(twelve, mode: .roundRobin, streamCount: 3, blockSize: 2, harness)
+        #expect(twos.streams == [[0, 1, 6, 7], [2, 3, 8, 9], [4, 5, 10, 11]])
+        #expect(twos.statuses.isEmpty)
+
+        // Rounds of 2 × 4 = 8: one whole round, the last 4 left out with a warning.
+        let partial = try split(twelve, mode: .roundRobin, streamCount: 2, blockSize: 4, harness)
+        #expect(partial.streams == [[0, 1, 2, 3], [4, 5, 6, 7]])
+        #expect(partial.statuses.count == 1)
+    }
+
+    @Test("Stream Split Planar cuts the stream into one equal block per stream")
+    func splitPlanar() throws
+    {
+        guard let harness = GraphExecutionTestHarness(renderWidth: 16, renderHeight: 16) else { return }
+        let planar = try split(ContiguousArray<Float>((0..<12).map(Float.init)), mode: .planar, streamCount: 3, blockSize: 0, harness)
+        #expect(planar.streams == [[0, 1, 2, 3], [4, 5, 6, 7], [8, 9, 10, 11]])
+        #expect(planar.statuses.isEmpty)
+
+        let uneven = try split(ContiguousArray<Float>((0..<7).map(Float.init)), mode: .planar, streamCount: 2, blockSize: 0, harness)
+        #expect(uneven.streams == [[0, 1, 2], [3, 4, 5]])
+        #expect(uneven.statuses.count == 1)
+    }
+
+    @Test("Stream Split's settings set its outputs and Block Size, keeping the outputs that remain")
+    func splitPorts() throws
+    {
+        guard let harness = GraphExecutionTestHarness(renderWidth: 16, renderHeight: 16) else { return }
+        let node = StreamSplitNode(context: harness.context, strategy: PortType.Float)
+        #expect(node.ports.map(\.name) == ["Stream", "Block Size", "Stream 1", "Stream 2"])
+        let first: Fabric.Port = node.port(named: StreamSplitNode.outputPortName(0))
+
+        node.setStreamCount(4)
+        #expect(node.ports.map(\.name) == ["Stream", "Block Size", "Stream 1", "Stream 2", "Stream 3", "Stream 4"])
+        #expect((node.port(named: StreamSplitNode.outputPortName(0)) as Fabric.Port) === first)
+
+        node.setMode(.planar)
+        #expect(node.ports.map(\.name) == ["Stream", "Stream 1", "Stream 2", "Stream 3", "Stream 4"])
+
+        node.setStreamCount(99)
+        #expect(node.streamCount == streamSplitMaximumStreamCount)
+    }
+
     @Test("Stream Distance Matrix measures every unique pair once, in upper-triangle order, with their indices")
     func distanceMatrix() throws
     {
