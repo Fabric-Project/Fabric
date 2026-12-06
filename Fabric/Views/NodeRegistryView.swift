@@ -1,5 +1,5 @@
 //
-//  NodeRegisitryView.swift
+//  NodeRegistryView.swift
 //  Fabric
 //
 //  Created by Anton Marini on 4/27/25.
@@ -8,7 +8,7 @@
 import SwiftUI
 import Satin
 
-public struct NodeRegisitryView: View {
+public struct NodeRegistryView: View {
 
     public let graphRenderer: GraphRenderer
     public let editingContext: GraphCanvasContext
@@ -272,3 +272,6 @@ public struct NodeRegisitryView: View {
         self.selection = [nodes[newIndex].id]
     }
 }
+
+@available(*, deprecated, renamed: "NodeRegistryView")
+public typealias NodeRegisitryView = NodeRegistryView
