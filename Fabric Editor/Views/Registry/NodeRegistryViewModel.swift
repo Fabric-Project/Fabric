@@ -44,6 +44,16 @@ import Fabric
 
     var hasVisibleNodes: Bool { !self.visibleNodes.isEmpty }
 
+    /// Every node in the registry, whatever the category, toggle or search.
+    private(set) var totalNodeCount: Int = 0
+
+    /// Whether the list shows fewer than every node: a category other than
+    /// All, a toggle, or a search narrows it.
+    var isFiltered: Bool
+    {
+        self.category != .all || self.enabledToggle != nil || !self.searchString.isEmpty
+    }
+
     @ObservationIgnored private var availableNodes: [NodeClassWrapper] = []
 
     init() { }
@@ -83,6 +93,7 @@ import Fabric
     func loadAvailableNodes()
     {
         self.availableNodes = (try? NodeRegistry.shared.availableNodes) ?? []
+        self.totalNodeCount = self.availableNodes.count
         self.availableToggles = self.category.toggles(for: self.availableNodes)
         self.updateSections()
     }

@@ -16,25 +16,6 @@ public struct SecondaryIconTabBar<Content: View>: View
 
     public var body: some View
     {
-//        VStack(spacing: 0)
-//        {
-//            Spacer()
-//
-//            ScrollView(.horizontal)
-//            {
-//                Spacer()
-//                
-//                content
-//                
-//                Spacer()
-//            }
-//
-//            Spacer()
-//
-//            Divider()
-//        }
-//        .fixedSize(horizontal: false, vertical: true)
-        
         VStack(spacing: 0)
         {
             Spacer()
@@ -55,6 +36,7 @@ public struct SecondaryIconTabBar<Content: View>: View
             
             Divider()
         }
+        .frame(height:33)
         .fixedSize(horizontal: false, vertical: true)
     }
 }

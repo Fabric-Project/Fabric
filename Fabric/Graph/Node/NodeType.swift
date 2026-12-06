@@ -197,8 +197,56 @@ extension Node
         {
             switch self
             {
-            case .Image:
-                return "photo"
+            case .Image(let imageType):
+                switch imageType
+                {
+                case .BaseEffect:
+                    return "photo"
+                case .Loader: 
+                    return "photo"
+                case .Generator: 
+                    return "sparkles.rectangle.stack"
+                case .ShapeGenerator:
+                    return "sparkles.square.filled.on.square"
+                case .ShapeOperator:
+                    return "square.on.circle"
+                case .ColorAdjust:
+                    return "circle.lefthalf.filled"
+                case .ColorEffect: 
+                    return "bolt.circle"
+                case .ColorSpace: 
+                    return "circle.and.line.horizontal"
+                case .ColorToneMap: 
+                    return "swatchpalette"
+                case .Film: 
+                    return "film"
+                case .Lens: 
+                    return "camera.aperture"
+                case .Composite: 
+                    return "square.2.layers.3d.top.filled"
+                case .Mix: 
+                    return "swirl.circle.righthalf.filled"
+                case .Mixers: 
+                    return "swirl.circle.righthalf.filled"
+                case .Tile: 
+                    return "rectangle.grid.3x3"
+                case .Blur: 
+                    return "lightspectrum.horizontal"
+                case .Descimate: 
+                    return "circle.bottomrighthalf.pattern.checkered"
+                case .Distort: 
+                    return "skew"
+                case .Geometry: 
+                    return "perspective"
+                case .Morphology: 
+                    return "squareshape.controlhandles.on.squareshape.controlhandles"
+                case .Mask: 
+                    return "circle.dotted.and.circle"
+                case .Analysis:
+                    return "eyedropper"
+                default:
+                    return "photo"
+                }
 
             case .Points:
                 return "aqi.medium"
@@ -210,24 +258,23 @@ extension Node
                 return "squareshape.split.3x3"
 
             case .Object(let objectType):
-                
-                    switch objectType
-                    {
-                    case .Camera:
-                        return "video"
-                        
-                    case .Light:
-                        return "lightbulb"
-                        
-                    case .Mesh:
-                        return "cube.transparent"
-                        
-                    case .Loader:
-                        return "document"
-//
-//                    case .Scene:
-//                        return Color.nodeObject
-                    }
+                switch objectType
+                {
+                case .Camera:
+                    return "video"
+                    
+                case .Light:
+                    return "lightbulb"
+                    
+                case .Mesh:
+                    return "cube.transparent"
+                    
+                case .Loader:
+                    return "document"
+                    //
+                    //                    case .Scene:
+                    //                        return Color.nodeObject
+                }
                 
             
             case .Material:
@@ -283,7 +330,6 @@ extension Node
                 return "ladybug"
                 
             }
-            
         }
         
         func image() -> Image

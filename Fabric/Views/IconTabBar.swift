@@ -38,6 +38,7 @@ public struct IconTabBar<Content: View>: View
 
             Divider()
         }
+        .frame(height:33)
         .fixedSize(horizontal: false, vertical: true)
     }
 }

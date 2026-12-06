@@ -60,7 +60,7 @@ struct ContentView: View {
                               editingContext: self.document.editingContext,
                               nodeHelp: self.nodeHelp,
                               focus: self.$focusTarget)
-                .navigationSplitViewColumnWidth(min: 150, ideal: 200, max:250)
+                .navigationSplitViewColumnWidth(min: 150, ideal: 200, max:450)
 
         } detail: {
             VStack(alignment: .leading, spacing:0)
@@ -169,7 +169,7 @@ struct ContentView: View {
                 NodeSelectionInspector(editingContext: self.document.editingContext,
                                        nodeHelp: self.nodeHelp,
                                        focus: self.$focusTarget)
-                    .inspectorColumnWidth(min:250, ideal:250, max:300)
+                    .inspectorColumnWidth(min:250, ideal:250, max:450)
             }
             // Menu commands read and steer real focus through this binding —
             // e.g. "is the canvas focused?" for Copy/Paste routing, and

@@ -21,26 +21,26 @@ struct InspectorHelpTab: View
                 VStack(alignment: .leading)
                 {
                     InspectorSectionHeading(topic.title)
-
+                    
                     if let subtitle = topic.subtitle
                     {
                         Text(subtitle)
                             .foregroundStyle(.secondary)
                     }
                 }
-
+                
                 Text(topic.nodeDescription)
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
-
+                
                 Spacer()
                 
                 Divider()
                 
                 HelpNodeTraits(topic: topic)
-
+                
                 HelpSourceCaption(source: topic.source)
             }
         }

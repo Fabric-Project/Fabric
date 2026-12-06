@@ -14,7 +14,7 @@ struct NodeRegisitryView: View {
     let editingContext: GraphCanvasContext
     private let nodeHelp: NodeHelpContext
 
-    /// The editor-wide focus state. The search field binds to `.registrySearch`
+    /// The editor-wide focus state. The filter field binds to `.registrySearch`
     /// and the list to `.registryList`, so "search focused" is read from real
     /// focus rather than a locally-shadowed Bool.
     private let focus: FocusState<FabricEditorFocusTarget?>.Binding
@@ -36,8 +36,6 @@ struct NodeRegisitryView: View {
 
     var body: some View
     {
-        @Bindable var viewModel = self.viewModel
-
         VStack(spacing: 0)
         {
             RegistryHeaderBar(viewModel: viewModel, focus: self.focus)
@@ -47,10 +45,13 @@ struct NodeRegisitryView: View {
                              editingContext: self.editingContext,
                              nodeHelp: self.nodeHelp,
                              focus: self.focus)
+
         }
-        .searchable(text: $viewModel.searchString, placement: .sidebar)
-        .searchFocused(self.focus, equals: .registrySearch)
-        .searchPresentationToolbarBehavior(.avoidHidingContent)
+        .safeAreaInset(edge: .bottom, spacing: 0)
+        {
+            RegistrySearchBar(viewModel: viewModel, focus: self.focus)
+
+        }
         .onChange(of: self.isSearchFocused) { _, focused in
             self.searchFocusChanged(focused)
         }

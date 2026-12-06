@@ -61,6 +61,7 @@ public struct NodeSelectionInspector: View
 
             case .help:
                 InspectorHelpTab(nodeHelp: self.nodeHelp)
+                    .frame(maxHeight: .infinity)
             }
             
             Spacer()
