@@ -11,55 +11,13 @@ import Satin
 
 extension Node
 {
-    // Only really used in the UI
-    public enum NodeTypeGroups: String, CaseIterable
-    {
-        case All
-        case SceneGraph // Renderer, Object, Camera, Light, Mesh
-        case Mesh
-        case Image // Texture / Shader
-        case Parameter
-        case Utility
-        case Plugin
-
-        func nodeTypes() -> [Node.NodeType]
-        {
-            switch self
-            {
-            case .All: return Node.NodeType.allCases
-            case .SceneGraph: return Node.NodeType.ObjectType.nodeTypes() + [.Subgraph]
-            case .Mesh: return [.Geometery, .Points, .Streams, .Material]
-            case .Image: return Node.NodeType.ImageType.nodeTypes()
-            case .Parameter: return Node.NodeType.ParameterType.nodeTypes()
-            case .Utility: return [Node.NodeType.Utility]
-            case .Plugin: return []
-            }
-        }
-
-        func imageName() -> String
-        {
-            switch self
-            {
-            case .All: return "circle.dotted.circle"
-            case .SceneGraph: return "globe"
-            case .Mesh: return "cube"
-            case .Image: return "camera.filters"
-            case .Parameter: return "beziercurve"
-            case .Utility: return "gear"
-            case .Plugin: return "puzzlepiece.extension"
-            }
-        }
-
-        func image() -> Image
-        {
-            return SwiftUI.Image(systemName: imageName())
-        }
-    }
-    
     public enum NodeType : CustomStringConvertible, CaseIterable, Equatable, Hashable
     {
         public enum ParameterType : String, CaseIterable, Equatable, Hashable
         {
+            case Time
+            case Router
+            
             case Numeric // This is for Nodes that can handle any numeric type
             case Boolean
             case Number
@@ -74,7 +32,7 @@ extension Node
             case Dictionary
             case IO
 
-            static func nodeTypes() -> [Node.NodeType] {
+            public static func nodeTypes() -> [Node.NodeType] {
                 return Self.allCases.map{ Node.NodeType.Parameter(parameterType:$0) }
             }
         }
@@ -105,7 +63,7 @@ extension Node
             case Mask
             case Analysis
 
-            static func nodeTypes() -> [Node.NodeType] {
+            public static func nodeTypes() -> [Node.NodeType] {
                 return Self.allCases.map{ Node.NodeType.Image(imageType:$0) }
             }
         }
@@ -118,7 +76,7 @@ extension Node
             case Mesh // Renderable ?
             case Loader
 //            case Scene
-            static func nodeTypes() -> [Node.NodeType] {
+            public static func nodeTypes() -> [Node.NodeType] {
                 return Self.allCases.map{ Node.NodeType.Object(objectType:$0) }
             }
         }
@@ -133,7 +91,9 @@ extension Node
         case Material
         case Image(imageType:ImageType)
         case Parameter(parameterType:ParameterType)
-        case Utility
+        case GraphUtility
+        case Debug
+        
 
         public static var allCases: [Node.NodeType] { return
             [.Renderer ]
@@ -141,7 +101,7 @@ extension Node
             + [ .Subgraph, .Geometery, .Points, .Streams, .Material, ]
             + ImageType.nodeTypes()
             + ParameterType.nodeTypes()
-            + [ .Utility ]
+            + [ .Debug ]
         }
         
         public var description: String
@@ -157,7 +117,8 @@ extension Node
             case .Material: return "Material"
             case .Image(imageType: let imageType): return "Image \(imageType.rawValue.titleCase)"
             case .Parameter(let paramType): return "\(paramType.rawValue) Parameter"
-            case .Utility: return "Utility"
+            case .GraphUtility: return "Graph Utility"
+            case .Debug: return "Debug"
             }
         }
         
@@ -209,20 +170,16 @@ extension Node
             case .Renderer:
                 return Color.nodeRender
 
-            case .Parameter(_):
-                return Color(hue: 0, saturation: 0, brightness: 0.9)
-        
-            case .Utility:
+            case .Parameter, .Debug, .GraphUtility:
                 return Color(hue: 0, saturation: 0, brightness: 0.9)
             }
-            
         }
         
         public func secondaryColor() -> Color
         {
             switch self
             {
-            case .Parameter, .Utility:
+            case .Parameter, .Debug, .GraphUtility:
                 return self.color( ).opacity(0.6)
                 
             default:
@@ -285,6 +242,12 @@ extension Node
             case .Parameter(let parmeterType):
                 switch parmeterType
                 {
+                case .Time:
+                    return "stopwatch"
+                    
+                case .Router:
+                    return "arrow.trianglehead.turn.up.right.diamond"
+                    
                 case .Numeric:
                     return "function"
                 case .Boolean:
@@ -312,9 +275,13 @@ extension Node
                 default:
                     return "button.programmable"
                 }
-                        
-            case .Utility:
-                return "gear"
+                    
+            case .GraphUtility:
+                return "point.topleft.down.to.point.bottomright.curvepath.fill"
+                
+            case .Debug:
+                return "ladybug"
+                
             }
             
         }

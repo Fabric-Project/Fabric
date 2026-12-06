@@ -17,13 +17,6 @@ import SwiftUI
 /// not kept alive by the help that described it.
 @MainActor @Observable public final class NodeHelpContext
 {
-    public struct Topic: Equatable
-    {
-        public let title: String
-        public let subtitle: String?
-        public let nodeDescription: String
-    }
-
     public private(set) var topic: Topic?
 
     public init() { }
@@ -39,7 +32,12 @@ import SwiftUI
 
         self.updateTopic(Topic(title: nodeWrapper.nodeName,
                                subtitle: nil,
-                               nodeDescription: nodeWrapper.nodeDescription))
+                               nodeDescription: nodeWrapper.nodeDescription,
+                               nodeType: nodeWrapper.nodeType,
+                               executionMode: nodeWrapper.nodeClass.nodeExecutionMode,
+                               timeMode: nodeWrapper.nodeClass.nodeTimeMode,
+                               source: Self.source(pluginID: nodeWrapper.pluginBundleID,
+                                                   fileURL: nodeWrapper.fileURL)))
     }
 
     /// The node selected on the canvas, or nil when none is.
@@ -51,9 +49,20 @@ import SwiftUI
             return
         }
 
+        let nodeClass = type(of: node)
+        let registryEntry = Self.registryEntry(for: node)
+        let pluginID = registryEntry?.pluginBundleID
+            ?? PluginLoader.shared.pluginID(for: nodeClass)
+            ?? PluginLoader.coreNodesPluginID
+
         self.updateTopic(Topic(title: node.title,
                                subtitle: node.subtitle,
-                               nodeDescription: Self.registeredDescription(for: node)))
+                               nodeDescription: registryEntry?.nodeDescription ?? nodeClass.nodeDescription,
+                               nodeType: node.nodeType,
+                               executionMode: node.nodeExecutionMode,
+                               timeMode: node.nodeTimeMode,
+                               source: Self.source(pluginID: pluginID,
+                                                   fileURL: registryEntry?.fileURL)))
     }
 
     private func updateTopic(_ newTopic: Topic?)
@@ -64,21 +73,29 @@ import SwiftUI
         }
     }
 
-    /// The description the registry lists the node under. A shader-backed node
-    /// shares its class with every other shader, and the registry entry made
-    /// from its file carries the description parsed from that file, so the entry
-    /// is matched on title as well as class. The class's own description is the
-    /// fallback.
-    private static func registeredDescription(for node: Node) -> String
+    /// The registry entry the node was made from. A shader-backed node shares
+    /// its class with every other shader, and the entry made from its file
+    /// carries the description parsed from that file, so the entry is matched
+    /// on title as well as class.
+    private static func registryEntry(for node: Node) -> NodeClassWrapper?
     {
         let nodeClass = type(of: node)
 
         let availableNodes = (try? NodeRegistry.shared.availableNodes) ?? []
 
-        let registryEntry = availableNodes.first {
+        return availableNodes.first {
             $0.nodeClass == nodeClass && $0.nodeName == node.title
         }
+    }
 
-        return registryEntry?.nodeDescription ?? nodeClass.nodeDescription
+    private static func source(pluginID: String, fileURL: URL?) -> Source
+    {
+        let pluginInfo = PluginLoader.shared.loadedPlugins[pluginID]
+
+        return Source(pluginID: pluginID,
+                      pluginName: pluginInfo?.displayName ?? pluginID,
+                      pluginVersion: pluginInfo?.version,
+                      pluginAuthor: pluginInfo?.author,
+                      fileName: fileURL?.lastPathComponent)
     }
 }

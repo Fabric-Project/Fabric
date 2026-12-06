@@ -530,7 +530,7 @@ public struct JavaScriptSettings: NodeSettings
 public final class JavaScriptNode: Node
 {
     override public class var name: String { "JavaScript" }
-    override public class var nodeType: Node.NodeType { .Utility }
+    override public class var nodeType: Node.NodeType { .Parameter(parameterType: .Router) }
     override public class var nodeExecutionMode: Node.ExecutionMode { .Processor }
     override public class var nodeTimeMode: Node.TimeMode { .None }
     override public class var nodeDescription: String { "Live-editable QC-style JavaScript logic node with dynamic Fabric ports." }

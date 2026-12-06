@@ -18,7 +18,7 @@ import Metal
 public class VisualizeNode : Node
 {
     override public class var name: String { "Visualize" }
-    override public class var nodeType: Node.NodeType { Node.NodeType.Utility }
+    override public class var nodeType: Node.NodeType { Node.NodeType.Debug }
     override public class var nodeExecutionMode: Node.ExecutionMode { .Consumer }
     override public class var nodeTimeMode: Node.TimeMode { .None }
     override public class var nodeDescription: String { "Plot values over time. Open Settings for an oscilloscope-style trace of any Boolean, Integer or Float value." }

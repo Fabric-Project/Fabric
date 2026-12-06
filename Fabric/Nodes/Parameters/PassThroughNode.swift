@@ -16,7 +16,7 @@ import Metal
 public class PassThroughNode<T: PortValueRepresentable>: Node
 {
     override public class var name: String { T.portType.rawValue }
-    override public class var nodeType: Node.NodeType { .Utility }
+    override public class var nodeType: Node.NodeType { .GraphUtility }
     override public class var nodeExecutionMode: Node.ExecutionMode { .Provider }
     override public class var nodeTimeMode: Node.TimeMode { .None }
     override public class var nodeDescription: String { "Patching utility for \(T.portType.rawValue)." }

@@ -33,20 +33,34 @@ struct NodeSettingView: View
 
             if nodeViewModel.providesSettingsView()
             {
+                let settingsView = nodeViewModel.settingsView()
+
                 // The title and Close stay put; only the node's view scrolls.
                 if nodeViewModel.settingsViewScrolls
                 {
-                    ScrollView(.vertical)
+                    // A scroll view proposes no height, so a view that fills
+                    // what it is given (a plot, a canvas) would shrink to its
+                    // ideal height inside one. Show the view unscrolled, filling
+                    // the panel, whenever it fits; scroll only when it does not.
+                    ViewThatFits(in: .vertical)
                     {
-                        nodeViewModel.settingsView()
-                            .frame(maxWidth: .infinity, alignment: .leading)
+                        // First choice view - no need for scroller
+                        settingsView
+                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+
+                        // Second choice view
+                        ScrollView(.vertical)
+                        {
+                            settingsView
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        .scrollBounceBehavior(.basedOnSize)
                     }
-                    .scrollBounceBehavior(.basedOnSize)
                 }
                 else
                 {
                     Spacer()
-                    nodeViewModel.settingsView()
+                    settingsView
                 }
             }
             else

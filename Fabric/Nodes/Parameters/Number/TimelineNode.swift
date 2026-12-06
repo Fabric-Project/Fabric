@@ -737,7 +737,7 @@ struct TimelineNodeView: View
 public class TimelineNode: Node
 {
     override public static var name: String { "Timeline" }
-    override public static var nodeType: Node.NodeType { .Parameter(parameterType: .Number) }
+    override public static var nodeType: Node.NodeType { .Parameter(parameterType: .Time) }
     override public class var nodeExecutionMode: Node.ExecutionMode { .Provider }
     override public class var nodeTimeMode: Node.TimeMode { .None }
     override public class var nodeDescription: String { "Multi-track timeline with keyframe animation" }

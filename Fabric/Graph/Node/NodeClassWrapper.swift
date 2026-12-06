@@ -72,6 +72,13 @@ public struct NodeRegistryDragData: Codable, Transferable
 {
     public let wrapperID: UUID
 
+    // Spelled out: a memberwise initialiser is internal, and the editor
+    // builds these from outside the framework.
+    public init(wrapperID: UUID)
+    {
+        self.wrapperID = wrapperID
+    }
+
     public static var transferRepresentation: some TransferRepresentation {
         CodableRepresentation(contentType: .nodeRegistryItem)
     }

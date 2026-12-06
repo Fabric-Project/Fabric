@@ -19,7 +19,7 @@ import SwiftUI
 public class CursorNode : Node
 {
     override public class var name:String { "Cursor" }
-    override public class var nodeType:Node.NodeType { Node.NodeType.Utility }
+    override public class var nodeType:Node.NodeType { Node.NodeType.Parameter(parameterType: .IO) }
     override public class var nodeExecutionMode: Node.ExecutionMode { .Provider }
 
     // Execution mode value is used to determine when this node is evaluated

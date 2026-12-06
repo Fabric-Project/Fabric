@@ -162,7 +162,7 @@ public struct KeyboardSettings: NodeSettings
 public class KeyboardNode : Node
 {
     override public class var name: String { "Keyboard" }
-    override public class var nodeType: Node.NodeType { Node.NodeType.Utility }
+    override public class var nodeType:Node.NodeType { Node.NodeType.Parameter(parameterType: .IO) }
     override public class var nodeExecutionMode: Node.ExecutionMode { .Provider }
     override public class var nodeTimeMode: Node.TimeMode { .None }
     override public class var nodeDescription: String { "Configure and detect keypresses" }

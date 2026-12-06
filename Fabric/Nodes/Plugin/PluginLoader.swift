@@ -180,7 +180,8 @@ public final class PluginLoader
         let pluginInfo = PluginInfo(id: Self.coreNodesPluginID,
                                     name: "FabricCoreNodes",
                                     displayName: "Fabric Core Nodes",
-                                    version: nil,
+                                    // Core nodes ship inside Fabric, so they carry Fabric's version.
+                                    version: Bundle(for: FabricCoreNodesPlugin.self).infoDictionary?["CFBundleShortVersionString"] as? String,
                                     author: "Fabric",
                                     description: "Built-in Fabric nodes",
                                     bundleURL: bundle.bundleURL,
