@@ -60,7 +60,7 @@ struct NodeView : View
 
     func cornerRadius() -> CGFloat {
         switch nodeViewModel.nodeType {
-        case .Subgraph:
+        case .Graph(graphType: .SubGraph):
             return 5.0
         default:
             return 15.0

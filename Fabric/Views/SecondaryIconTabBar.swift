@@ -31,7 +31,8 @@ public struct SecondaryIconTabBar<Content: View>: View
             }
             .scrollIndicators(.hidden)
             .defaultScrollAnchor(.center, for: .alignment)
-            
+            .defaultScrollAnchor(.leading, for: .initialOffset)
+
             Spacer()
             
             Divider()

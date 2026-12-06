@@ -57,42 +57,11 @@ public class RingPointsNode : Node
         }
 
         let radius = max(0.0, self.inputRadius.value ?? 1.0)
-        let arcRads = (self.inputArcDegrees.value ?? 360.0) * Float.pi / 180.0
+        let arcRadians = (self.inputArcDegrees.value ?? 360.0) * Float.pi / 180.0
         let closed = self.inputClosed.value ?? true
         let orientation = simd_quatf(vector: self.inputOrientation.value ?? simd_float4(0, 0, 0, 1)).normalized
 
-        // The orientation is constant across all points, so resolve the ring's
-        // local X/Y axes into world space once; each point is then a linear
-        // combination of them.
-        let basis = matrix_float3x3(orientation)
-        let xAxis = basis.columns.0
-        let yAxis = basis.columns.1
-
-        // Closed: distribute cell-centred so the first and last points don't
-        // coincide.
-        // Open: endpoint-inclusive so the first/last points sit on the arc's 
-        // ends. 
-        // A single point sits at the arc centre (θ=0).
-        // User choice as assuming open behaviour except when spread is a full ring would introduce discontinuity.
-        let step: Float
-        var theta: Float
-        if closed {
-            step = arcRads / Float(count)
-            theta = -arcRads * 0.5 + step * 0.5
-        } else if count > 1 {
-            step = arcRads / Float(count - 1)
-            theta = -arcRads * 0.5
-        } else {
-            step = 0
-            theta = 0
-        }
-
-        var output = ContiguousArray<simd_float3>()
-        output.reserveCapacity(count)
-        for _ in 0..<count {
-            output.append((radius * cos(theta)) * xAxis + (radius * sin(theta)) * yAxis)
-            theta += step
-        }
-        self.outputPositions.send(output)
+        self.outputPositions.send(PointLayout.ringPositions(count: count, radius: radius, arcRadians: arcRadians,
+                                                            closed: closed, orientation: orientation))
     }
 }

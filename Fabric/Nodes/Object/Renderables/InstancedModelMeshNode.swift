@@ -13,7 +13,7 @@ import Metal
 public class InstancedModelMeshNode : InstancedMeshNode
 {
     public override class var name:String { "Instanced Model Mesh" }
-    public override class var nodeType:Node.NodeType { .Object(objectType: .Loader) }
+    public override class var nodeType:Node.NodeType { .Object(objectType: .Mesh) }
     override public class var nodeExecutionMode: Node.ExecutionMode { .Consumer }
     override public class var nodeTimeMode: Node.TimeMode { .None }
     override public class var nodeDescription: String { "Load a 3D model file from disk, rendering it to the scene multiple times via instances. An animated model (skeletons or moving parts) poses at Time, every instance alike."}

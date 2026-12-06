@@ -35,9 +35,8 @@ struct RegistryHeaderBar: View
             {
                 ForEach(viewModel.availableToggles, id: \.self) { toggle in
 
-                    IconTabButton(toggle.title,
-                                  systemImage: toggle.systemImage,
-                                  isSelected: viewModel.isToggleEnabled(toggle)) {
+                    RegistryToggleButton(toggle: toggle,
+                                         isSelected: viewModel.isToggleEnabled(toggle)) {
                         viewModel.toggle(toggle)
                         self.focus.wrappedValue = .registrySearch
                     }

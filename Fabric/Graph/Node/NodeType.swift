@@ -69,23 +69,31 @@ extension Node
         }
         
         // Anything renderable in a Satin scene graph
+        public enum GraphType:String, CaseIterable, Equatable, Hashable
+        {
+            case Graph
+            case SubGraph
+            
+            public static func nodeTypes() -> [Node.NodeType] {
+                return Self.allCases.map{ Node.NodeType.Graph(graphType:$0) }
+            }
+
+        }
+        
+        // Anything renderable in a Satin scene graph
         public enum ObjectType:String, CaseIterable, Equatable, Hashable
         {
-            case Camera
+            case Mesh
             case Light
-            case Mesh // Renderable ?
-            case Loader
-//            case Scene
+            case Camera
             public static func nodeTypes() -> [Node.NodeType] {
                 return Self.allCases.map{ Node.NodeType.Object(objectType:$0) }
             }
         }
         
-        case Renderer // Renders a scene graph
-        case Subgraph
-        case Object(objectType:ObjectType) // Scene graph, owns transforms
+        case Object(objectType:ObjectType)
+        case Graph(graphType:GraphType)
         case Points
-        /// Typed GPU arrays: making, computing, converting and reading back streams.
         case Streams
         case Geometery
         case Material
@@ -96,21 +104,20 @@ extension Node
         
 
         public static var allCases: [Node.NodeType] { return
-            [.Renderer ]
-            + ObjectType.nodeTypes()
-            + [ .Subgraph, .Geometery, .Points, .Streams, .Material, ]
+            ObjectType.nodeTypes()
+            + GraphType.nodeTypes()
+            + [ .Geometery, .Points, .Streams, .Material, ]
             + ImageType.nodeTypes()
             + ParameterType.nodeTypes()
-            + [ .Debug ]
+            + [ .GraphUtility, .Debug ]
         }
         
         public var description: String
         {
             switch self
             {
-            case .Subgraph: return "Sub Graph"
-            case .Renderer: return "Renderer"
-            case .Object(let objectType): return objectType.rawValue
+            case .Graph(let graphType): return graphType.rawValue.titleCase
+            case .Object(objectType: let objectType): return objectType.rawValue.titleCase
             case .Points: return "Points"
             case .Streams: return "Streams"
             case .Geometery: return "Geometery"
@@ -152,23 +159,17 @@ extension Node
                         
                     case .Mesh:
                         return Color.nodeMesh
-                        
-                    case .Loader:
-                        return Color.nodeMesh
-//
-//                    case .Scene:
-//                        return Color.nodeObject
                     }
                 
             
             case .Material:
                 return Color.nodeMaterial
 
-            case .Subgraph:
+            case .Graph:
                 return Color.nodeRender
            
-            case .Renderer:
-                return Color.nodeRender
+//            case .Renderer:
+//                return Color.nodeRender
 
             case .Parameter, .Debug, .GraphUtility:
                 return Color(hue: 0, saturation: 0, brightness: 0.9)
@@ -269,22 +270,22 @@ extension Node
                 case .Mesh:
                     return "cube.transparent"
                     
-                case .Loader:
-                    return "document"
-                    //
-                    //                    case .Scene:
-                    //                        return Color.nodeObject
                 }
                 
-            
             case .Material:
                 return "scribble.variable"
 
-            case .Subgraph:
-                return "capsule.on.rectangle"
-           
-            case .Renderer:
-                return "sparkles.tv"
+            case .Graph(let graphType):
+                switch graphType
+                {
+                case .Graph:
+                    return "rectangle.dashed"
+                case .SubGraph:
+                    return "capsule.on.rectangle"
+                }
+
+//            case .Renderer:
+//                return "sparkles.tv"
 
             case .Parameter(let parmeterType):
                 switch parmeterType

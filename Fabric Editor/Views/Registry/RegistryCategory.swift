@@ -56,7 +56,7 @@ enum RegistryCategory: CaseIterable, Hashable
         switch self
         {
         case .all, .plugins: return Node.NodeType.allCases
-        case .sceneGraph: return Node.NodeType.ObjectType.nodeTypes() + [.Subgraph]
+        case .sceneGraph: return  Node.NodeType.ObjectType.nodeTypes() + Node.NodeType.GraphType.nodeTypes()
         case .mesh: return [.Geometery, .Points, .Streams, .Material]
         case .image: return Node.NodeType.ImageType.nodeTypes()
         case .parameter: return Node.NodeType.ParameterType.nodeTypes()

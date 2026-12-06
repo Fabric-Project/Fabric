@@ -53,21 +53,6 @@ public class LinePointsNode : Node
         let spread = max(0.0, self.inputSpread.value ?? 1.0)
         let orientation = simd_quatf(vector: self.inputOrientation.value ?? simd_float4(0, 0, 0, 1)).normalized
 
-        // The orientation is constant across all points, so resolve the local
-        // +X axis into world space once; each point is then x * xAxis.
-        let xAxis = matrix_float3x3(orientation).columns.0
-
-        // Endpoint-inclusive: the first and last points sit at ±Spread/2 so
-        // they span the full Spread. A single point sits at the centre.
-        let step = count > 1 ? spread / Float(count - 1) : 0
-        var x = count > 1 ? -spread * 0.5 : 0
-
-        var output = ContiguousArray<simd_float3>()
-        output.reserveCapacity(count)
-        for _ in 0..<count {
-            output.append(x * xAxis)
-            x += step
-        }
-        self.outputPositions.send(output)
+        self.outputPositions.send(PointLayout.linePositions(count: count, spread: spread, orientation: orientation))
     }
 }

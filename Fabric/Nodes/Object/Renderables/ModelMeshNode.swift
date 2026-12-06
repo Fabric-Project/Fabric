@@ -13,7 +13,7 @@ import Metal
 public class ModelMeshNode : MeshNode
 {
     public override class var name:String { "Model Mesh" }
-    public override class var nodeType:Node.NodeType { .Object(objectType: .Loader) }
+    public override class var nodeType:Node.NodeType { .Object(objectType: .Mesh) }
     override public class var nodeExecutionMode: Node.ExecutionMode { .Consumer }
     override public class var nodeTimeMode: Node.TimeMode { .None }
     override public class var nodeDescription: String { "Load a 3D model file from disk, rendering it to the scene. An animated model (skeletons or moving parts) poses at Time."}

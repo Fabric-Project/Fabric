@@ -13,7 +13,7 @@ import Metal
 open class SubgraphNode: BaseObjectNode
 {
     override open class var name:String { "Sub Graph" }
-    override open class var nodeType:Node.NodeType { Node.NodeType.Subgraph }
+    public override class var nodeType:Node.NodeType { Node.NodeType.Graph(graphType: .SubGraph) }
     override open class var nodeExecutionMode: Node.ExecutionMode { .Consumer } // TODO: ??
     override open class var nodeTimeMode: Node.TimeMode { .TimeBase }
     override open class var nodeDescription: String { "A Sub Graph of Nodes, useful for organizing or encapsulation"}
