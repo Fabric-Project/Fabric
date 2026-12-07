@@ -163,7 +163,7 @@ struct ViewCommands: Commands {
         CommandGroup(after: .toolbar) {
             let graph = document?.editingContext.currentGraph
             let settingsViewModels = graph.map { g in
-                g.selectedNodes.map { g.viewModel(for: $0) }.filter { $0.providesSettingsView() }
+                g.selectedNodes.compactMap { g.viewModelIfPresent(for: $0) }.filter { $0.providesSettingsView() }
             } ?? []
             let allOpen = !settingsViewModels.isEmpty && settingsViewModels.allSatisfy(\.showSettings)
 

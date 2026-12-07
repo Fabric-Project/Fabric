@@ -11,7 +11,6 @@ import UniformTypeIdentifiers
 struct InspectorParametersTab: View
 {
     let currentGraph: Graph
-    let selectedNodes: [Node]
 
     var body: some View
     {
@@ -29,9 +28,16 @@ struct InspectorParametersTab: View
 
             InspectorSectionHeading("Selected")
 
-            ForEach(selectedNodes) { node in
-                SelectedNodeCard(nodeViewModel: currentGraph.viewModel(for: node),
-                                 fileContentTypes: Self.fileContentTypes(for: node))
+            // Read here rather than passed in: this view re-renders on its own
+            // when connectionRevision changes, as deleting a node does, and a
+            // snapshot from the parent would still hold the deleted node.
+            // viewModelIfPresent covers ForEach closures run in the same
+            // transaction as the delete.
+            ForEach(currentGraph.selectedNodes) { node in
+                if let nodeViewModel = currentGraph.viewModelIfPresent(for: node) {
+                    SelectedNodeCard(nodeViewModel: nodeViewModel,
+                                     fileContentTypes: Self.fileContentTypes(for: node))
+                }
             }
         }
     }

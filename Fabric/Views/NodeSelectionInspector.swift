@@ -57,7 +57,7 @@ public struct NodeSelectionInspector: View
             switch self.selectedTab
             {
             case .parameters:
-                InspectorParametersTab(currentGraph: currentGraph, selectedNodes: selectedNodes)
+                InspectorParametersTab(currentGraph: currentGraph)
 
             case .help:
                 InspectorHelpTab(nodeHelp: self.nodeHelp)
