@@ -35,7 +35,7 @@ public class NodeRegistry
 
     public func nodeClass(pluginID: String, nodeID: String) -> (Node.Type)?
     {
-        if let legacyClass = self.legacyNodeClassLookup[PluginQualifiedNodeID(pluginID: pluginID, nodeID: nodeID)]
+        if let legacyClass = Self.legacyNodeClassLookup[PluginQualifiedNodeID(pluginID: pluginID, nodeID: nodeID)]
         {
             return legacyClass
         }
@@ -115,7 +115,7 @@ public class NodeRegistry
         }
     }
 
-    private lazy var legacyNodeClassLookup: [PluginQualifiedNodeID: Node.Type] = {
+    static private let legacyNodeClassLookup: [PluginQualifiedNodeID: Node.Type] = {
         var result: [PluginQualifiedNodeID: Node.Type] = [:]
 
         func registerCoreAlias(_ nodeID: String, _ nodeClass: Node.Type)
