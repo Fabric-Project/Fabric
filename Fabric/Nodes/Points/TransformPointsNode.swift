@@ -12,14 +12,14 @@ import simd
 import SatinCore
 #endif
 
-/// Moves points by a transform on the GPU: positions, and normals when they have them, are
+/// Moves points by a transform on the GPU: current and previous positions, and normals when they have them, are
 /// published new; every other attribute is shared with the input as it is.
 public final class TransformPointsNode: BaseGPUPointsNode
 {
     override public class var name: String { "Points Transform" }
     override public class var nodeExecutionMode: Node.ExecutionMode { .Processor }
     override public class var nodeTimeMode: Node.TimeMode { .None }
-    override public class var nodeDescription: String { "Moves points by a transform on the GPU. Positions, and normals when there are any, are published new; every other attribute is shared with the input." }
+    override public class var nodeDescription: String { "Moves points by a transform on the GPU. Current and previous positions, and normals when there are any, are published new; every other attribute is shared with the input." }
 
     override public class func registerPorts(context: Context) -> [(name: String, port: Port)]
     {
@@ -48,20 +48,15 @@ public final class TransformPointsNode: BaseGPUPointsNode
     private func transformed(_ points: Satin.Points, by transform: simd_float4x4, pipeline: MTLComputePipelineState,
                              commandBuffer: MTLCommandBuffer) throws -> Satin.Points
     {
-        let upperLeft = simd_float3x3(simd_make_float3(transform.columns.0), simd_make_float3(transform.columns.1), simd_make_float3(transform.columns.2))
-        let normalMatrix = upperLeft.inverse.transpose
-        let normalTransform = simd_float4x4(simd_make_float4(normalMatrix.columns.0), simd_make_float4(normalMatrix.columns.1),
-                                            simd_make_float4(normalMatrix.columns.2), [0, 0, 0, 1])
-
         var attributes: [(AttributeName, PublishedAttribute)] = []
         for (key, attribute) in points.attributes
         {
             switch key
             {
-            case .position:
+            case .position, .previousPosition:
                 attributes.append((key, try transformed(attribute, by: transform, isDirection: false, pipeline: pipeline, commandBuffer: commandBuffer)))
             case .normal:
-                attributes.append((key, try transformed(attribute, by: normalTransform, isDirection: true, pipeline: pipeline, commandBuffer: commandBuffer)))
+                attributes.append((key, try transformed(attribute, by: transform, isDirection: true, pipeline: pipeline, commandBuffer: commandBuffer)))
             default:
                 attributes.append((key, attribute))
             }
@@ -124,6 +119,8 @@ public final class TransformPointsNode: BaseGPUPointsNode
     #include <metal_stdlib>
     using namespace metal;
 
+    \(StreamOperationKernel.normalTransformHelper)
+
     struct TransformPointsUniforms {
         float4x4 matrix;
         uint count;
@@ -139,8 +136,8 @@ public final class TransformPointsNode: BaseGPUPointsNode
         if (id >= uniforms.count) { return; }
         device const float *value = (device const float *)(source + uniforms.byteOffset + id * uniforms.byteStride);
         if (uniforms.isDirection != 0) {
-            const float3 direction = (uniforms.matrix * float4(value[0], value[1], value[2], 0.0)).xyz;
-            destination[id] = float4(normalize(direction), 0.0);
+            const float3 direction = fabricTransformNormal(uniforms.matrix, float3(value[0], value[1], value[2]));
+            destination[id] = float4(direction, 0.0);
         } else {
             destination[id] = float4((uniforms.matrix * float4(value[0], value[1], value[2], 1.0)).xyz, 1.0);
         }

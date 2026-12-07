@@ -135,6 +135,22 @@ final class StreamOperationKernel
     }
     """
 
+    /// Finite, normalized inverse-transpose direction; degenerate normals become zero.
+    static let normalTransformHelper = """
+        inline float3 fabricTransformNormal(float4x4 transformMatrix, float3 normal) {
+            const float3 column0 = transformMatrix[0].xyz;
+            const float3 column1 = transformMatrix[1].xyz;
+            const float3 column2 = transformMatrix[2].xyz;
+            const float3 cofactor0 = cross(column1, column2);
+            const float3 cofactor1 = cross(column2, column0);
+            const float3 cofactor2 = cross(column0, column1);
+            const float determinant = dot(column0, cofactor0);
+            const float3 transformed = (cofactor0 * normal.x + cofactor1 * normal.y + cofactor2 * normal.z) * sign(determinant);
+            const float transformedLength = length(transformed);
+            return transformedLength > 0.0 && isfinite(transformedLength) ? transformed / transformedLength : float3(0.0);
+        }
+        """
+
     /// `fabricHash(v)`, a PCG hash, and `fabricUnit(v)`, a hash as a float in [0, 1). Integer, so
     /// every index of a long stream gets its own value, where Lygia's float hashes repeat past 2²⁴.
     static let hashHelpers = """

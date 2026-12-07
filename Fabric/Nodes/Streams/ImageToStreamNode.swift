@@ -23,7 +23,7 @@ public final class ImageToStreamNode: Node
     {
         super.registerPorts(context: context) + [
             ("inputImage", NodePort<FabricImage>(name: "Image", kind: .Inlet, description: "The image to sample")),
-            ("inputStep", ParameterPort(parameter: IntParameter("Step", 1, .inputfield, "Pixels between samples, across and down"))),
+            ("inputStep", ParameterPort(parameter: ImageSamplingStep.parameter(defaultValue: 1, description: "Pixels between samples, across and down"))),
             ("outputColors", NodePort<GPUStream<simd_float4>>(name: "Colors", kind: .Outlet, description: "One color per sample")),
             ("outputTexcoords", NodePort<GPUStream<simd_float2>>(name: "Texture Coordinates", kind: .Outlet, description: "Each sample's texture coordinate, at its pixel's center")),
             ("outputCount", NodePort<Int>(name: "Count", kind: .Outlet, description: "How many samples each stream holds")),
@@ -89,9 +89,9 @@ public final class ImageToStreamNode: Node
 
         let texture = image.texture
         let presented = image.presentationPixelSize
-        let step = max(inputStep.value ?? 1, 1)
-        let columns = (presented.width + step - 1) / step
-        let rows = (presented.height + step - 1) / step
+        let step = ImageSamplingStep.clamped(inputStep.value ?? 1)
+        let columns = (presented.width - 1) / step + 1
+        let rows = (presented.height - 1) / step + 1
         let count = columns * rows
 
         let colors = try context.gpuAllocator.makeBuffer(length: count * MemoryLayout<simd_float4>.stride, memoryClass: .gpuOnly, label: "Image Stream Colors")

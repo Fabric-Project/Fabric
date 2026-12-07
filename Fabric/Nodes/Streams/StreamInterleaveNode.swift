@@ -10,7 +10,7 @@ import simd
 
 /// Interleaves two streams on the GPU: A's first element, B's first, A's second, B's second, and so
 /// on, twice their count. Line starts and ends become one list Geometry Compose draws as lines.
-/// Copies bytes, so it serves every stream type.
+/// Reads each input using its own layout and writes canonical storage for the element type.
 public final class StreamInterleaveNode: StrategyNode
 {
     override public class var name: String { "Stream Interleave" }
@@ -31,16 +31,18 @@ public final class StreamInterleaveNode: StrategyNode
     private var resolvedB: (any GPUStreamPort)?
     private var resolvedOutput: (any GPUStreamPort)?
 
+    private var layoutScratch = ContiguousArray<StreamKernel.Layout>()
+
     private struct InterleaveUniforms
     {
         var capacity: UInt32
-        var elementSize: UInt32
-        var strideA: UInt32
-        var offsetA: UInt32
-        var strideB: UInt32
-        var offsetB: UInt32
-        var outputStride: UInt32
-        var hasGPUCount: UInt32
+    }
+
+    private func compileKernel()
+    {
+        kernel.compile(source: Self.source(elementType: elementType), functionNames: ["streamInterleave", "streamInterleaveCount"], device: context.device)
+        kernelChanged = true
+        invalidatePresentation()
     }
 
     override public func rebuildPorts(forStrategy strategy: (any NodeStrategyOption)?)
@@ -66,13 +68,12 @@ public final class StreamInterleaveNode: StrategyNode
         resolvedB = b as? any GPUStreamPort
         resolvedOutput = output as? any GPUStreamPort
         kernelChanged = true
+        if executionState != .disabled { compileKernel() }
     }
 
     override public func enableExecution(renderer: GraphRenderer) throws
     {
-        kernel.compile(source: Self.source, functionNames: ["streamInterleave", "streamInterleaveCount"], device: context.device)
-        kernelChanged = true
-        invalidatePresentation()
+        compileKernel()
         try super.enableExecution(renderer: renderer)
     }
 
@@ -123,9 +124,8 @@ public final class StreamInterleaveNode: StrategyNode
             return
         }
 
-        let layout = a.attribute.layout
-        // Packed as streams publish them: three components take four's room.
-        let outputStride = layout.components == 3 ? layout.scalar.byteSize * 4 : layout.elementSize
+        let storage = StreamKernel.outputStorage(elementType)
+        let outputStride = storage.byteStride
         let capacity = a.count.capacity * 2
         let allocator = context.gpuAllocator
         let buffer = try allocator.makeBuffer(length: max(capacity, 1) * outputStride, memoryClass: .gpuOnly, label: "Stream Interleave")
@@ -133,94 +133,78 @@ public final class StreamInterleaveNode: StrategyNode
         var count = GPUStreamCount.known(capacity)
         if capacity > 0
         {
-            var liveCount: PointsDrawArguments?
             var doubled: PointsDrawArguments?
-            if case let .gpu(arguments, _) = a.count
+            if case .gpu = a.count
             {
-                liveCount = arguments
                 let record = try allocator.makeBuffer(length: PointsDrawArguments.recordLength, memoryClass: .gpuOnly,
                                                       label: "Stream Interleave Count")
                 doubled = try PointsDrawArguments(buffer: record, offset: 0)
             }
-            var uniforms = InterleaveUniforms(capacity: UInt32(capacity), elementSize: UInt32(layout.elementSize),
-                                              strideA: UInt32(layout.byteStride), offsetA: UInt32(layout.byteOffset),
-                                              strideB: UInt32(b.attribute.layout.byteStride), offsetB: UInt32(b.attribute.layout.byteOffset),
-                                              outputStride: UInt32(outputStride), hasGPUCount: liveCount == nil ? 0 : 1)
+            var uniforms = InterleaveUniforms(capacity: UInt32(capacity))
             guard let encoder = commandBuffer.makeComputeCommandEncoder() else
             {
                 throw FabricError(.execution(.gpu), severity: .recoverable, message: "Unable to encode Stream Interleave")
             }
             encoder.label = "Stream Interleave"
             encoder.setComputePipelineState(pipelines[0])
-            encoder.setBuffer(a.attribute.buffer, offset: 0, index: 0)
-            encoder.setBuffer(b.attribute.buffer, offset: 0, index: 1)
-            encoder.setBuffer(buffer, offset: 0, index: 2)
-            encoder.setBytes(&uniforms, length: MemoryLayout<InterleaveUniforms>.stride, index: 3)
-            // Without a GPU count, A stands in; the kernels never read it as one.
-            encoder.setBuffer(liveCount?.buffer ?? a.attribute.buffer, offset: liveCount?.offset ?? 0, index: 4)
+            encoder.setBuffer(buffer, offset: 0, index: 0)
+            encoder.setBytes(&uniforms, length: MemoryLayout<InterleaveUniforms>.stride, index: 1)
+            StreamKernel.bind(streams: [a, b], encoder: encoder, firstBuffer: 2,
+                              placeholder: a.attribute.buffer, layouts: &layoutScratch)
             BaseGPUPointsNode.dispatchPerPoint(encoder, pipeline: pipelines[0], count: capacity)
             if let doubled
             {
                 // The count the GPU wrote, doubled, as the whole draw record a count is.
                 encoder.setComputePipelineState(pipelines[1])
-                encoder.setBuffer(doubled.buffer, offset: doubled.offset, index: 5)
+                encoder.setBuffer(doubled.buffer, offset: doubled.offset, index: 7)
                 encoder.dispatchThreads(MTLSize(width: 1, height: 1, depth: 1), threadsPerThreadgroup: MTLSize(width: 1, height: 1, depth: 1))
                 count = .gpu(doubled, capacity: capacity)
             }
             encoder.endEncoding()
         }
         try output.sendStream(attribute: PublishedAttribute(adopting: buffer,
-                                                            layout: AttributeLayout(scalar: layout.scalar, components: layout.components,
+                                                            layout: AttributeLayout(scalar: storage.scalar, components: storage.components,
                                                                                     byteOffset: 0, byteStride: outputStride),
                                                             count: capacity),
                               count: count)
     }
 
-    static let source = """
-    #include <metal_stdlib>
-    using namespace metal;
+    static func source(elementType: PortType) -> String
+    {
+        let fields = [StreamKernelField(name: "a", elementType: elementType), StreamKernelField(name: "b", elementType: elementType)]
+        let storage = StreamKernel.outputStorage(elementType)
+        return """
+        #include <metal_stdlib>
+        using namespace metal;
 
-    struct InterleaveUniforms {
-        uint capacity;     // twice the inputs' capacity
-        uint elementSize;
-        uint strideA;
-        uint offsetA;
-        uint strideB;
-        uint offsetB;
-        uint outputStride;
-        uint hasGPUCount;
-    };
+        \(StreamKernel.preamble)
+        \(StreamKernel.inputsStruct(named: "InterleaveInputs", fields: fields))
 
-    // Element id is A's (even ids) or B's (odd ids) element id / 2; past the inputs' count, zeros.
-    kernel void streamInterleave(device const uchar *a [[buffer(0)]],
-                                 device const uchar *b [[buffer(1)]],
-                                 device uchar *output [[buffer(2)]],
-                                 constant InterleaveUniforms &u [[buffer(3)]],
-                                 device const uint *gpuCount [[buffer(4)]],
-                                 uint id [[thread_position_in_grid]]) {
-        if (id >= u.capacity) { return; }
-        const uint pairs = u.capacity / 2;
-        const uint live = u.hasGPUCount != 0 ? min(gpuCount[0], pairs) : pairs;
-        const uint source = id / 2;
-        device uchar *destination = output + id * u.outputStride;
-        if (source >= live) {
-            for (uint byte = 0; byte < u.elementSize; byte++) { destination[byte] = 0; }
-            return;
+        struct InterleaveUniforms { uint capacity; };
+
+        kernel void streamInterleave(device \(storage.bufferType) *output [[buffer(0)]],
+                                     constant InterleaveUniforms &uniforms [[buffer(1)]],
+        \(StreamKernel.inputParameters(fields, firstBuffer: 2))
+                                     uint id [[thread_position_in_grid]]) {
+            if (id >= uniforms.capacity) { return; }
+        \(StreamKernel.inputsInitializer(structName: "InterleaveInputs", fields: fields))
+            \(StreamKernel.metalType(elementType)) value;
+            if ((id & 1u) == 0) { value = inputs.a.read(id / 2); }
+            else { value = inputs.b.read(id / 2); }
+            output[id] = \(storage.store("value"));
         }
-        device const uchar *element = (id & 1u) == 0 ? a + u.offsetA + source * u.strideA : b + u.offsetB + source * u.strideB;
-        for (uint byte = 0; byte < u.elementSize; byte++) { destination[byte] = element[byte]; }
-    }
 
-    // MTLDrawPrimitivesIndirectArguments: twice the inputs' count, one instance, starting at 0.
-    kernel void streamInterleaveCount(constant InterleaveUniforms &u [[buffer(3)]],
-                                      device const uint *gpuCount [[buffer(4)]],
-                                      device uint *doubled [[buffer(5)]],
-                                      uint id [[thread_position_in_grid]]) {
-        if (id != 0) { return; }
-        doubled[0] = min(gpuCount[0], u.capacity / 2) * 2;
-        doubled[1] = 1;
-        doubled[2] = 0;
-        doubled[3] = 0;
+        // The shared input GPU count is bounded by capacity and doubled for the output.
+        kernel void streamInterleaveCount(constant InterleaveUniforms &uniforms [[buffer(1)]],
+                                          device const uint *gpuCount [[buffer(3)]],
+                                          device uint *doubled [[buffer(7)]],
+                                          uint id [[thread_position_in_grid]]) {
+            if (id != 0) { return; }
+            doubled[0] = min(gpuCount[0], uniforms.capacity / 2) * 2;
+            doubled[1] = 1;
+            doubled[2] = 0;
+            doubled[3] = 0;
+        }
+        """
     }
-    """
 }

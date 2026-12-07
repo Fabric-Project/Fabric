@@ -34,20 +34,7 @@ public final class StreamTransformNode: StreamOperandNode
     /// normal facing out through a mirroring transform.
     override public func kernelHelpers(for strategy: PortType) -> String
     {
-        """
-        inline float3 fabricTransformNormal(float4x4 transformMatrix, float3 normal) {
-            const float3 column0 = transformMatrix[0].xyz;
-            const float3 column1 = transformMatrix[1].xyz;
-            const float3 column2 = transformMatrix[2].xyz;
-            const float3 cofactor0 = cross(column1, column2);
-            const float3 cofactor1 = cross(column2, column0);
-            const float3 cofactor2 = cross(column0, column1);
-            const float determinant = dot(column0, cofactor0);
-            const float3 transformed = (cofactor0 * normal.x + cofactor1 * normal.y + cofactor2 * normal.z) * sign(determinant);
-            const float transformedLength = length(transformed);
-            return transformedLength > 0.0 && isfinite(transformedLength) ? transformed / transformedLength : float3(0.0);
-        }
-        """
+        StreamOperationKernel.normalTransformHelper
     }
 
     override public func kernelBody(for strategy: PortType, operation: String) -> String

@@ -25,7 +25,7 @@ public final class PointsFromImageNode: BaseGPUPointsNode
     {
         super.registerPorts(context: context) + [
             ("inputImage", NodePort<FabricImage>(name: "Image", kind: .Inlet, description: "The image to sample")),
-            ("inputStep", ParameterPort(parameter: IntParameter("Step", 4, .inputfield, "Pixels between points, across and down"))),
+            ("inputStep", ParameterPort(parameter: ImageSamplingStep.parameter(defaultValue: 4, description: "Pixels between points, across and down"))),
             ("inputDepth", ParameterPort(parameter: FloatParameter("Depth", 0, .inputfield, "How far brightness moves each point toward the camera"))),
             ("outputPoints", NodePort<Satin.Points>(name: "Points", kind: .Outlet, description: "One point per sampled pixel, with Color")),
         ]
@@ -64,10 +64,10 @@ public final class PointsFromImageNode: BaseGPUPointsNode
         let texture = image.texture
         // Laid out as the image is presented, whatever its stored orientation.
         let presented = image.presentationPixelSize
-        let step = max(inputStep.value ?? 4, 1)
+        let step = ImageSamplingStep.clamped(inputStep.value ?? 4)
         let depth = inputDepth.value ?? 0
-        let columns = (presented.width + step - 1) / step
-        let rows = (presented.height + step - 1) / step
+        let columns = (presented.width - 1) / step + 1
+        let rows = (presented.height - 1) / step + 1
         let count = columns * rows
         let aspect = Float(presented.width) / Float(presented.height)
 
