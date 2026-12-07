@@ -48,11 +48,6 @@ extension Color {
         Color("NodeRenderColor", bundle: Bundle.module)
     }
 
-    /// Color for shader nodes
-    public static var nodeShader: Color {
-        Color("NodeShaderColor", bundle: Bundle.module)
-    }
-
     /// Color for object nodes
     public static var nodeObject: Color {
         Color("NodeObjectColor", bundle: Bundle.module)
