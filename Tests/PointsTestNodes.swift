@@ -10,7 +10,7 @@ import Satin
 final class IterationPointsNode: Node
 {
     override class var name: String { "Iteration Points" }
-    override class var nodeType: Node.NodeType { .Utility }
+    override class var nodeType: Node.NodeType { .Debug }
     override class var nodeExecutionMode: Node.ExecutionMode { .Provider }
     override class var nodeTimeMode: Node.TimeMode { .None }
     override class var nodeDescription: String { "Publishes an iteration-placed square as points" }
@@ -51,7 +51,7 @@ final class IterationPointsNode: Node
 final class IndexStreamTestNode: Node
 {
     override class var name: String { "Index Stream" }
-    override class var nodeType: Node.NodeType { .Utility }
+    override class var nodeType: Node.NodeType { .Debug }
     override class var nodeExecutionMode: Node.ExecutionMode { .Provider }
     override class var nodeTimeMode: Node.TimeMode { .None }
     override class var nodeDescription: String { "Publishes a fixed list of indices as a stream" }

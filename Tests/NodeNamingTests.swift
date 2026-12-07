@@ -7,7 +7,7 @@ import Testing
 private final class NamingTestNode: Node
 {
     override class var name: String { "Naming Test" }
-    override class var nodeType: Node.NodeType { .Utility }
+    override class var nodeType: Node.NodeType { .Debug }
     override class var nodeExecutionMode: Node.ExecutionMode { .Processor }
     override class var nodeTimeMode: Node.TimeMode { .None }
     override class var nodeDescription: String { "Exercises the Node naming contract" }

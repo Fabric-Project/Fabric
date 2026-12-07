@@ -11,7 +11,7 @@ struct IteratorRecordTests
 {
     private final class ImageCollectorNode: Node {
         override class var name: String { "Image Collector" }
-        override class var nodeType: Node.NodeType { .Utility }
+        override class var nodeType: Node.NodeType { .Debug }
         override class var nodeExecutionMode: Node.ExecutionMode { .Consumer }
         override class var nodeTimeMode: Node.TimeMode { .None }
         override class var nodeDescription: String { "Collects each iteration's image for tests" }
@@ -95,7 +95,7 @@ struct IteratorRecordTests
 
     private final class IterationImageProducer: Node {
         override class var name: String { "Iteration Image Producer" }
-        override class var nodeType: Node.NodeType { .Utility }
+        override class var nodeType: Node.NodeType { .Debug }
         override class var nodeExecutionMode: Node.ExecutionMode { .Provider }
         override class var nodeTimeMode: Node.TimeMode { .None }
         override class var nodeDescription: String { "Produces an occurrence-specific colour image" }

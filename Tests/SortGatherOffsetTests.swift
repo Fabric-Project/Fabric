@@ -12,7 +12,7 @@ struct SortGatherOffsetTests
     private final class PullingConsumer: Node
     {
         override class var name: String { "Pulling Consumer" }
-        override class var nodeType: Node.NodeType { .Utility }
+        override class var nodeType: Node.NodeType { .Debug }
         override class var nodeExecutionMode: Node.ExecutionMode { .Consumer }
         override class var nodeTimeMode: Node.TimeMode { .None }
         override class var nodeDescription: String { "Pulls values for tests" }

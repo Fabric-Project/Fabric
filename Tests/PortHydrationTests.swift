@@ -880,7 +880,7 @@ struct PortHydrationTests
 private final class RecreatingPortNode: Node
 {
     override class var name: String { "Recreating Port" }
-    override class var nodeType: Node.NodeType { .Utility }
+    override class var nodeType: Node.NodeType { .Debug }
     override class var nodeExecutionMode: Node.ExecutionMode { .Processor }
     override class var nodeTimeMode: Node.TimeMode { .None }
     override class var nodeDescription: String { "Test node that rebuilds a declared port during decode." }
@@ -911,7 +911,7 @@ private final class RecreatingPortNode: Node
 private final class RenamedKeyPortNode: Node
 {
     override class var name: String { "Renamed Key Port" }
-    override class var nodeType: Node.NodeType { .Utility }
+    override class var nodeType: Node.NodeType { .Debug }
     override class var nodeExecutionMode: Node.ExecutionMode { .Processor }
     override class var nodeTimeMode: Node.TimeMode { .None }
     override class var nodeDescription: String { "Test node with a renamed port key." }
@@ -931,7 +931,7 @@ private final class RenamedKeyPortNode: Node
 private final class TransformParameterPortNode: Node
 {
     override class var name: String { "Transform Parameter Port" }
-    override class var nodeType: Node.NodeType { .Utility }
+    override class var nodeType: Node.NodeType { .Debug }
     override class var nodeExecutionMode: Node.ExecutionMode { .Processor }
     override class var nodeTimeMode: Node.TimeMode { .None }
     override class var nodeDescription: String { "Test node with a Transform parameter port." }

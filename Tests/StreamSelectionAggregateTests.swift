@@ -12,7 +12,7 @@ struct StreamSelectionAggregateTests
     private final class PullingConsumer: Node
     {
         override class var name: String { "Pulling Consumer" }
-        override class var nodeType: Node.NodeType { .Utility }
+        override class var nodeType: Node.NodeType { .Debug }
         override class var nodeExecutionMode: Node.ExecutionMode { .Consumer }
         override class var nodeTimeMode: Node.TimeMode { .None }
         override class var nodeDescription: String { "Pulls values for tests" }
@@ -742,7 +742,7 @@ struct StreamSelectionAggregateTests
     private final class IteratedStream: Node
     {
         override class var name: String { "Iterated Stream" }
-        override class var nodeType: Node.NodeType { .Utility }
+        override class var nodeType: Node.NodeType { .Debug }
         override class var nodeExecutionMode: Node.ExecutionMode { .Provider }
         override class var nodeTimeMode: Node.TimeMode { .None }
         override class var nodeDescription: String { "Supplies a distinct stream for each iteration" }
@@ -763,7 +763,7 @@ struct StreamSelectionAggregateTests
     private final class RecordingConsumer: Node
     {
         override class var name: String { "Recording Consumer" }
-        override class var nodeType: Node.NodeType { .Utility }
+        override class var nodeType: Node.NodeType { .Debug }
         override class var nodeExecutionMode: Node.ExecutionMode { .Consumer }
         override class var nodeTimeMode: Node.TimeMode { .None }
         override class var nodeDescription: String { "Records values for tests" }

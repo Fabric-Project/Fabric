@@ -36,7 +36,7 @@ private func imagePort(named name: String, kind: PortKind, on node: Node) throws
 
 private final class RecursiveArrayDictionaryPortNode: Node {
     override class var name: String { "Recursive Array Dictionary Port" }
-    override class var nodeType: Node.NodeType { .Utility }
+    override class var nodeType: Node.NodeType { .Debug }
     override class var nodeExecutionMode: Node.ExecutionMode { .Provider }
     override class var nodeTimeMode: Node.TimeMode { .None }
     override class var nodeDescription: String { "Test node for recursive collection port publishing." }

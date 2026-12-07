@@ -74,7 +74,7 @@ struct DeferredGPUResultTests {
 
 private class DeferredProbeNode: Node {
     override class var name: String { "Deferred Probe" }
-    override class var nodeType: Node.NodeType { .Utility }
+    override class var nodeType: Node.NodeType { .Debug }
     override class var nodeExecutionMode: Node.ExecutionMode { .Consumer }
     override class var nodeTimeMode: Node.TimeMode { .None }
     override class var nodeDescription: String { "Deferred output test" }

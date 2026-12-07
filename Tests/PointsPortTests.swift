@@ -16,7 +16,7 @@ private func publish(_ port: Fabric.Port, in graph: Graph)
 private final class PublishingPointsProviderNode: Node
 {
     override class var name: String { "Publishing Points Provider" }
-    override class var nodeType: Node.NodeType { .Utility }
+    override class var nodeType: Node.NodeType { .Debug }
     override class var nodeExecutionMode: Node.ExecutionMode { .Provider }
     override class var nodeTimeMode: Node.TimeMode { .None }
     override class var nodeDescription: String { "Test provider that publishes new points every frame." }

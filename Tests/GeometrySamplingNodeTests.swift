@@ -14,7 +14,7 @@ struct GeometrySamplingNodeTests
     private final class Pull: Node
     {
         override class var name: String { "Pull" }
-        override class var nodeType: Node.NodeType { .Utility }
+        override class var nodeType: Node.NodeType { .Debug }
         override class var nodeExecutionMode: Node.ExecutionMode { .Consumer }
         override class var nodeTimeMode: Node.TimeMode { .None }
         override class var nodeDescription: String { "Pulls values for tests" }

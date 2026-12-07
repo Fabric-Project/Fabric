@@ -6,7 +6,7 @@ import Metal
 /// Imports Fabric as a plugin does, without @testable access.
 private final class ExternalPendingResultNode: Node {
     override class var name: String { "External Pending Result" }
-    override class var nodeType: Node.NodeType { .Utility }
+    override class var nodeType: Node.NodeType { .Debug }
     override class var nodeExecutionMode: Node.ExecutionMode { .Processor }
     override class var nodeTimeMode: Node.TimeMode { .None }
     override class var nodeDescription: String { "Plugin-style deferred result eligibility" }

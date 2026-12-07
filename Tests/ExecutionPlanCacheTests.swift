@@ -6,7 +6,7 @@ import Metal
 private final class CountingConsumer: Node
 {
     override class var name: String { "Counting Consumer" }
-    override class var nodeType: Node.NodeType { .Utility }
+    override class var nodeType: Node.NodeType { .Debug }
     override class var nodeExecutionMode: Node.ExecutionMode { .Consumer }
     override class var nodeTimeMode: Node.TimeMode { .None }
 

@@ -20,7 +20,7 @@ extension Dictionary: CountingProviderDefaultValue where Key == String, Value ==
 private final class CountingProviderNode<PayloadValue: PortValueRepresentable & CountingProviderDefaultValue>: Node
 {
     override class var name: String { "Counting Provider" }
-    override class var nodeType: Node.NodeType { .Utility }
+    override class var nodeType: Node.NodeType { .Debug }
     override class var nodeExecutionMode: Node.ExecutionMode { .Provider }
     override class var nodeTimeMode: Node.TimeMode { .None }
     override class var nodeDescription: String { "Test provider that counts executions." }
@@ -72,7 +72,7 @@ private typealias CountingMapProviderNode = CountingProviderNode<[String: Int]>
 private final class CountingFloatConsumerNode: Node
 {
     override class var name: String { "Counting Float Consumer" }
-    override class var nodeType: Node.NodeType { .Utility }
+    override class var nodeType: Node.NodeType { .Debug }
     override class var nodeExecutionMode: Node.ExecutionMode { .Consumer }
     override class var nodeTimeMode: Node.TimeMode { .None }
     override class var nodeDescription: String { "Test consumer that counts executions." }
@@ -102,7 +102,7 @@ private final class CountingFloatConsumerNode: Node
 private final class CountingTwoInputConsumerNode: Node
 {
     override class var name: String { "Counting Two Input Consumer" }
-    override class var nodeType: Node.NodeType { .Utility }
+    override class var nodeType: Node.NodeType { .Debug }
     override class var nodeExecutionMode: Node.ExecutionMode { .Consumer }
     override class var nodeTimeMode: Node.TimeMode { .None }
     override class var nodeDescription: String { "Test consumer with two inlets that counts executions." }
@@ -136,7 +136,7 @@ private final class CountingTwoInputConsumerNode: Node
 private final class AccumulatingFloatNode: Node
 {
     override class var name: String { "Accumulating Float" }
-    override class var nodeType: Node.NodeType { .Utility }
+    override class var nodeType: Node.NodeType { .Debug }
     override class var nodeExecutionMode: Node.ExecutionMode { .Processor }
     override class var nodeTimeMode: Node.TimeMode { .None }
     override class var nodeDescription: String { "Test processor that adds its feedback inlet to its increment inlet." }

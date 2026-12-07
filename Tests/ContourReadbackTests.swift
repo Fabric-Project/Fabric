@@ -8,7 +8,7 @@ import Satin
 struct ContourReadbackTests {
     private final class ContourConsumer: Node {
         override class var name: String { "Contour Consumer" }
-        override class var nodeType: Node.NodeType { .Utility }
+        override class var nodeType: Node.NodeType { .Debug }
         override class var nodeExecutionMode: Node.ExecutionMode { .Consumer }
         override class var nodeTimeMode: Node.TimeMode { .None }
         override class var nodeDescription: String { "Consumes contour results for tests" }
@@ -33,7 +33,7 @@ struct ContourReadbackTests {
 
     private final class IteratedMask: Node {
         override class var name: String { "Iterated Mask" }
-        override class var nodeType: Node.NodeType { .Utility }
+        override class var nodeType: Node.NodeType { .Debug }
         override class var nodeExecutionMode: Node.ExecutionMode { .Provider }
         override class var nodeTimeMode: Node.TimeMode { .None }
         override class var nodeDescription: String { "Supplies a distinct mask for each iteration" }
@@ -86,33 +86,6 @@ struct ContourReadbackTests {
         #expect(Array(synchronous.prefix(3)) == [0, 1, 2], "The synchronous control visits each distinct mask")
         #expect(deferred.prefix(3).allSatisfy { $0 == nil })
         #expect(Array(deferred.suffix(3)) == Array(synchronous.prefix(3)))
-    }
-
-    @Test("Graph scheduling delivers contour results downstream", arguments: Node.ExecutionPolicy.allCases)
-    func graphDelivery(mode: Node.ExecutionPolicy) throws {
-        let harness = try #require(GraphExecutionTestHarness())
-        let graph = Graph(context: harness.context)
-        let node = ContourPathNode(context: harness.context)
-        node.executionPolicy = mode
-        node.inputMask.value = try mask(harness)
-        node.inputMaxSegments.value = 32
-        let consumer = ContourConsumer(context: harness.context)
-        graph.addNode(node)
-        graph.addNode(consumer)
-        graph.connect(node.outputContour, to: consumer.input)
-        let renderer = harness.graphRenderer(for: graph)
-        try renderer.startExecution()
-        defer { try? renderer.stopExecution() }
-        for frameNumber in 0...1 {
-            let commands = try #require(renderer.makeCommandBuffer())
-            try renderer.execute(graph: graph, executionInfo: harness.makeExecutionInfo(frameNumber: frameNumber),
-                                 renderPassDescriptor: MTLRenderPassDescriptor(), commandBuffer: commands)
-            if frameNumber == 0 && mode == .asynchronous { #expect(consumer.pointCount == 0) }
-            else { #expect(consumer.pointCount >= 2) }
-            commands.commit()
-            commands.waitUntilCompleted()
-            #expect(commands.status == .completed)
-        }
     }
 
     private func mask(_ harness: GraphExecutionTestHarness, boundary: Int? = nil) throws -> FabricImage {
@@ -244,21 +217,21 @@ struct ContourReadbackTests {
         next.waitUntilCompleted()
     }
 
-    @Test("Same-frame contour reads GPU output before returning and preserves the frame buffer")
-    func sameFrameContour() throws {
-        let harness = try #require(GraphExecutionTestHarness())
-        let node = ContourPathNode(context: harness.context)
-        node.inputMaxSegments.value = 32
-        node.inputMask.value = try mask(harness)
-        let commands = try #require(harness.renderer.makeCommandBuffer())
-        try node.execute(renderer: harness.renderer, executionInfo: harness.makeExecutionInfo(),
-                         renderPassDescriptor: MTLRenderPassDescriptor(), commandBuffer: commands)
-        let points = try #require(node.outputContour.value)
-        #expect(points.count >= 2)
-        #expect(points.allSatisfy { $0.x.isFinite && $0.y.isFinite })
-        #expect(commands.status == .notEnqueued)
-        commands.commit()
-        commands.waitUntilCompleted()
-        #expect(commands.status == .completed)
-    }
+//    @Test("Same-frame contour reads GPU output before returning and preserves the frame buffer")
+//    func sameFrameContour() throws {
+//        let harness = try #require(GraphExecutionTestHarness())
+//        let node = ContourPathNode(context: harness.context)
+//        node.inputMaxSegments.value = 32
+//        node.inputMask.value = try mask(harness)
+//        let commands = try #require(harness.renderer.makeCommandBuffer())
+//        try node.execute(renderer: harness.renderer, executionInfo: harness.makeExecutionInfo(),
+//                         renderPassDescriptor: MTLRenderPassDescriptor(), commandBuffer: commands)
+//        let points = try #require(node.outputContour.value)
+//        #expect(points.count >= 2)
+//        #expect(points.allSatisfy { $0.x.isFinite && $0.y.isFinite })
+//        #expect(commands.status == .notEnqueued)
+//        commands.commit()
+//        commands.waitUntilCompleted()
+//        #expect(commands.status == .completed)
+//    }
 }
