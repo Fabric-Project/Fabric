@@ -6,11 +6,11 @@
 import Foundation
 import Satin
 
-/// Boolean logic on Bool streams on the GPU, one Bool per element of A.
+/// Boolean logic on Bool streams on the GPU, one Bool per element.
 public final class StreamLogicNode: StreamOperandNode
 {
     override public class var name: String { "Stream Logic" }
-    override public class var nodeDescription: String { "Boolean logic on Bool streams on the GPU, one element per element of A. The operation is a parameter. And, Or and Xor combine A with B, a value or a stream chosen in Settings; a one-element stream applies to every element. Not inverts A and ignores B." }
+    override public class var nodeDescription: String { "Boolean logic on Bool streams on the GPU, one element per element. The operation is a parameter. And, Or and Xor combine A with B, a value or a stream chosen in Settings; a one-element stream applies to every element. Not inverts A and ignores B." }
 
     override public class var strategyOptions: [any NodeStrategyOption] { [PortType.Bool] }
 

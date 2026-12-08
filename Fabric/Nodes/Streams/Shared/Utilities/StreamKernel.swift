@@ -96,7 +96,7 @@ enum StreamKernel
         uint offset;
         uint scalar;
         uint hasGPUCount;
-        uint reserved0;
+        uint isWired;
         uint reserved1;
         uint reserved2;
     };
@@ -123,6 +123,35 @@ enum StreamKernel
             return ((device const int *)(data + layout.offset + id * layout.stride))[0];
         }
     };
+
+    // GPUStreamCount.combined on the GPU, for counts only the GPU knows: streams read together,
+    // element by element, give the longest count; a shorter stream repeats its last element. A
+    // one-element stream applies to every element, so it sets the count only when every stream has
+    // one element. Unwired streams take no part, and nothing wired gives no elements.
+    struct FabricCountRule {
+        uint count = 0u;
+        bool isWired = false;
+        bool hasCount = false;
+
+        void add(thread const FabricStreamData &stream) {
+            if (stream.layout.isWired == 0) { return; }
+            isWired = true;
+            const uint streamCount = stream.count();
+            if (streamCount == 1u) { return; }
+            count = hasCount ? max(count, streamCount) : streamCount;
+            hasCount = true;
+        }
+
+        uint result() const { return !isWired ? 0u : (hasCount ? count : 1u); }
+    };
+
+    // Element `id` of a stream read alongside longer ones: past its end it repeats its last
+    // element, and an empty stream reads as zero.
+    template <typename Stream>
+    auto fabricRepeatLast(thread const Stream &stream, uint id) -> decltype(stream.read(0)) {
+        const uint count = stream.count();
+        return stream.read(count > 0 ? min(id, count - 1) : 0u);
+    }
 
     struct FabricFloatStream {
         FabricStreamData stream;
@@ -229,7 +258,8 @@ enum StreamKernel
         var offset: UInt32
         var scalar: UInt32
         var hasGPUCount: UInt32
-        var reserved0: UInt32 = 0
+        /// Nonzero for a stream that is wired, zero for the placeholder an unwired input binds.
+        var isWired: UInt32 = 0
         var reserved1: UInt32 = 0
         var reserved2: UInt32 = 0
     }
@@ -304,11 +334,11 @@ enum StreamKernel
             case .known(let count):
                 encoder.setBuffer(placeholder, offset: 0, index: firstBuffer + 2 * index + 1)
                 layouts.append(Layout(capacity: UInt32(count), stride: UInt32(layout.byteStride), offset: UInt32(layout.byteOffset),
-                                      scalar: scalar, hasGPUCount: 0))
+                                      scalar: scalar, hasGPUCount: 0, isWired: 1))
             case let .gpu(arguments, capacity):
                 encoder.setBuffer(arguments.buffer, offset: arguments.offset, index: firstBuffer + 2 * index + 1)
                 layouts.append(Layout(capacity: UInt32(capacity), stride: UInt32(layout.byteStride), offset: UInt32(layout.byteOffset),
-                                      scalar: scalar, hasGPUCount: 1))
+                                      scalar: scalar, hasGPUCount: 1, isWired: 1))
             }
         }
         layouts.withUnsafeBytes { bytes in

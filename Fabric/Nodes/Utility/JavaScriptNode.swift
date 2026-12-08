@@ -161,8 +161,8 @@ private protocol JavaScriptOpaqueValueBoxing
     var handleID: String { String(ObjectIdentifier(geometry).hashValue) }
     var vertexCount: Int { geometry.vertexCount }
     var indexCount: Int { geometry.indexCount }
-    var boundsMin: [Double] { [Double(geometry.bounds.min.x), Double(geometry.bounds.min.y), Double(geometry.bounds.min.z)] }
-    var boundsMax: [Double] { [Double(geometry.bounds.max.x), Double(geometry.bounds.max.y), Double(geometry.bounds.max.z)] }
+    var boundsMin: [Double] { geometry.bounds.map { [Double($0.min.x), Double($0.min.y), Double($0.min.z)] } ?? [] }
+    var boundsMax: [Double] { geometry.bounds.map { [Double($0.max.x), Double($0.max.y), Double($0.max.z)] } ?? [] }
     var boxedPortValue: PortValue { .Geometry(geometry) }
 }
 

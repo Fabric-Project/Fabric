@@ -59,37 +59,36 @@ enum StreamGatherKernel
         // Packed as Points and streams publish them: three components take four's room.
         let outputStride = layout.components == 3 ? layout.scalar.byteSize * 4 : layout.elementSize
         let outputLayout = AttributeLayout(scalar: layout.scalar, components: layout.components, byteOffset: 0, byteStride: outputStride)
-        let buffer = try allocator.makeBuffer(length: max(capacity, 1) * outputStride, memoryClass: .gpuOnly, label: label)
+        // Nothing reads an empty attribute, so it wraps the input's buffer rather than a new one.
+        guard capacity > 0 else { return PublishedAttribute(adopting: input.buffer, layout: outputLayout, count: 0) }
+        let buffer = try allocator.makeBuffer(length: capacity * outputStride, memoryClass: .gpuOnly, label: label)
 
-        if capacity > 0
+        var uniforms = Uniforms(capacity: UInt32(capacity), elementSize: UInt32(layout.elementSize),
+                                inputStride: UInt32(layout.byteStride), inputOffset: UInt32(layout.byteOffset),
+                                inputCapacity: UInt32(inputCount.capacity), inputHasGPUCount: 0, outputStride: UInt32(outputStride),
+                                mode: mode.rawValue, offset: Int32(clamping: offset),
+                                indexStride: UInt32(indices?.attribute.layout.byteStride ?? 4),
+                                indexOffset: UInt32(indices?.attribute.layout.byteOffset ?? 0))
+        var liveCount: PointsDrawArguments?
+        if case let .gpu(arguments, _) = inputCount
         {
-            var uniforms = Uniforms(capacity: UInt32(capacity), elementSize: UInt32(layout.elementSize),
-                                    inputStride: UInt32(layout.byteStride), inputOffset: UInt32(layout.byteOffset),
-                                    inputCapacity: UInt32(inputCount.capacity), inputHasGPUCount: 0, outputStride: UInt32(outputStride),
-                                    mode: mode.rawValue, offset: Int32(clamping: offset),
-                                    indexStride: UInt32(indices?.attribute.layout.byteStride ?? 4),
-                                    indexOffset: UInt32(indices?.attribute.layout.byteOffset ?? 0))
-            var liveCount: PointsDrawArguments?
-            if case let .gpu(arguments, _) = inputCount
-            {
-                liveCount = arguments
-                uniforms.inputHasGPUCount = 1
-            }
-            guard let encoder = commandBuffer.makeComputeCommandEncoder() else
-            {
-                throw FabricError(.execution(.gpu), severity: .recoverable, message: "Unable to encode \(label)")
-            }
-            encoder.label = label
-            encoder.setComputePipelineState(pipeline)
-            encoder.setBuffer(input.buffer, offset: 0, index: 0)
-            encoder.setBuffer(buffer, offset: 0, index: 1)
-            encoder.setBytes(&uniforms, length: MemoryLayout<Uniforms>.stride, index: 2)
-            // Unused inputs are bound to the input, which the kernel never reads as them.
-            encoder.setBuffer(liveCount?.buffer ?? input.buffer, offset: liveCount?.offset ?? 0, index: 3)
-            encoder.setBuffer(indices?.attribute.buffer ?? input.buffer, offset: 0, index: 4)
-            BaseGPUPointsNode.dispatchPerPoint(encoder, pipeline: pipeline, count: capacity)
-            encoder.endEncoding()
+            liveCount = arguments
+            uniforms.inputHasGPUCount = 1
         }
+        guard let encoder = commandBuffer.makeComputeCommandEncoder() else
+        {
+            throw FabricError(.execution(.gpu), severity: .recoverable, message: "Unable to encode \(label)")
+        }
+        encoder.label = label
+        encoder.setComputePipelineState(pipeline)
+        encoder.setBuffer(input.buffer, offset: 0, index: 0)
+        encoder.setBuffer(buffer, offset: 0, index: 1)
+        encoder.setBytes(&uniforms, length: MemoryLayout<Uniforms>.stride, index: 2)
+        // Unused inputs are bound to the input, which the kernel never reads as them.
+        encoder.setBuffer(liveCount?.buffer ?? input.buffer, offset: liveCount?.offset ?? 0, index: 3)
+        encoder.setBuffer(indices?.attribute.buffer ?? input.buffer, offset: 0, index: 4)
+        BaseGPUPointsNode.dispatchPerPoint(encoder, pipeline: pipeline, count: capacity)
+        encoder.endEncoding()
         return PublishedAttribute(adopting: buffer, layout: outputLayout, count: capacity)
     }
 

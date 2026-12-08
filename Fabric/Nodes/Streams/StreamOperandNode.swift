@@ -53,7 +53,7 @@ open class StreamOperandNode: StrategyNode
     /// Result's element type for `strategy`.
     open func resultType(for strategy: PortType) -> PortType { strategy }
 
-    open var resultDescription: String { "One element per element of A" }
+    open var resultDescription: String { "One element per element" }
 
     /// Metal statements that assign `value`, of `resultType`'s Metal type, from `primaryKey` and
     /// each operand's key, already read for this element, for `operation`, "" for a node with none.
@@ -110,12 +110,14 @@ open class StreamOperandNode: StrategyNode
     // Resolved when the ports change, so execution looks up nothing.
     private var resolvedPrimary: (any GPUStreamPort)?
     private var resolvedStreams: [(any GPUStreamPort)?] = []
+    /// The names of `resolvedStreams`, in order, for a count status.
+    private var resolvedStreamNames: [String] = []
     private var resolvedValues: [(index: Int, port: Port, type: PortType)] = []
     private var resolvedOutput: (any GPUStreamPort)?
     private var resolvedOperation: ParameterPort<String>?
     private var resolvedToggles: [ParameterPort<Bool>?] = []
 
-    private static let functionNames = ["streamOperationKernel", "streamOperandCount"]
+    private static let functionNames = [StreamOperationKernel.functionName, StreamOperationKernel.countFunctionName]
     private static let operationPortName = "inputOperation"
 
     // MARK: Init and settings
@@ -272,6 +274,7 @@ open class StreamOperandNode: StrategyNode
 
         let primary: Port? = findPort(named: primaryPortName)
         resolvedPrimary = primary as? any GPUStreamPort
+        resolvedStreamNames = operands.filter { source(of: $0.key) == .stream }.map(\.name)
         resolvedStreams = operands.filter { source(of: $0.key) == .stream }.map { operand in
             let port: Port? = findPort(named: Self.streamPortName(operand.key))
             return port as? any GPUStreamPort
@@ -362,6 +365,12 @@ open class StreamOperandNode: StrategyNode
         return port.snapshotValue()
     }
 
+    /// A stream input's name: A's at index 0, then each operand stream's, as the count rule numbers them.
+    private func streamName(at index: Int) -> String
+    {
+        index == 0 ? primaryName : resolvedStreamNames[index - 1]
+    }
+
     private func setCountStatus(_ status: NodeStatus?)
     {
         guard status != countStatus else { return }
@@ -393,10 +402,9 @@ open class StreamOperandNode: StrategyNode
             + streamOperands.map { StreamKernelField(name: $0.key, elementType: $0.valueType) }
         let reads = operands.enumerated().map { index, operand -> String in
             let type = StreamKernel.metalType(operand.valueType)
-            if source(of: operand.key) == .stream { return "    const \(type) \(operand.key) = fabricBroadcast(inputs.\(operand.key), id);" }
+            if source(of: operand.key) == .stream { return "    const \(type) \(operand.key) = fabricRepeatLast(inputs.\(operand.key), id);" }
             return "    const \(type) \(operand.key) = \(Self.uniformExpression("uniforms.values[\(index)]", as: operand.valueType));"
         }.joined(separator: "\n")
-        let checks = streamOperands.map { "    valid = valid && (inputs.\($0.key).count() == 1 || inputs.\($0.key).count() == live);" }.joined(separator: "\n")
 
         let uniforms = """
         struct StreamOperationUniforms {
@@ -408,31 +416,10 @@ open class StreamOperandNode: StrategyNode
         };
         """
         let helpers = """
-        template <typename Stream>
-        auto fabricBroadcast(thread const Stream &stream, uint id) -> decltype(stream.read(0)) {
-            return stream.count() == 1 ? stream.read(0) : stream.read(id);
-        }
-
         \(kernelHelpers(for: strategy))
 
-        // MTLDrawPrimitivesIndirectArguments: A's count when every operand stream has one element or
-        // A's count, else none.
-        kernel void streamOperandCount(constant StreamOperationUniforms &uniforms [[buffer(0)]],
-            device uint *record [[buffer(1)]],
-        \(StreamKernel.inputParameters(fields, firstBuffer: 2))
-            uint id [[thread_position_in_grid]]) {
-        \(StreamKernel.inputsInitializer(structName: "StreamOperationInputs", fields: fields))
-            if (id != 0) { return; }
-            const uint live = inputs.\(primaryKey).count();
-            bool valid = true;
-        \(checks)
-            record[0] = valid ? live : 0u;
-            record[1] = 1u;
-            record[2] = 0u;
-            record[3] = 0u;
-        }
         """
-        let primaryRead = "    const \(StreamKernel.metalType(primaryType(for: strategy))) \(primaryKey) = inputs.\(primaryKey).read(id);"
+        let primaryRead = "    const \(StreamKernel.metalType(primaryType(for: strategy))) \(primaryKey) = fabricRepeatLast(inputs.\(primaryKey), id);"
         let toggleReads = Self.toggles.enumerated().map { index, toggle in
             "    const bool \(toggle.key) = (uniforms.toggles & \(1 << index)u) != 0u;"
         }.joined(separator: "\n")
@@ -522,41 +509,33 @@ open class StreamOperandNode: StrategyNode
         }
         let streams = resolvedStreams.map { $0?.currentStream }
 
-        // Known counts are checked here; a count a GPU pass wrote, on the GPU.
-        var countError: String?
-        var needsGPUCount = false
-        if case .gpu = primary.count { needsGPUCount = true }
-        for stream in streams
+        // A and every operand stream are read together, by one rule whichever is wired first: the
+        // longest sets the count, and a shorter one repeats its last element. Known counts are
+        // combined here; counts only the GPU can tell, on the GPU.
+        let isMissingStream = streams.contains(where: { $0 == nil })
+        let combined = GPUStreamCount.combined([primary.count] + streams.map { $0?.count })
+        if isMissingStream
         {
-            guard let stream else
-            {
-                countError = "Connect every operand stream, or set its source to Value"
-                continue
-            }
-            switch (primary.count, stream.count)
-            {
-            case (.known(let primaryCount), .known(let operandCount)):
-                if operandCount != 1, operandCount != primaryCount
-                {
-                    countError = "Each operand stream must have one element or as many as \(primaryName)"
-                }
-            default:
-                needsGPUCount = true
-            }
+            setCountStatus(.error("Connect every operand stream, or set its source to Value"))
         }
-        setCountStatus(countError.map { .error($0) })
-        let count: GPUStreamCount = countError == nil ? primary.count : .known(0)
+        else
+        {
+            setCountStatus(combined?.difference.map {
+                .warning($0.warning(shorterName: streamName(at: $0.shorter), longerName: streamName(at: $0.longer)))
+            })
+        }
+        let capacity = isMissingStream ? 0 : combined?.capacity ?? 0
+        let needsGPUCount = combined != nil && combined?.count == nil
 
         let storage = StreamKernel.outputStorage(resultType(for: elementType))
         let layout = AttributeLayout(scalar: storage.scalar, components: storage.components, byteOffset: 0, byteStride: storage.byteStride)
-        guard count.capacity > 0 else
+        guard capacity > 0 else
         {
             if emptyAttribute?.layout != layout { emptyAttribute = PublishedAttribute(adopting: placeholder, layout: layout, count: 0) }
             if let emptyAttribute { try output.sendStream(attribute: emptyAttribute, count: .known(0)) }
             return
         }
 
-        let capacity = count.capacity
         let allocator = context.gpuAllocator
         let buffer = try allocator.makeBuffer(length: capacity * storage.byteStride, memoryClass: .gpuOnly, label: Self.name)
         var record: MTLBuffer?
@@ -593,7 +572,19 @@ open class StreamOperandNode: StrategyNode
         BaseGPUPointsNode.dispatchPerPoint(encoder, pipeline: pipelines[0], count: capacity)
         encoder.endEncoding()
 
-        let outputCount: GPUStreamCount = try record.map { .gpu(try PointsDrawArguments(buffer: $0, offset: 0), capacity: capacity) } ?? .known(capacity)
+        let outputCount: GPUStreamCount
+        if let record
+        {
+            outputCount = .gpu(try PointsDrawArguments(buffer: record, offset: 0), capacity: capacity)
+        }
+        else if let agreed = combined?.count
+        {
+            outputCount = agreed
+        }
+        else
+        {
+            outputCount = .known(capacity)
+        }
         try output.sendStream(attribute: PublishedAttribute(adopting: buffer, layout: layout, count: capacity), count: outputCount)
     }
 

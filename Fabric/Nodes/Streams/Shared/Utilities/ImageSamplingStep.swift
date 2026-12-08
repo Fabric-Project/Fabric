@@ -8,7 +8,7 @@ enum ImageSamplingStep
 
     static func parameter(defaultValue: Int, description: String) -> IntParameter
     {
-        IntParameter("Step", defaultValue, 1, maximum, .slider, description)
+        IntParameter("Step", defaultValue, 1, maximum, .inputfield, description)
     }
 
     static func clamped(_ value: Int) -> Int

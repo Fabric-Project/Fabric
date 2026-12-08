@@ -95,4 +95,30 @@ struct PairwiseDistanceStreamTests
         try #require(node.findPort(named: "inputB") as NodePort<GPUStream<Float>>?).value = try stream(ContiguousArray<Float>([2]), harness)
         #expect(close(try distances(node, metric: .euclidean, in: graph, harness), [1, 4, 3]))
     }
+
+    @Test("A one-element A applies to every element of B, as a one-element B does to A")
+    func oneElementA() throws
+    {
+        guard let harness = GraphExecutionTestHarness(renderWidth: 16, renderHeight: 16) else { return }
+        let graph = Graph(context: harness.context)
+        let node = StreamPairwiseDistanceNode(context: harness.context, strategy: PortType.Float)
+        graph.addNode(node)
+        try #require(node.findPort(named: "inputA") as NodePort<GPUStream<Float>>?).value = try stream(ContiguousArray<Float>([2]), harness)
+        try #require(node.findPort(named: "inputB") as NodePort<GPUStream<Float>>?).value = try stream(ContiguousArray<Float>([1, -2, 5]), harness)
+        #expect(close(try distances(node, metric: .euclidean, in: graph, harness), [1, 4, 3]))
+        #expect(node.deriveStatuses().isEmpty)
+    }
+
+    @Test("A shorter B repeats its last element, with a warning")
+    func shorterRepeatsLast() throws
+    {
+        guard let harness = GraphExecutionTestHarness(renderWidth: 16, renderHeight: 16) else { return }
+        let graph = Graph(context: harness.context)
+        let node = StreamPairwiseDistanceNode(context: harness.context, strategy: PortType.Float)
+        graph.addNode(node)
+        try #require(node.findPort(named: "inputA") as NodePort<GPUStream<Float>>?).value = try stream(ContiguousArray<Float>([1, 2, 3]), harness)
+        try #require(node.findPort(named: "inputB") as NodePort<GPUStream<Float>>?).value = try stream(ContiguousArray<Float>([1, 2]), harness)
+        #expect(close(try distances(node, metric: .euclidean, in: graph, harness), [0, 0, 1]))
+        #expect(node.deriveStatuses().contains { if case .warning = $0 { return true } else { return false } })
+    }
 }

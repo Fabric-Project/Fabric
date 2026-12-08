@@ -104,7 +104,7 @@ struct StreamsPointsTests
         let colors = try PublishedAttribute.publishing(ContiguousArray([simd_float4(1, 0, 0, 1), simd_float4(0, 1, 0, 1)]), scalar: .float32,
                                                        components: 4, allocator: harness.context.gpuAllocator)
         let arguments = try #require(harness.context.device.makeBuffer(length: 16, options: .storageModeShared))
-        let points = try Satin.Points(attributes: [(.position, positions), (.color, colors)], bounds: .unknown,
+        let points = try Satin.Points(attributes: [(.position, positions), (.color, colors)], bounds: nil,
                                       drawArguments: try PointsDrawArguments(buffer: arguments, offset: 0))
 
         let node = DecomposePointsNode(context: harness.context, settings: PointsSettings(
@@ -129,7 +129,7 @@ struct StreamsPointsTests
                                                           components: 3, allocator: harness.context.gpuAllocator)
         let age = try PublishedAttribute.publishing(ContiguousArray([simd_float3(1, 2, 3)]), scalar: .float32,
                                                     components: 3, allocator: harness.context.gpuAllocator)
-        let points = try Satin.Points(attributes: [(.position, positions), (.custom("age"), age)], bounds: .unknown)
+        let points = try Satin.Points(attributes: [(.position, positions), (.custom("age"), age)], bounds: nil)
 
         let node = DecomposePointsNode(context: harness.context, settings: PointsSettings(
             hasNormals: false, hasColors: false, hasSizes: false, hasTexcoords: false, hasScales: false, hasRotations: false,
@@ -182,7 +182,7 @@ struct StreamsPointsTests
         let harmonics = PublishedAttribute(adopting: harmonicsBuffer,
                                            layout: AttributeLayout(scalar: .float16, components: 9, byteOffset: 0, byteStride: 18), count: 2)
         let original = try Satin.Points(attributes: [(.position, positions), (.scale, scales), (.rotation, rotations), (.sh, harmonics)],
-                                        bounds: .unknown)
+                                        bounds: nil)
 
         let settings = PointsSettings(hasNormals: false, hasColors: false, hasSizes: false, hasTexcoords: false, hasScales: true, hasRotations: true,
                                       customAttributes: [])

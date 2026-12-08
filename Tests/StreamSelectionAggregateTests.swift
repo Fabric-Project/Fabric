@@ -107,16 +107,28 @@ struct StreamSelectionAggregateTests
         #expect(try readBack(compare, as: Bool.self, type: .Bool, harness) == [false, false, true, true])
     }
 
-    @Test("A B stream of another count than A gives an empty stream and an error")
-    func mismatchedCountIsEmpty() throws
+    @Test("A shorter B stream repeats its last element, with a warning")
+    func shorterOperandRepeatsLast() throws
     {
         guard let harness = GraphExecutionTestHarness(renderWidth: 16, renderHeight: 16) else { return }
         let compare = StreamCompareNode(context: harness.context, settings: StreamOperandSettings(strategy: PortType.Float.rawValue, sources: ["b": .stream]))
         compare.operation = StreamCompareNode.lessThan
         try set(compare, "inputA", [1, 2, 3] as ContiguousArray<Float>, harness)
-        try set(compare, "inputB", [1, 2] as ContiguousArray<Float>, harness)
-        #expect(try readBack(compare, as: Bool.self, type: .Bool, harness) == [])
-        #expect(compare.deriveStatuses().contains { if case .error = $0 { return true } else { return false } })
+        try set(compare, "inputB", [2, 3] as ContiguousArray<Float>, harness)
+        #expect(try readBack(compare, as: Bool.self, type: .Bool, harness) == [true, true, false])
+        #expect(compare.deriveStatuses().contains { if case .warning = $0 { return true } else { return false } })
+    }
+
+    @Test("A one-element A applies to every element of a longer B, as a one-element B does to A")
+    func oneElementAApplies() throws
+    {
+        guard let harness = GraphExecutionTestHarness(renderWidth: 16, renderHeight: 16) else { return }
+        let compare = StreamCompareNode(context: harness.context, settings: StreamOperandSettings(strategy: PortType.Float.rawValue, sources: ["b": .stream]))
+        compare.operation = StreamCompareNode.lessThan
+        try set(compare, "inputA", [2] as ContiguousArray<Float>, harness)
+        try set(compare, "inputB", [1, 2, 3] as ContiguousArray<Float>, harness)
+        #expect(try readBack(compare, as: Bool.self, type: .Bool, harness) == [false, false, true])
+        #expect(compare.deriveStatuses().isEmpty)
     }
 
     @Test("Stream Logic combines Bool streams, and Not ignores B")
@@ -349,6 +361,21 @@ struct StreamSelectionAggregateTests
         #expect(try readBack(empty, as: Float.self, type: .Float, harness) == [0, 0])
     }
 
+    @Test("Stream Interpolate with Position and no Source sends nothing and says so; with nothing wired it rests")
+    func interpolateMissingSource() throws
+    {
+        guard let harness = GraphExecutionTestHarness(renderWidth: 16, renderHeight: 16) else { return }
+        let resting = StreamInterpolateNode(context: harness.context, strategy: PortType.Float)
+        try harness.execute(resting)
+        #expect(resting.deriveStatuses().isEmpty)
+
+        let noSource = StreamInterpolateNode(context: harness.context, strategy: PortType.Float)
+        try set(noSource, "inputPosition", [0, 0.5] as ContiguousArray<Float>, harness)
+        try harness.execute(noSource)
+        #expect((noSource.findPort(named: "outputStream") as NodePort<GPUStream<Float>>?)?.value == nil)
+        #expect(noSource.deriveStatuses().contains { if case .warning = $0 { return true } else { return false } })
+    }
+
     // MARK: Reduce, Scan, Bounds
 
     @Test("Stream Reduce sums, finds the least and greatest, and averages, across blocks")
@@ -493,18 +520,18 @@ struct StreamSelectionAggregateTests
         }
     }
 
-    @Test("A B stream whose count differs from A's GPU-written count gives no elements, checked on the GPU")
-    func gpuCountMismatch() throws
+    @Test("Against A's GPU-written count, a longer B sets the count on the GPU and A repeats its last element")
+    func gpuCountLongestWins() throws
     {
         guard let harness = GraphExecutionTestHarness(renderWidth: 16, renderHeight: 16) else { return }
         let (compact, kept) = try compacted([1, 2, 3, 4], keep: [true, false, true, false], harness)
         let compare = StreamCompareNode(context: harness.context, settings: StreamOperandSettings(strategy: PortType.Float.rawValue, sources: ["b": .stream]))
         compare.operation = StreamCompareNode.lessThan
-        // Three elements against A's two live ones.
+        // Three elements against A's two live ones, 1 and 3: A reads 1, 3, 3.
         try set(compare, "inputB", [5, 5, 5] as ContiguousArray<Float>, harness)
         let compareA: Fabric.Port = try #require(compare.findPort(named: "inputA"))
         let result: Fabric.Port = try #require(compare.findPort(named: "outputStream"))
-        #expect(try readBack(result, nodes: [compact, compare], as: Bool.self, type: .Bool, harness, wiring: [(kept, compareA)]) == [])
+        #expect(try readBack(result, nodes: [compact, compare], as: Bool.self, type: .Bool, harness, wiring: [(kept, compareA)]) == [true, true, true])
 
         let (matchingCompact, matchingKept) = try compacted([1, 2, 3, 4], keep: [true, false, true, false], harness)
         let matching = StreamCompareNode(context: harness.context, settings: StreamOperandSettings(strategy: PortType.Float.rawValue, sources: ["b": .stream]))

@@ -42,6 +42,110 @@ public enum GPUStreamCount: Equatable
             return false
         }
     }
+
+    /// What reading several streams together, element by element, gives.
+    public struct Combined: Equatable
+    {
+        /// The count, when the CPU can tell it: the longest known count, or the one GPU record every
+        /// stream longer than one element shares. Nil when only the GPU can tell: a kernel then takes
+        /// the longest by the same rule (`FabricCountRule`).
+        public let count: GPUStreamCount?
+        /// The most elements reading them together can give.
+        public let capacity: Int
+        /// Two known counts that differ, neither of one element: the shorter repeats its last
+        /// element, which is allowed and worth a warning.
+        public let difference: Difference?
+
+        init(count: GPUStreamCount?, capacity: Int, difference: Difference?)
+        {
+            self.count = count
+            self.capacity = capacity
+            self.difference = difference
+        }
+
+        /// One stream's count, read alone.
+        init(_ count: GPUStreamCount)
+        {
+            self.init(count: count, capacity: count.capacity, difference: nil)
+        }
+
+        /// A shorter stream read alongside a longer one.
+        public struct Difference: Equatable
+        {
+            /// The positions, among the counts combined, of the shortest and the longest stream.
+            public let shorter: Int
+            public let longer: Int
+            /// An empty stream has no last element: its default applies, as when it is unwired.
+            public let shorterIsEmpty: Bool
+
+            /// What the warning says, given the two streams' names.
+            public func warning(shorterName: String, longerName: String) -> String
+            {
+                shorterIsEmpty
+                    ? "\(shorterName) is empty, so its default applies alongside \(longerName)"
+                    : "\(shorterName) is shorter than \(longerName), so its last element repeats"
+            }
+        }
+    }
+
+    /// The count of streams read together, element by element, whichever is wired first: the longest
+    /// stream sets it, a shorter one repeats its last element, and an empty one reads as zero. A
+    /// one-element stream applies to every element, so it sets the count only when every stream has
+    /// one element. Nil counts are unwired inputs and take no part; nil when none is wired.
+    ///
+    /// Known counts are compared here. Counts the GPU wrote are the same when they read the same
+    /// record; otherwise only the GPU can tell the longest, and `count` is nil, with a capacity as
+    /// large as the largest of them could be.
+    public static func combined(_ counts: [GPUStreamCount?]) -> Combined?
+    {
+        var isWired = false
+        var longestKnown: (index: Int, count: Int)?
+        var shortestKnown: (index: Int, count: Int)?
+        var firstGPU: GPUStreamCount?
+        var gpuCountsDiffer = false
+        var capacity = 0
+        for (index, count) in counts.enumerated()
+        {
+            guard let count else { continue }
+            isWired = true
+            if count == .known(1) { continue }
+            capacity = Swift.max(capacity, count.capacity)
+            switch count
+            {
+            case .known(let elements):
+                if longestKnown.map({ elements > $0.count }) ?? true { longestKnown = (index, elements) }
+                if shortestKnown.map({ elements < $0.count }) ?? true { shortestKnown = (index, elements) }
+            case .gpu:
+                if let firstGPU
+                {
+                    if count != firstGPU { gpuCountsDiffer = true }
+                }
+                else
+                {
+                    firstGPU = count
+                }
+            }
+        }
+        guard isWired else { return nil }
+
+        var difference: Combined.Difference?
+        if let longestKnown, let shortestKnown, shortestKnown.count < longestKnown.count
+        {
+            difference = Combined.Difference(shorter: shortestKnown.index, longer: longestKnown.index,
+                                             shorterIsEmpty: shortestKnown.count == 0)
+        }
+
+        guard let firstGPU else
+        {
+            let count = GPUStreamCount.known(longestKnown?.count ?? 1)
+            return Combined(count: count, capacity: count.capacity, difference: difference)
+        }
+        if gpuCountsDiffer || longestKnown != nil
+        {
+            return Combined(count: nil, capacity: capacity, difference: difference)
+        }
+        return Combined(count: firstGPU, capacity: firstGPU.capacity, difference: difference)
+    }
 }
 
 /// A value a stream can carry: its logical type on ports and in kernels, and the storage it allows.

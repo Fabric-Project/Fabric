@@ -19,8 +19,8 @@ public struct PointsCustomAttribute: Codable, Equatable, Hashable, Sendable
         self.components = components
     }
 
-    /// `attributes` as Points can take them: named, unique, one to four components, no more than
-    /// there are custom slots, and, when `requiringIdentifiers`, named as shader identifiers.
+    /// `attributes` as Points can take them: named, unique ignoring case, one to four components, no
+    /// more than there are custom slots, and, when `requiringIdentifiers`, named as shader identifiers.
     static func normalized(_ attributes: [PointsCustomAttribute], requiringIdentifiers: Bool) -> [PointsCustomAttribute]
     {
         var seenNames = Set<String>()
@@ -30,7 +30,7 @@ public struct PointsCustomAttribute: Codable, Equatable, Hashable, Sendable
             let name = attribute.name.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !name.isEmpty,
                   !requiringIdentifiers || isIdentifier(name),
-                  seenNames.insert(name).inserted,
+                  seenNames.insert(name.lowercased()).inserted,
                   result.count < AttributeName.customIndices.count
             else { continue }
             result.append(PointsCustomAttribute(name: name, components: min(max(attribute.components, 1), 4)))
@@ -38,11 +38,34 @@ public struct PointsCustomAttribute: Codable, Equatable, Hashable, Sendable
         return result
     }
 
-    /// A letter or underscore, then letters, digits or underscores.
+    /// A name a shader can use as a field: Satin's rule, a letter then letters, digits or
+    /// underscores, and not a word Metal reserves.
     static func isIdentifier(_ name: String) -> Bool
     {
-        guard let first = name.unicodeScalars.first, first == "_" || (first.isASCII && first.properties.isAlphabetic) else { return false }
-        return name.unicodeScalars.allSatisfy { $0 == "_" || ($0.isASCII && ($0.properties.isAlphabetic || $0.properties.numericType != nil)) }
+        AttributeBindings.isShaderIdentifier(name) && !AttributeBindings.isReservedWord(name)
+    }
+
+    /// Why `name` can't join `existing`, in words for a settings view, or nil when it can: Satin's
+    /// rule for names that bind together (none twice ignoring case, no Metal reserved word, a free
+    /// slot for each), and, when `requiringIdentifiers`, a shader identifier. An empty name has no
+    /// problem yet.
+    static func problem(adding name: String, to existing: [PointsCustomAttribute], requiringIdentifiers: Bool) -> String?
+    {
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { return nil }
+        do
+        {
+            try AttributeBindings.validate(existing.map { AttributeName.custom($0.name) } + [.custom(name)])
+        }
+        catch
+        {
+            return error.localizedDescription
+        }
+        if requiringIdentifiers && !AttributeBindings.isShaderIdentifier(name)
+        {
+            return "Use letters, digits and underscores, starting with a letter"
+        }
+        return nil
     }
 
     /// The stream this attribute is read as or written from, by its components.

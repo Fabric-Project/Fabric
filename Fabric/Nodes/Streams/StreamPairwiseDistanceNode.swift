@@ -17,7 +17,10 @@ public final class StreamPairwiseDistanceNode: StrategyNode
     override public class var nodeType: Node.NodeType { .Streams }
     override public class var nodeExecutionMode: Node.ExecutionMode { .Processor }
     override public class var nodeTimeMode: Node.TimeMode { .None }
-    override public class var nodeDescription: String { "Computes one distance per element of A on the GPU, to B's element at the same index: Euclidean, Manhattan, or Cosine (one minus the cosine of the angle between them, 0 when either is zero). A shorter B repeats its last element, so a one-element B is a distance to one point; an unwired B is zero. Choose the element type in Settings." }
+    override public class var nodeDescription: String { "Computes the distance between A's and B's elements at each index on the GPU: Euclidean, Manhattan, or Cosine (one minus the cosine of the angle between them, 0 when either is zero). The longer of A and B sets the count: the shorter repeats its last element, so a one-element B is a distance to one point. An empty or unwired input is zero. Choose the element type in Settings." }
+
+    /// A and B, by their position among the counts combined.
+    private static let inputNames = ["A", "B"]
 
     override public class var strategyOptions: [any NodeStrategyOption] { [PortType.Float, PortType.Vector2, PortType.Vector3, PortType.Vector4] }
 
@@ -25,7 +28,7 @@ public final class StreamPairwiseDistanceNode: StrategyNode
     {
         super.registerPorts(context: context) + [
             ("inputMetric", metricParameter("How to measure the distance")),
-            ("outputDistances", NodePort<GPUStream<Float>>(name: "Distances", kind: .Outlet, description: "One distance per element of A")),
+            ("outputDistances", NodePort<GPUStream<Float>>(name: "Distances", kind: .Outlet, description: "One distance per element")),
         ]
     }
 
@@ -39,7 +42,6 @@ public final class StreamPairwiseDistanceNode: StrategyNode
 
     // Resolved when the element type changes, so execution looks up nothing.
     private var resolvedInputs: [(any GPUStreamPort)?] = []
-    private var resolvedA: (any GPUStreamPort)?
 
     private struct PairwiseDistanceUniforms
     {
@@ -64,7 +66,6 @@ public final class StreamPairwiseDistanceNode: StrategyNode
         if reordered.count == ports.count { reorderPorts(reordered) }
 
         resolvedInputs = ["inputA", "inputB"].map { name in let port: Port? = findPort(named: name); return port as? any GPUStreamPort }
-        resolvedA = resolvedInputs.first ?? nil
         if executionState != .disabled { compileKernel() }
     }
 
@@ -87,7 +88,20 @@ public final class StreamPairwiseDistanceNode: StrategyNode
         try super.disableExecution(renderer: renderer)
     }
 
-    override public func deriveStatuses() -> [NodeStatus] { operationKernel.failure.map { [NodeStatus.error($0)] } ?? [] }
+    /// Why the last execution sent nothing, other than a kernel that didn't compile.
+    private var executionStatus: NodeStatus?
+
+    override public func deriveStatuses() -> [NodeStatus]
+    {
+        [operationKernel.failure.map { NodeStatus.error($0) }, executionStatus].compactMap { $0 }
+    }
+
+    private func setExecutionStatus(_ status: NodeStatus?)
+    {
+        guard status != executionStatus else { return }
+        executionStatus = status
+        invalidatePresentation()
+    }
 
     override public func execute(renderer: GraphRenderer,
                                  executionInfo: GraphExecutionInfo,
@@ -99,11 +113,15 @@ public final class StreamPairwiseDistanceNode: StrategyNode
         let inputsChanged = ports.contains { $0.kind == .Inlet && $0.valueDidChange }
         guard kernelJustChanged || inputsChanged else { return }
 
-        guard let count = resolvedA?.currentStream?.count else
+        guard let combined = GPUStreamCount.combined(resolvedInputs.map { $0?.currentStream?.count }) else
         {
+            setExecutionStatus(nil)
             outputDistances.send(nil)
             return
         }
+        setExecutionStatus(combined.difference.map {
+            .warning($0.warning(shorterName: Self.inputNames[$0.shorter], longerName: Self.inputNames[$0.longer]))
+        })
 
         let metric: UInt32
         switch currentMetric(from: inputMetric)
@@ -112,8 +130,8 @@ public final class StreamPairwiseDistanceNode: StrategyNode
         case .manhattan: metric = 1
         case .cosine: metric = 2
         }
-        var uniforms = PairwiseDistanceUniforms(count: UInt32(count.capacity), metric: metric)
-        try operationKernel.encode(uniforms: &uniforms, inputs: resolvedInputs, count: count, outputType: .Float, output: outputDistances,
+        var uniforms = PairwiseDistanceUniforms(count: UInt32(combined.capacity), metric: metric)
+        try operationKernel.encode(uniforms: &uniforms, inputs: resolvedInputs, count: combined, outputType: .Float, output: outputDistances,
                                    label: "Stream Pairwise Distance", commandBuffer: commandBuffer, allocator: context.gpuAllocator)
     }
 

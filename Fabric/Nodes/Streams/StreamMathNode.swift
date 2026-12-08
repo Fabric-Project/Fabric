@@ -11,7 +11,7 @@ import Satin
 public final class StreamMathNode: StreamOperandNode
 {
     override public class var name: String { "Stream Math" }
-    override public class var nodeDescription: String { "Elementwise math on streams on the GPU, one element of Result per element of A, component by component. Multiply Add is A + B × C. Dividing or taking Modulo by 0 gives 0, as Number Math does. The operation is a parameter; only Multiply Add uses C. For one-input functions such as Sine, use Stream Function; to blend A toward B, Stream Blend. B and C are values or streams, chosen in Settings; a stream has one element, applied to every element, or as many as A. To apply a matrix to vectors, use Stream Transform. Choose the element type in Settings." }
+    override public class var nodeDescription: String { "Elementwise math on streams on the GPU, one element of Result per element, component by component. Multiply Add is A + B × C. Dividing or taking Modulo by 0 gives 0, as Number Math does. The operation is a parameter; only Multiply Add uses C. For one-input functions such as Sine, use Stream Function; to blend A toward B, Stream Blend. B and C are values or streams, chosen in Settings; the longest stream, A included, sets the count: a shorter one repeats its last element, so a one-element one applies to every element. To apply a matrix to vectors, use Stream Transform. Choose the element type in Settings." }
 
     override public class var strategyOptions: [any NodeStrategyOption] { [PortType.Float, PortType.Vector2, PortType.Vector3, PortType.Vector4] }
 

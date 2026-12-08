@@ -39,7 +39,7 @@ public class InvertTransformNode : Node
                                  commandBuffer: MTLCommandBuffer)
     throws
     {
-        if self.inputTransform.valueDidChange || self.inputTransform.valueDidChange,
+        if self.inputTransform.valueDidChange,
            let inputTransform = self.inputTransform.value
         {
             self.outputTransform.send( inputTransform.inverse )

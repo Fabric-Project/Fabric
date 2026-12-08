@@ -49,7 +49,7 @@ struct GPUPointsNodeTests
         let input = try Satin.Points(attributes: [
             (.position, try PublishedAttribute.publishing(positions, scalar: .float32, components: 3, allocator: allocator)),
             (.color, color),
-        ], bounds: .of(positions))
+        ], bounds: Bounds(containing: positions))
 
         let node = TransformPointsNode(context: harness.context)
         node.inputPoints.value = input
@@ -60,12 +60,47 @@ struct GPUPointsNodeTests
         #expect(simd_make_float3(movedPositions[0]) == simd_float3(1, 0, 0))
         #expect(simd_make_float3(movedPositions[1]) == simd_float3(2, 2, 3))
         #expect(moved.attribute(.color) === color)
-        guard case let .known(bounds) = moved.bounds else
-        {
-            Issue.record("Known bounds stay known")
-            return
-        }
+        let bounds = try #require(moved.bounds, "Known bounds stay known")
         #expect(bounds.min.x == 1 && bounds.max.x == 2)
+    }
+
+    @Test("Points Transform moves each attribute as its name's transform kind says, from float16 too")
+    func transformMovesEachKind() throws
+    {
+        guard let harness = GraphExecutionTestHarness(renderWidth: 64, renderHeight: 64) else { return }
+        let allocator = harness.context.gpuAllocator
+        // Half bit patterns for (1, 2, 3), so the test needs no Float16 type.
+        let halfPositions: ContiguousArray<SIMD4<UInt16>> = [[0x3C00, 0x4000, 0x4200, 0]]
+        let tangents: ContiguousArray<simd_float4> = [[1, 0, 0, -1]]
+        let rotations: ContiguousArray<simd_float4> = [[0, 0, 0, 1]]
+        let scales: ContiguousArray<simd_float4> = [[1, 2, 3, 0]]
+        let color = try PublishedAttribute.publishing(ContiguousArray<simd_float4>([[1, 0, 0, 1]]), scalar: .float32, components: 4, allocator: allocator)
+        let input = try Satin.Points(attributes: [
+            (.position, try PublishedAttribute.publishing(halfPositions, scalar: .float16, components: 3, allocator: allocator)),
+            (.tangent, try PublishedAttribute.publishing(tangents, scalar: .float32, components: 4, allocator: allocator)),
+            (.rotation, try PublishedAttribute.publishing(rotations, scalar: .float32, components: 4, allocator: allocator)),
+            (.scale, try PublishedAttribute.publishing(scales, scalar: .float32, components: 3, allocator: allocator)),
+            (.color, color),
+        ], bounds: nil)
+
+        // A quarter turn about z, a uniform scale of 2, then a move of 10 along x.
+        let turn = simd_quatf(angle: .pi / 2, axis: [0, 0, 1])
+        let node = TransformPointsNode(context: harness.context)
+        node.inputPoints.value = input
+        node.inputTransform.value = simd_float4x4(translation: [10, 0, 0]) * simd_float4x4(turn) * simd_float4x4(diagonal: [2, 2, 2, 1])
+        let moved = try #require(try executeUntilPublished(node, harness))
+
+        func isNear(_ value: simd_float4, _ expected: simd_float4) -> Bool { simd_length(value - expected) < 1e-4 }
+        let position = try readBack(moved.position, count: 1, as: simd_float4.self, harness)[0]
+        #expect(isNear(simd_float4(simd_make_float3(position), 0), [6, 2, 6, 0]))
+        let tangent = try readBack(try #require(moved.attribute(.tangent)), count: 1, as: simd_float4.self, harness)[0]
+        #expect(isNear(tangent, [0, 1, 0, -1]), "A tangent turns, keeps unit length and keeps its handedness")
+        #expect(moved.attribute(.tangent)?.layout.components == 4)
+        let rotation = try readBack(try #require(moved.attribute(.rotation)), count: 1, as: simd_float4.self, harness)[0]
+        #expect(isNear(rotation, turn.vector))
+        let scale = try readBack(try #require(moved.attribute(.scale)), count: 1, as: simd_float4.self, harness)[0]
+        #expect(isNear(simd_float4(simd_make_float3(scale), 0), [2, 4, 6, 0]))
+        #expect(moved.attribute(.color) === color, "Color has no transform kind, so it is shared")
     }
 
     @Test("Points from Image makes one colored point per step")
@@ -104,7 +139,7 @@ struct GPUPointsNodeTests
         let points = try #require(try executeUntilPublished(node, harness))
         #expect(points.count == 1_000)
         #expect(AttributeBindings.bindings(for: points).map(\.index) == [.Position, .Color, .PointSize])
-        if case .known = points.bounds { Issue.record("GPU-written points have unknown bounds") }
+        #expect(points.bounds == nil, "GPU-written points have unknown bounds")
 
         // Acceptance: Points Compute → Geometry Compose → Mesh + Basic Color draws.
         let graph = Graph(context: harness.context)

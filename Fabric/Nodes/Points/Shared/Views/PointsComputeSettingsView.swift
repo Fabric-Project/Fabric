@@ -64,7 +64,7 @@ struct PointsComputeSettingsView: View
 
             HStack(alignment: .top)
             {
-                PointsCustomAttributesEditor(attributes: $model.settings.customAttributes)
+                PointsCustomAttributesEditor(attributes: $model.settings.customAttributes, requiringIdentifiers: true)
                 StreamKernelFieldsEditor(title: "Stream Inputs", fields: $model.settings.streamInputs)
             }
 

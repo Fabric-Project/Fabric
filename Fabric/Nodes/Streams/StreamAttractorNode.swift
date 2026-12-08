@@ -99,7 +99,7 @@ public final class StreamAttractorNode: Node
                                 strength: inputStrength.value ?? 1,
                                 radius: max(inputRadius.value ?? 0, 0),
                                 center: simd_float4(inputCenter.value ?? .zero, 0))
-        try operationKernel.encode(uniforms: &uniforms, inputs: [inputPositions], count: count, outputType: .Vector3, output: outputForce,
+        try operationKernel.encode(uniforms: &uniforms, inputs: [inputPositions], count: .init(count), outputType: .Vector3, output: outputForce,
                                    label: "Stream Attractor", commandBuffer: commandBuffer, allocator: context.gpuAllocator)
     }
 }

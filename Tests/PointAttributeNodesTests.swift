@@ -110,7 +110,7 @@ struct PointAttributeNodesTests
         let drawArguments = try PointsDrawArguments(buffer: arguments, offset: 0)
         let position = try PublishedAttribute.publishing(ContiguousArray(repeating: simd_float3.zero, count: 3), scalar: .float32, components: 3,
                                                          allocator: harness.context.gpuAllocator)
-        let counted = try Satin.Points(attributes: [(.position, position)], bounds: .unknown, drawArguments: drawArguments)
+        let counted = try Satin.Points(attributes: [(.position, position)], bounds: nil, drawArguments: drawArguments)
 
         let graph = Graph(context: harness.context)
         let index = PointIndexNode(context: harness.context)
@@ -216,7 +216,7 @@ struct PointAttributeNodesTests
                                                        components: 4, allocator: harness.context.gpuAllocator)
         let arguments = try #require(harness.context.device.makeBuffer(length: 16, options: .storageModeShared))
         let drawArguments = try PointsDrawArguments(buffer: arguments, offset: 0)
-        let points = try Satin.Points(attributes: [(.position, position), (.color, colors)], bounds: .unknown,
+        let points = try Satin.Points(attributes: [(.position, position), (.color, colors)], bounds: nil,
                                       drawArguments: drawArguments)
 
         let node = GetPointAttributeNode(context: harness.context)

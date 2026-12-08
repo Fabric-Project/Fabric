@@ -12,14 +12,14 @@ import Satin
 public final class StreamSelectNode: StreamOperandNode
 {
     override public class var name: String { "Stream Select" }
-    override public class var nodeDescription: String { "Picks each element from A where Condition is true, and from B elsewhere, one element per element of Condition. Make Condition with Stream Compare, Stream Range or Stream Logic. A and B are streams or values, chosen in Settings; a stream has one element, applied to every element, or as many as Condition. Choose the element type in Settings." }
+    override public class var nodeDescription: String { "Picks each element from A where Condition is true, and from B elsewhere, one element per element. Make Condition with Stream Compare, Stream Range or Stream Logic. A and B are streams or values, chosen in Settings; the longest stream, Condition included, sets the count: a shorter one repeats its last element, so a one-element one applies to every element. Choose the element type in Settings." }
 
     override public class var strategyOptions: [any NodeStrategyOption] { PortType.streamElementTypes }
 
     override public var primaryKey: String { "condition" }
     override public var primaryName: String { "Condition" }
     override public var primaryDescription: String { "Picks A where it is true, B where it is false; one Result element per element" }
-    override public var resultDescription: String { "One element per element of Condition" }
+    override public var resultDescription: String { "One element per element" }
 
     override public func primaryType(for strategy: PortType) -> PortType { .Bool }
 

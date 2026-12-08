@@ -19,7 +19,7 @@ public final class StreamEmitNode: Node
     override public class var nodeType: Node.NodeType { .Streams }
     override public class var nodeExecutionMode: Node.ExecutionMode { .Processor }
     override public class var nodeTimeMode: Node.TimeMode { .None }
-    override public class var nodeDescription: String { "Appends the New streams after the current ones on the GPU, up to Maximum Count; past it, the newest are dropped. Wire Stream Feedback's particles into the streams and new ones into New, for a particle emitter. Choose the streams in Settings; the first one's counts are the counts." }
+    override public class var nodeDescription: String { "Appends the New streams after the current ones on the GPU, up to Maximum Count; past it, the newest are dropped. Wire Stream Feedback's particles into the streams and new ones into New, for a particle emitter. Choose the streams in Settings. The current streams are read together, and so are the new ones: the longest sets the count, and a shorter one repeats its last element, so a one-element one applies to every element." }
 
     override public class func registerPorts(context: Context) -> [(name: String, port: Port)]
     {
@@ -127,7 +127,20 @@ public final class StreamEmitNode: Node
         try super.disableExecution(renderer: renderer)
     }
 
-    override public func deriveStatuses() -> [NodeStatus] { kernel.failure.map { [NodeStatus.error($0)] } ?? [] }
+    /// Why the last execution sent nothing, other than a kernel that didn't compile.
+    private var executionStatus: NodeStatus?
+
+    override public func deriveStatuses() -> [NodeStatus]
+    {
+        [kernel.failure.map { NodeStatus.error($0) }, executionStatus].compactMap { $0 }
+    }
+
+    private func setExecutionStatus(_ status: NodeStatus?)
+    {
+        guard status != executionStatus else { return }
+        executionStatus = status
+        invalidatePresentation()
+    }
 
     private struct Uniforms
     {
@@ -144,9 +157,14 @@ public final class StreamEmitNode: Node
         let current = StreamList.renamed(streams, prefix: "current_")
         let new = StreamList.renamed(streams, prefix: "new_")
         let inputs = current + new
-        let counted = streams[0].name
+        let currentAdds = current.map { "    currentRule.add(inputs.\($0.name).stream);" }.joined(separator: "\n")
+        let newAdds = new.map { "    newRule.add(inputs.\($0.name).stream);" }.joined(separator: "\n")
+        // A shorter stream repeats its last element within its group, so a one-element one applies to every element.
         let copies = streams.map { field in
-            let value = "(fromCurrent ? \(StreamKernel.metalType(field.elementType))(inputs.current_\(field.name).read(source)) : \(StreamKernel.metalType(field.elementType))(inputs.new_\(field.name).read(source)))"
+            let type = StreamKernel.metalType(field.elementType)
+            let currentRead = "fabricRepeatLast(inputs.current_\(field.name), source)"
+            let newRead = "fabricRepeatLast(inputs.new_\(field.name), source)"
+            let value = "(fromCurrent ? \(type)(\(currentRead)) : \(type)(\(newRead)))"
             return "    out_\(field.name)[id] = \(StreamKernel.outputStorage(field.elementType).store(value));"
         }.joined(separator: "\n")
 
@@ -174,8 +192,13 @@ public final class StreamEmitNode: Node
             uint id [[thread_position_in_grid]]) {
         \(StreamKernel.inputsInitializer(structName: "StreamEmitInputs", fields: inputs))
             if (id >= uniforms.capacity) { return; }
-            const uint currentCount = inputs.current_\(counted).count();
-            const uint newCount = inputs.new_\(counted).count();
+            FabricCountRule currentRule;
+        \(currentAdds)
+            FabricCountRule newRule;
+        \(newAdds)
+            // A group with nothing wired adds nothing.
+            const uint currentCount = currentRule.result();
+            const uint newCount = newRule.result();
             const uint total = min(currentCount + newCount, uniforms.capacity);
             if (id == 0) { fabricWriteCount(arguments, total); }
             if (id >= total) { return; }
@@ -198,8 +221,16 @@ public final class StreamEmitNode: Node
         let inputsChanged = ports.contains { $0.kind == .Inlet && $0.valueDidChange }
         guard kernelJustChanged || inputsChanged else { return }
 
-        let current = resolvedCurrent.first??.currentStream
-        let new = resolvedNew.first??.currentStream
+        // Each group is read together, by the one count rule.
+        let current = GPUStreamCount.combined(resolvedCurrent.map { $0?.currentStream?.count })
+        let new = GPUStreamCount.combined(resolvedNew.map { $0?.currentStream?.count })
+        let names = listSettings.streams.map(\.name)
+        let warnings = [("Current", current), ("New", new)].compactMap { group, combined -> String? in
+            guard let difference = combined?.difference else { return nil }
+            return difference.warning(shorterName: "\(group) \(names[difference.shorter])",
+                                      longerName: "\(group) \(names[difference.longer])")
+        }
+        setExecutionStatus(warnings.isEmpty ? nil : .warning(warnings.joined(separator: "; ")))
         guard let pipeline = kernel.pipelines?.first, let placeholder, current != nil || new != nil else
         {
             for output in resolvedOutputs { output.port?.clearStream() }
@@ -207,7 +238,7 @@ public final class StreamEmitNode: Node
         }
 
         let maximum = max(inputMaximum.value ?? 0, 0)
-        let capacity = min((current?.count.capacity ?? 0) + (new?.count.capacity ?? 0), maximum, Int(UInt32.max))
+        let capacity = min((current?.capacity ?? 0) + (new?.capacity ?? 0), maximum, Int(UInt32.max))
         guard capacity > 0 else
         {
             for output in resolvedOutputs { try emptyStreams.send(to: output, placeholder: placeholder) }

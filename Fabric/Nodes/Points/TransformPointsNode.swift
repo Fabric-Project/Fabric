@@ -12,14 +12,15 @@ import simd
 import SatinCore
 #endif
 
-/// Moves points by a transform on the GPU: current and previous positions, and normals when they have them, are
-/// published new; every other attribute is shared with the input as it is.
+/// Moves points by a transform on the GPU. Each attribute is moved as its name's `transformKind`
+/// says (positions as points, normals, tangents, rotations, scales) and published new; every other
+/// attribute is shared with the input as it is.
 public final class TransformPointsNode: BaseGPUPointsNode
 {
     override public class var name: String { "Points Transform" }
     override public class var nodeExecutionMode: Node.ExecutionMode { .Processor }
     override public class var nodeTimeMode: Node.TimeMode { .None }
-    override public class var nodeDescription: String { "Moves points by a transform on the GPU. Current and previous positions, and normals when there are any, are published new; every other attribute is shared with the input." }
+    override public class var nodeDescription: String { "Moves points by a transform on the GPU. Positions and previous positions move as points; normals use the inverse transpose; tangents and bitangents turn and keep unit length; rotations turn by the transform's rotation; scales multiply by its scale along each axis. Each is published new; every other attribute is shared with the input." }
 
     override public class func registerPorts(context: Context) -> [(name: String, port: Port)]
     {
@@ -48,47 +49,98 @@ public final class TransformPointsNode: BaseGPUPointsNode
     private func transformed(_ points: Satin.Points, by transform: simd_float4x4, pipeline: MTLComputePipelineState,
                              commandBuffer: MTLCommandBuffer) throws -> Satin.Points
     {
+        let parts = TransformParts(transform)
         var attributes: [(AttributeName, PublishedAttribute)] = []
         for (key, attribute) in points.attributes
         {
-            switch key
+            if key.transformKind == .none
             {
-            case .position, .previousPosition:
-                attributes.append((key, try transformed(attribute, by: transform, isDirection: false, pipeline: pipeline, commandBuffer: commandBuffer)))
-            case .normal:
-                attributes.append((key, try transformed(attribute, by: transform, isDirection: true, pipeline: pipeline, commandBuffer: commandBuffer)))
-            default:
                 attributes.append((key, attribute))
+            }
+            else
+            {
+                attributes.append((key, try transformed(attribute, named: key, by: parts, pipeline: pipeline, commandBuffer: commandBuffer)))
             }
         }
 
-        let bounds: PointsBounds
-        switch points.bounds
+        return try Satin.Points(attributes: attributes, bounds: points.bounds.map { transformBounds($0, transform) }, drawArguments: points.drawArguments)
+    }
+
+    /// The transform, and the rotation and per-axis scale an orientation and a scale take from it.
+    private struct TransformParts
+    {
+        let matrix: simd_float4x4
+        let rotation: simd_quatf
+        let axisScale: simd_float3
+
+        init(_ matrix: simd_float4x4)
         {
-        case let .known(known): bounds = .known(transformBounds(known, transform))
-        case .unknown: bounds = .unknown
+            self.matrix = matrix
+            let axes = [simd_make_float3(matrix.columns.0), simd_make_float3(matrix.columns.1), simd_make_float3(matrix.columns.2)]
+            let lengths = axes.map { simd_length($0) }
+            axisScale = simd_float3(lengths[0], lengths[1], lengths[2])
+            guard lengths.allSatisfy({ $0 > 0 && $0.isFinite }) else
+            {
+                // A singular transform has no rotation to give.
+                rotation = simd_quatf(ix: 0, iy: 0, iz: 0, r: 1)
+                return
+            }
+            var basis = simd_float3x3(axes[0] / lengths[0], axes[1] / lengths[1], axes[2] / lengths[2])
+            // A mirror is no rotation: turn by the rest of it, leaving the quaternion unflipped.
+            if simd_determinant(basis) < 0 { basis.columns.2 = -basis.columns.2 }
+            rotation = simd_normalize(simd_quatf(basis))
         }
-        return try Satin.Points(attributes: attributes, bounds: bounds, drawArguments: points.drawArguments)
     }
 
     private struct TransformPointsUniforms
     {
         var matrix: simd_float4x4
+        var rotation: simd_float4
+        var axisScale: simd_float4
         var count: UInt32
         var byteStride: UInt32
         var byteOffset: UInt32
-        var isDirection: UInt32
+        var kind: UInt32
+        var components: UInt32
+        var isHalf: UInt32
     }
 
-    /// A new attribute of `attribute`'s first three floats moved by `matrix`, as float3s padded to 16 bytes.
-    private func transformed(_ attribute: PublishedAttribute, by matrix: simd_float4x4, isDirection: Bool,
+    /// The kernel's code for a kind; `.none` is never moved.
+    private static func kernelCode(for kind: AttributeTransformKind) -> UInt32
+    {
+        switch kind
+        {
+        case .point: return 0
+        case .normal: return 1
+        case .tangent: return 2
+        case .orientation: return 3
+        case .scale: return 4
+        case .none: return 0
+        }
+    }
+
+    /// A new float32 attribute of `attribute` moved as `name`'s transform kind says, padded to 16 bytes.
+    private func transformed(_ attribute: PublishedAttribute, named name: AttributeName, by parts: TransformParts,
                              pipeline: MTLComputePipelineState, commandBuffer: MTLCommandBuffer) throws -> PublishedAttribute
     {
+        let kind = name.transformKind
         let layout = attribute.layout
-        guard layout.scalar == .float32, layout.components >= 3, layout.byteStride % 4 == 0, layout.byteOffset % 4 == 0 else
+        let scalarSize = layout.scalar == .float16 ? 2 : 4
+        let isFloat = layout.scalar == .float32 || layout.scalar == .float16
+        let neededComponents = kind == .orientation ? 4 : 3
+        guard isFloat, layout.components >= neededComponents, layout.byteStride % scalarSize == 0, layout.byteOffset % scalarSize == 0 else
         {
             throw FabricError(.execution(.failed), severity: .recoverable,
-                              message: "Points Transform moves float positions and normals of three or four components.")
+                              message: "Points Transform can't move these points' \(name) attribute: it needs \(neededComponents == 4 ? "four" : "three or four") float32 or float16 components.")
+        }
+
+        // A tangent keeps its handedness and an orientation is a whole quaternion; the rest are three.
+        let outputComponents: Int
+        switch kind
+        {
+        case .tangent: outputComponents = min(layout.components, 4)
+        case .orientation: outputComponents = 4
+        default: outputComponents = 3
         }
 
         let count = attribute.count
@@ -101,8 +153,15 @@ public final class TransformPointsNode: BaseGPUPointsNode
             {
                 throw FabricError(.execution(.gpu), severity: .recoverable, message: "Unable to encode Points Transform")
             }
-            var uniforms = TransformPointsUniforms(matrix: matrix, count: UInt32(count), byteStride: UInt32(layout.byteStride),
-                                                   byteOffset: UInt32(layout.byteOffset), isDirection: isDirection ? 1 : 0)
+            var uniforms = TransformPointsUniforms(matrix: parts.matrix,
+                                                   rotation: parts.rotation.vector,
+                                                   axisScale: simd_float4(parts.axisScale, 0),
+                                                   count: UInt32(count),
+                                                   byteStride: UInt32(layout.byteStride),
+                                                   byteOffset: UInt32(layout.byteOffset),
+                                                   kind: Self.kernelCode(for: kind),
+                                                   components: UInt32(min(layout.components, 4)),
+                                                   isHalf: layout.scalar == .float16 ? 1 : 0)
             encoder.label = "Points Transform"
             encoder.setBuffer(attribute.buffer, offset: 0, index: 0)
             encoder.setBuffer(output, offset: 0, index: 1)
@@ -111,7 +170,7 @@ public final class TransformPointsNode: BaseGPUPointsNode
             encoder.endEncoding()
         }
         return PublishedAttribute(adopting: output,
-                                  layout: AttributeLayout(scalar: .float32, components: 3, byteOffset: 0, byteStride: outputStride),
+                                  layout: AttributeLayout(scalar: .float32, components: outputComponents, byteOffset: 0, byteStride: outputStride),
                                   count: count)
     }
 
@@ -123,23 +182,61 @@ public final class TransformPointsNode: BaseGPUPointsNode
 
     struct TransformPointsUniforms {
         float4x4 matrix;
+        float4 rotation;
+        float4 axisScale;
         uint count;
         uint byteStride;
         uint byteOffset;
-        uint isDirection;
+        uint kind;
+        uint components;
+        uint isHalf;
     };
+
+    /// Element `id`'s components as floats; those it doesn't have read 0, and w 1.
+    inline float4 transformPointsRead(device const uchar *source, constant TransformPointsUniforms &uniforms, uint id) {
+        device const uchar *element = source + uniforms.byteOffset + id * uniforms.byteStride;
+        float4 value = float4(0.0, 0.0, 0.0, 1.0);
+        for (uint component = 0; component < uniforms.components; component++) {
+            value[component] = uniforms.isHalf != 0 ? float(((device const half *)element)[component])
+                                                    : ((device const float *)element)[component];
+        }
+        return value;
+    }
+
+    /// The quaternion that turns by b, then by a.
+    inline float4 transformPointsMultiply(float4 a, float4 b) {
+        return float4(a.w * b.xyz + b.w * a.xyz + cross(a.xyz, b.xyz), a.w * b.w - dot(a.xyz, b.xyz));
+    }
 
     kernel void transformPointsKernel(device const uchar *source [[buffer(0)]],
                                       device float4 *destination [[buffer(1)]],
                                       constant TransformPointsUniforms &uniforms [[buffer(2)]],
                                       uint id [[thread_position_in_grid]]) {
         if (id >= uniforms.count) { return; }
-        device const float *value = (device const float *)(source + uniforms.byteOffset + id * uniforms.byteStride);
-        if (uniforms.isDirection != 0) {
-            const float3 direction = fabricTransformNormal(uniforms.matrix, float3(value[0], value[1], value[2]));
-            destination[id] = float4(direction, 0.0);
-        } else {
-            destination[id] = float4((uniforms.matrix * float4(value[0], value[1], value[2], 1.0)).xyz, 1.0);
+        const float4 value = transformPointsRead(source, uniforms, id);
+        switch (uniforms.kind) {
+            case 1: // normal
+                destination[id] = float4(fabricTransformNormal(uniforms.matrix, value.xyz), 0.0);
+                break;
+            case 2: { // tangent: unit length, handedness kept
+                const float3 direction = (uniforms.matrix * float4(value.xyz, 0.0)).xyz;
+                const float directionLength = length(direction);
+                const float3 unit = directionLength > 0.0 && isfinite(directionLength) ? direction / directionLength : float3(0.0);
+                destination[id] = float4(unit, value.w);
+                break;
+            }
+            case 3: { // orientation: unit quaternion
+                const float4 turned = transformPointsMultiply(uniforms.rotation, value);
+                const float turnedLength = length(turned);
+                destination[id] = turnedLength > 0.0 && isfinite(turnedLength) ? turned / turnedLength : float4(0.0, 0.0, 0.0, 1.0);
+                break;
+            }
+            case 4: // scale
+                destination[id] = float4(value.xyz * uniforms.axisScale.xyz, 0.0);
+                break;
+            default: // point
+                destination[id] = float4((uniforms.matrix * float4(value.xyz, 1.0)).xyz, 1.0);
+                break;
         }
     }
     """

@@ -43,7 +43,7 @@ struct PointsSettingsForm: View
 
             Divider()
 
-            PointsCustomAttributesEditor(attributes: $settings.customAttributes)
+            PointsCustomAttributesEditor(attributes: $settings.customAttributes, requiringIdentifiers: false)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding()

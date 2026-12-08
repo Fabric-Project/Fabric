@@ -35,7 +35,19 @@ struct PointAttributeSettingsForm: View
             if settings.attribute == .custom
             {
                 TextField("Name", text: $customName)
-                    .onSubmit { settings.customAttribute.name = customName }
+                    .onSubmit
+                    {
+                        // A name Points can't take stays in the field, flagged, and isn't applied.
+                        guard customNameProblem == nil else { return }
+                        settings.customAttribute.name = customName
+                    }
+                if let customNameProblem
+                {
+                    Text(customNameProblem)
+                        .font(.caption)
+                        .foregroundStyle(.red)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 Picker("Components", selection: $settings.customAttribute.components)
                 {
                     ForEach(1 ... 4, id: \.self) { components in
@@ -48,5 +60,10 @@ struct PointAttributeSettingsForm: View
         .padding()
         .onAppear { customName = settings.customAttribute.name }
         .onChange(of: settings.customAttribute.name) { _, name in customName = name }
+    }
+
+    private var customNameProblem: String?
+    {
+        PointsCustomAttribute.problem(adding: customName, to: [], requiringIdentifiers: false)
     }
 }

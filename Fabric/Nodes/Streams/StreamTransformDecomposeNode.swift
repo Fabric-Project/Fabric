@@ -90,11 +90,11 @@ public final class StreamTransformDecomposeNode: Node
 
         let inputs: [(any GPUStreamPort)?] = [inputTransforms]
         var uniforms = DecomposeTransformsUniforms(count: UInt32(count.capacity))
-        try positionKernel.encode(uniforms: &uniforms, inputs: inputs, count: count, outputType: .Vector3, output: outputPositions,
+        try positionKernel.encode(uniforms: &uniforms, inputs: inputs, count: .init(count), outputType: .Vector3, output: outputPositions,
                                   label: "Stream Transform Decompose Positions", commandBuffer: commandBuffer, allocator: context.gpuAllocator)
-        try rotationKernel.encode(uniforms: &uniforms, inputs: inputs, count: count, outputType: .Vector4, output: outputRotations,
+        try rotationKernel.encode(uniforms: &uniforms, inputs: inputs, count: .init(count), outputType: .Vector4, output: outputRotations,
                                   label: "Stream Transform Decompose Rotations", commandBuffer: commandBuffer, allocator: context.gpuAllocator)
-        try scaleKernel.encode(uniforms: &uniforms, inputs: inputs, count: count, outputType: .Vector3, output: outputScales,
+        try scaleKernel.encode(uniforms: &uniforms, inputs: inputs, count: .init(count), outputType: .Vector3, output: outputScales,
                                label: "Stream Transform Decompose Scales", commandBuffer: commandBuffer, allocator: context.gpuAllocator)
     }
 

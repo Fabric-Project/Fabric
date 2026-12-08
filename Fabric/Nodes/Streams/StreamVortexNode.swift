@@ -111,7 +111,7 @@ public final class StreamVortexNode: Node
                                 radius: max(inputRadius.value ?? 0, 0),
                                 center: simd_float4(inputCenter.value ?? .zero, 0),
                                 axis: simd_float4(inputAxis.value ?? simd_float3(0, 1, 0), 0))
-        try operationKernel.encode(uniforms: &uniforms, inputs: [inputPositions], count: count, outputType: .Vector3, output: outputForce,
+        try operationKernel.encode(uniforms: &uniforms, inputs: [inputPositions], count: .init(count), outputType: .Vector3, output: outputForce,
                                    label: "Stream Vortex", commandBuffer: commandBuffer, allocator: context.gpuAllocator)
     }
 }

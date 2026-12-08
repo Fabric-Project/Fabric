@@ -69,8 +69,11 @@ enum StreamSplitKernel
         // Packed as streams publish them: three components take four's room.
         let outputStride = layout.components == 3 ? layout.scalar.byteSize * 4 : layout.elementSize
         let outputLayout = AttributeLayout(scalar: layout.scalar, components: layout.components, byteOffset: 0, byteStride: outputStride)
+        // Nothing reads an empty output, so each wraps the input's buffer rather than a new one.
         let buffers = try outputs.indices.map { stream in
-            try allocator.makeBuffer(length: max(outputCapacity, 1) * outputStride, memoryClass: .gpuOnly, label: "\(label) \(stream + 1)")
+            outputCapacity > 0
+                ? try allocator.makeBuffer(length: outputCapacity * outputStride, memoryClass: .gpuOnly, label: "\(label) \(stream + 1)")
+                : input.attribute.buffer
         }
 
         var count = GPUStreamCount.known(outputCapacity)

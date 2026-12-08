@@ -11,7 +11,7 @@ import Satin
 public final class StreamBlendNode: StreamOperandNode
 {
     override public class var name: String { "Stream Blend" }
-    override public class var nodeDescription: String { "Blends each element of Source toward the same element of Target by Blend Amount on the GPU, one Result element per element of Source, as Value Blend does for values: 0 is Source, 1 is Target, and amounts outside 0 to 1 extrapolate. Every component blends in a straight line, Vector 4 rotations included. Target and Blend Amount are values or streams, chosen in Settings; a stream has one element, applied to every element, or as many as Source. To read along one stream at a position, use Stream Interpolate. Choose the element type in Settings." }
+    override public class var nodeDescription: String { "Blends each element of Source toward the same element of Target by Blend Amount on the GPU, one Result element per element, as Value Blend does for values: 0 is Source, 1 is Target, and amounts outside 0 to 1 extrapolate. Every component blends in a straight line, Vector 4 rotations included. Target and Blend Amount are values or streams, chosen in Settings; the longest stream, Source included, sets the count: a shorter one repeats its last element, so a one-element one applies to every element. To read along one stream at a position, use Stream Interpolate. Choose the element type in Settings." }
 
     override public class var strategyOptions: [any NodeStrategyOption] { [PortType.Float, PortType.Vector2, PortType.Vector3, PortType.Vector4] }
 

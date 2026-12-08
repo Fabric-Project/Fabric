@@ -156,14 +156,14 @@ public final class RandomStreamNode: StrategyNode
         let inputsChanged = ports.contains { $0.kind == .Inlet && $0.valueDidChange }
         guard kernelJustChanged || inputsChanged || everyFrame, let output = resolvedOutput else { return }
 
-        let count = min(max(inputCount.value ?? 0, 0), Int(UInt32.max))
+        let count = StreamElementCount.clamped(inputCount.value ?? 0)
         // Bit patterns, so a negative seed or a late frame still picks a stream.
         let seed = UInt32(truncatingIfNeeded: inputSeed.value ?? 0)
         let frame = everyFrame ? UInt32(truncatingIfNeeded: executionInfo.timing.frameNumber) : 0
         var uniforms = RandomStreamUniforms(count: UInt32(count), seed: seed, frame: frame,
                                             minimum: StreamOperationKernel.uniformVector(from: resolvedMinimum),
                                             maximum: StreamOperationKernel.uniformVector(from: resolvedMaximum))
-        try operationKernel.encode(uniforms: &uniforms, inputs: [], count: .known(count), outputType: elementType, output: output,
+        try operationKernel.encode(uniforms: &uniforms, inputs: [], count: .init(.known(count)), outputType: elementType, output: output,
                                    label: "Stream Random", commandBuffer: commandBuffer, allocator: context.gpuAllocator)
     }
 }

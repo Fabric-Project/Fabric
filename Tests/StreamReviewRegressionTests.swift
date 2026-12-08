@@ -60,7 +60,7 @@ struct StreamReviewRegressionTests {
         let position = try SIMD3<Float>.publishStream([SIMD3(1, 2, 3)], allocator: harness.context.gpuAllocator).attribute
         let normal = try SIMD3<Float>.publishStream([SIMD3(0, 1, 0)], allocator: harness.context.gpuAllocator).attribute
         let node = TransformPointsNode(context: harness.context)
-        node.inputPoints.value = try Satin.Points(attributes: [(.position, position), (.previousPosition, position), (.normal, normal)], bounds: .unknown)
+        node.inputPoints.value = try Satin.Points(attributes: [(.position, position), (.previousPosition, position), (.normal, normal)], bounds: nil)
         var transform = matrix_identity_float4x4
         transform.columns.1.y = 0
         transform.columns.3.x = 5

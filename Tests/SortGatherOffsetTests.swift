@@ -67,9 +67,13 @@ struct SortGatherOffsetTests
         sort.inputKeys.value = keys
         sort.inputDescending.value = descending
         let indices = readback(sort.outputIndices, type: .Int, in: graph, harness)
-        try runFrame(graph, harness)
-        #expect(sort.deriveStatuses().isEmpty)
-        return values(indices, as: Int.self)
+        // A release build may free the graph after its last use, before the readback is read.
+        return try withExtendedLifetime(graph)
+        {
+            try runFrame(graph, harness)
+            #expect(sort.deriveStatuses().isEmpty)
+            return values(indices, as: Int.self)
+        }
     }
 
     @Test("Stream Sort orders indices by key, negatives included, and keeps equal keys in order")
@@ -152,7 +156,7 @@ struct SortGatherOffsetTests
         let points = try Satin.Points(attributes: [
             (.position, try simd_float3.publishStream(positions, allocator: allocator).attribute),
             (.color, try simd_float4.publishStream(colors, allocator: allocator).attribute),
-        ], bounds: .unknown)
+        ], bounds: nil)
 
         let graph = Graph(context: harness.context)
         let sort = PointsSortNode(context: harness.context)
@@ -211,15 +215,43 @@ struct SortGatherOffsetTests
         #expect(values(countedBack, as: Float.self) == [1, 4])
     }
 
-    @Test("Stream Interleave refuses streams of different counts")
-    func interleaveNeedsEqualCounts() throws
+    @Test("Stream Interleave repeats the shorter stream's last element, with a warning")
+    func interleaveShorterRepeatsLast() throws
     {
         guard let harness = GraphExecutionTestHarness(renderWidth: 16, renderHeight: 16) else { return }
+        let graph = Graph(context: harness.context)
         let interleave = StreamInterleaveNode(context: harness.context, strategy: PortType.Float)
+        graph.addNode(interleave)
         try #require(interleave.findPort(named: "inputA") as NodePort<GPUStream<Float>>?).value = try stream(ContiguousArray<Float>([1, 2]), harness)
-        try #require(interleave.findPort(named: "inputB") as NodePort<GPUStream<Float>>?).value = try stream(ContiguousArray<Float>([1]), harness)
-        try harness.execute(interleave)
-        #expect(interleave.deriveStatuses().count == 1)
+        try #require(interleave.findPort(named: "inputB") as NodePort<GPUStream<Float>>?).value = try stream(ContiguousArray<Float>([1, 2, 3]), harness)
+        let back = readback(interleave.port(named: "outputStream"), type: .Float, in: graph, harness)
+        try withExtendedLifetime(graph)
+        {
+            try runFrame(graph, harness)
+            #expect(values(back, as: Float.self) == [1, 1, 2, 2, 2, 3])
+            #expect(interleave.deriveStatuses().contains { if case .warning = $0 { return true } else { return false } })
+        }
+    }
+
+    @Test("Stream Interleave pairs a one-element stream with every element of the other, wired either way")
+    func interleaveOneElementApplies() throws
+    {
+        guard let harness = GraphExecutionTestHarness(renderWidth: 16, renderHeight: 16) else { return }
+        for (a, b, expected) in [([1, 2], [9], [1, 9, 2, 9]), ([9], [1, 2], [9, 1, 9, 2])] as [([Float], [Float], [Float])]
+        {
+            let graph = Graph(context: harness.context)
+            let interleave = StreamInterleaveNode(context: harness.context, strategy: PortType.Float)
+            graph.addNode(interleave)
+            try #require(interleave.findPort(named: "inputA") as NodePort<GPUStream<Float>>?).value = try stream(ContiguousArray(a), harness)
+            try #require(interleave.findPort(named: "inputB") as NodePort<GPUStream<Float>>?).value = try stream(ContiguousArray(b), harness)
+            let back = readback(interleave.port(named: "outputStream"), type: .Float, in: graph, harness)
+            try withExtendedLifetime(graph)
+            {
+                try runFrame(graph, harness)
+                #expect(values(back, as: Float.self) == ContiguousArray(expected))
+                #expect(interleave.deriveStatuses().isEmpty)
+            }
+        }
     }
 
     @Test("Stream Deinterleave undoes Stream Interleave")

@@ -17,7 +17,7 @@ public final class StreamInterpolateNode: StrategyNode
     override public class var nodeType: Node.NodeType { .Streams }
     override public class var nodeExecutionMode: Node.ExecutionMode { .Processor }
     override public class var nodeTimeMode: Node.TimeMode { .None }
-    override public class var nodeDescription: String { "Reads Source at each element of Position on the GPU, one Result element per position: 0 is Source's first element and 1 its last. Position is a stream, or one value giving a one-element Result, chosen in Settings. Nearest takes the closest element; Linear blends the two around it; Cubic draws a smooth curve through every element, Tension 0 a Catmull-Rom curve and 1 easing in and out of each element; B-Spline draws a smoother curve that passes near the elements rather than through them. Easing reshapes the way from one element to the next. Clamp holds the ends outside 0 to 1; Wrap repeats Source, its last element leading back to its first. An empty Source gives zeros. Choose the element type in Settings." }
+    override public class var nodeDescription: String { "Reads Source at each element of Position on the GPU, one Result element per position: 0 is Source's first element and 1 its last. Position is a stream, or one value giving a one-element Result, chosen in Settings. Nearest takes the closest element; Linear blends the two around it; Cubic draws a smooth curve through every element, Tension 0 a Catmull-Rom curve and 1 easing in and out of each element; B-Spline draws a smoother curve that passes near the elements rather than through them. Easing reshapes the way from one element to the next. Clamp holds the ends outside 0 to 1; Wrap repeats Source, its last element leading back to its first. An empty Source gives zeros; with Source or a Position stream unwired there is no Result. Choose the element type in Settings." }
 
     override public class var strategyOptions: [any NodeStrategyOption] { [PortType.Float, PortType.Vector2, PortType.Vector3, PortType.Vector4] }
 
@@ -192,7 +192,20 @@ public final class StreamInterpolateNode: StrategyNode
         try super.disableExecution(renderer: renderer)
     }
 
-    override public func deriveStatuses() -> [NodeStatus] { operationKernel.failure.map { [NodeStatus.error($0)] } ?? [] }
+    /// Why the last execution sent nothing, other than a kernel that didn't compile.
+    private var executionStatus: NodeStatus?
+
+    override public func deriveStatuses() -> [NodeStatus]
+    {
+        [operationKernel.failure.map { NodeStatus.error($0) }, executionStatus].compactMap { $0 }
+    }
+
+    private func setExecutionStatus(_ status: NodeStatus?)
+    {
+        guard status != executionStatus else { return }
+        executionStatus = status
+        invalidatePresentation()
+    }
 
     private struct StreamInterpolateUniforms
     {
@@ -292,27 +305,37 @@ public final class StreamInterpolateNode: StrategyNode
         let inputsChanged = ports.contains { $0.kind == .Inlet && $0.valueDidChange }
         guard kernelJustChanged || inputsChanged, let output = resolvedOutput else { return }
 
-        // Position sets the count, one element for a value; an unwired Source reads as empty, so gives zeros.
-        let count: GPUStreamCount
+        // Position sets the count, one element for a value. Source is sampled, not read element by
+        // element, so it takes no part in the count; unwired, there is nothing to read, and no Result.
+        let positionCount: GPUStreamCount?
         switch positionSource
         {
-        case .value:
-            count = .known(1)
-        case .stream:
-            guard let streamCount = resolvedInputs.first??.currentStream?.count else
-            {
-                output.clearStream()
-                return
-            }
-            count = streamCount
+        case .value: positionCount = .known(1)
+        case .stream: positionCount = resolvedInputs.first??.currentStream?.count
         }
+        let hasSource = resolvedInputs.last??.currentStream != nil
+        guard let count = positionCount, hasSource else
+        {
+            // Nothing wired is a resting node; one input without the other is worth saying.
+            if positionCount == nil && !hasSource && positionSource == .stream
+            {
+                setExecutionStatus(nil)
+            }
+            else
+            {
+                setExecutionStatus(.warning(hasSource ? "Connect a Position stream to read Source at" : "Connect a Source to read from"))
+            }
+            output.clearStream()
+            return
+        }
+        setExecutionStatus(nil)
 
         let easingIndex = UInt32(Easing.allCases.firstIndex(of: easing) ?? 0)
         var uniforms = StreamInterpolateUniforms(count: UInt32(count.capacity), interpolation: interpolation.kernelIndex, edge: edge.kernelIndex,
                                                  easing: easingIndex, tension: tension,
                                                  positionValue: resolvedPositionValue?.value ?? 0,
                                                  positionFromValue: positionSource == .value ? 1 : 0)
-        try operationKernel.encode(uniforms: &uniforms, inputs: resolvedInputs, count: count, outputType: elementType, output: output,
+        try operationKernel.encode(uniforms: &uniforms, inputs: resolvedInputs, count: .init(count), outputType: elementType, output: output,
                                    label: Self.name, commandBuffer: commandBuffer, allocator: context.gpuAllocator)
     }
 

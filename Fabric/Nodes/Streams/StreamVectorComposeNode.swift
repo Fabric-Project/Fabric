@@ -15,7 +15,7 @@ public final class StreamVectorComposeNode: StrategyNode
     override public class var nodeType: Node.NodeType { .Streams }
     override public class var nodeExecutionMode: Node.ExecutionMode { .Processor }
     override public class var nodeTimeMode: Node.TimeMode { .None }
-    override public class var nodeDescription: String { "Builds a vector stream on the GPU from one Float stream per component: X and Y, then Z and W as the vector type in Settings adds them. An unwired component is 0. The first wired input sets the count; the others must have the same count, or a single element that applies to every one. Inverse of Stream Vector Decompose." }
+    override public class var nodeDescription: String { "Builds a vector stream on the GPU from one Float stream per component: X and Y, then Z and W as the vector type in Settings adds them. An unwired component is 0. The longest input sets the count: a shorter one repeats its last element, a one-element one applies to every element, and an empty one gives its default, as an unwired one does. Inverse of Stream Vector Decompose." }
 
     override public class var strategyOptions: [any NodeStrategyOption] { [PortType.Vector2, PortType.Vector3, PortType.Vector4] }
 
@@ -121,24 +121,18 @@ public final class StreamVectorComposeNode: StrategyNode
         let inputsChanged = ports.contains { $0.kind == .Inlet && $0.valueDidChange }
         guard kernelJustChanged || inputsChanged, let output = resolvedOutput else { return }
 
-        let counts = resolvedInputs.map { $0?.currentStream?.count }
-        guard let count = counts.lazy.compactMap({ $0 }).first else
+        guard let combined = GPUStreamCount.combined(resolvedInputs.map { $0?.currentStream?.count }) else
         {
             setExecutionStatus(nil)
             output.clearStream()
             return
         }
-        // The same count, or one element that applies to every one.
-        if let mismatched = counts.firstIndex(where: { $0 != nil && $0 != count && $0 != .known(1) })
-        {
-            setExecutionStatus(.error("\(Self.componentNames[mismatched]) has a different count from the first wired input"))
-            output.clearStream()
-            return
-        }
-        setExecutionStatus(nil)
+        setExecutionStatus(combined.difference.map {
+            .warning($0.warning(shorterName: Self.componentNames[$0.shorter], longerName: Self.componentNames[$0.longer]))
+        })
 
-        var uniforms = ComposeVectorUniforms(count: UInt32(count.capacity))
-        try operationKernel.encode(uniforms: &uniforms, inputs: resolvedInputs, count: count, outputType: elementType, output: output,
+        var uniforms = ComposeVectorUniforms(count: UInt32(combined.capacity))
+        try operationKernel.encode(uniforms: &uniforms, inputs: resolvedInputs, count: combined, outputType: elementType, output: output,
                                    label: "Stream Vector Compose", commandBuffer: commandBuffer, allocator: context.gpuAllocator)
     }
 

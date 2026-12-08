@@ -57,6 +57,9 @@ public final class PointsToSweepGeometryNode: BaseGeometryNode
     /// Why the last execution drew nothing, other than a kernel that didn't compile.
     private var executionStatus: NodeStatus?
 
+    /// Whether the geometry holds a sweep of the current inputs.
+    private var hasSweep = false
+
     override public func deriveStatuses() -> [NodeStatus]
     {
         [kernel.failure.map { NodeStatus.error($0) }, executionStatus].compactMap { $0 }
@@ -78,17 +81,29 @@ public final class PointsToSweepGeometryNode: BaseGeometryNode
 
         if ports.contains(where: { $0.kind == .Inlet && $0.valueDidChange })
         {
-            guard try sweep(commandBuffer: commandBuffer) else
+            do
             {
-                outputGeometry.send(nil, force: true)
+                hasSweep = try sweep(commandBuffer: commandBuffer)
+            }
+            catch
+            {
+                hasSweep = false
+                setExecutionStatus(.error((error as? FabricError)?.message ?? error.localizedDescription))
+                outputGeometry.send(nil)
+                throw error
+            }
+            guard hasSweep else
+            {
+                outputGeometry.send(nil)
                 return
             }
             shouldOutput = true
         }
 
-        if shouldOutput
+        // The geometry still holds the last sweep that worked; after a failure it is not sent again.
+        if shouldOutput && hasSweep
         {
-            outputGeometry.send(geometry, force: true)
+            outputGeometry.send(geometry)
         }
     }
 

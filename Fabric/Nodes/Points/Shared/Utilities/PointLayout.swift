@@ -58,7 +58,7 @@ enum PointLayout
             attributes.append((.strokeStart, try PublishedAttribute.publishing(strokeStarts, scalar: .uint8, components: 1, allocator: allocator, label: "\(label) Stroke Starts")))
         }
 
-        return try Satin.Points(attributes: attributes, bounds: .known(Bounds(min: minimum, max: maximum)))
+        return try Satin.Points(attributes: attributes, bounds: Bounds(min: minimum, max: maximum))
     }
 
     /// `count` points along a line of length `spread`, endpoint-inclusive: the

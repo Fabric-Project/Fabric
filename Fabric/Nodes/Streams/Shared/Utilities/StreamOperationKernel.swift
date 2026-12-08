@@ -15,7 +15,16 @@ import simd
 /// never from `execute`.
 final class StreamOperationKernel
 {
-    private static let functionName = "streamOperationKernel"
+    static let functionName = "streamOperationKernel"
+    /// Writes the inputs' count by `FabricCountRule`, for counts only the GPU can compare.
+    static let countFunctionName = "streamOperationCount"
+
+    /// Where the count kernel takes the output capacity it clamps to: after the inputs, their data
+    /// and count buffers and their layouts.
+    private static func capacityBufferIndex(inputCount: Int) -> Int
+    {
+        2 + 2 * inputCount + (inputCount > 0 ? 1 : 0)
+    }
 
     private let kernel = ComputeKernel()
     /// Binds a missing input with no elements.
@@ -30,7 +39,7 @@ final class StreamOperationKernel
 
     func compile(source: String, device: MTLDevice)
     {
-        kernel.compile(source: source, functionNames: [Self.functionName], device: device)
+        kernel.compile(source: source, functionNames: [Self.functionName, Self.countFunctionName], device: device)
         if placeholder == nil { placeholder = device.makeBuffer(length: 16, options: .storageModeShared) }
     }
 
@@ -40,39 +49,45 @@ final class StreamOperationKernel
         kernel.release()
     }
 
-    /// Writes `count` elements of `outputType` into a new buffer and sends it on `output` with that
-    /// count, a GPU-written one included. With no elements it sends an empty stream and dispatches
+    /// Writes the inputs' combined count of elements of `outputType` into a new buffer and sends it on
+    /// `output` with that count, a GPU-written one included. A count only the GPU can tell (`count`
+    /// nil) is written by the count kernel first, from every input, so only nodes that read every
+    /// input element by element pass one. With no elements it sends an empty stream and dispatches
     /// nothing; with no compiled kernel, `output` is cleared.
     func encode<Uniforms>(uniforms: inout Uniforms,
                           inputs: [(any GPUStreamPort)?],
-                          count: GPUStreamCount,
+                          count combined: GPUStreamCount.Combined,
                           outputType: PortType,
                           output: any GPUStreamPort,
                           label: String,
                           commandBuffer: MTLCommandBuffer,
                           allocator: GPUAllocator) throws
     {
-        guard let pipeline = kernel.pipelines?.first, let placeholder else
+        guard let pipelines = kernel.pipelines, pipelines.count == 2, let placeholder else
         {
             output.clearStream()
             return
         }
+        let capacity = combined.capacity
+        let knownCount = combined.count
 
         let storage = StreamKernel.outputStorage(outputType)
         let layout = AttributeLayout(scalar: storage.scalar, components: storage.components, byteOffset: 0, byteStride: storage.byteStride)
 
         // Empty is a stream, not a missing one: send one with no elements, the same each time.
-        guard count.capacity > 0 else
+        guard capacity > 0 else
         {
             if emptyAttribute?.layout != layout
             {
                 emptyAttribute = PublishedAttribute(adopting: placeholder, layout: layout, count: 0)
             }
-            if let emptyAttribute { try output.sendStream(attribute: emptyAttribute, count: count) }
+            if let emptyAttribute { try output.sendStream(attribute: emptyAttribute, count: knownCount ?? .known(0)) }
             return
         }
 
-        let buffer = try allocator.makeBuffer(length: count.capacity * storage.byteStride, memoryClass: .gpuOnly, label: label)
+        let buffer = try allocator.makeBuffer(length: capacity * storage.byteStride, memoryClass: .gpuOnly, label: label)
+        // Only the GPU can compare the inputs' counts: it writes the count the output has.
+        let record = knownCount == nil ? try StreamList.makeCountBuffer(allocator: allocator, label: label + " Count") : nil
 
         // A fresh buffer holds nothing until the kernel runs, so with no encoder nothing is published.
         guard let encoder = commandBuffer.makeComputeCommandEncoder() else
@@ -81,12 +96,29 @@ final class StreamOperationKernel
         }
         encoder.label = label
         encoder.setBytes(&uniforms, length: MemoryLayout<Uniforms>.stride, index: 0)
-        encoder.setBuffer(buffer, offset: 0, index: 1)
         StreamKernel.bind(inputs, encoder: encoder, firstBuffer: 2, placeholder: placeholder, layouts: &layoutScratch)
-        BaseGPUPointsNode.dispatchPerPoint(encoder, pipeline: pipeline, count: count.capacity)
+        if let record
+        {
+            encoder.setComputePipelineState(pipelines[1])
+            encoder.setBuffer(record, offset: 0, index: 1)
+            var outputCapacity = UInt32(capacity)
+            encoder.setBytes(&outputCapacity, length: MemoryLayout<UInt32>.stride, index: Self.capacityBufferIndex(inputCount: inputs.count))
+            encoder.dispatchThreads(MTLSize(width: 1, height: 1, depth: 1), threadsPerThreadgroup: MTLSize(width: 1, height: 1, depth: 1))
+        }
+        encoder.setBuffer(buffer, offset: 0, index: 1)
+        BaseGPUPointsNode.dispatchPerPoint(encoder, pipeline: pipelines[0], count: capacity)
         encoder.endEncoding()
 
-        try output.sendStream(attribute: PublishedAttribute(adopting: buffer, layout: layout, count: count.capacity), count: count)
+        let count: GPUStreamCount
+        if let record
+        {
+            count = .gpu(try PointsDrawArguments(buffer: record, offset: 0), capacity: capacity)
+        }
+        else
+        {
+            count = knownCount ?? .known(capacity)
+        }
+        try output.sendStream(attribute: PublishedAttribute(adopting: buffer, layout: layout, count: capacity), count: count)
     }
 
     // MARK: Source
@@ -102,6 +134,7 @@ final class StreamOperationKernel
         using namespace metal;
 
         \(StreamKernel.preamble)
+        \(StreamList.writeCountHelper)
 
         \(StreamKernel.inputsStruct(named: "StreamOperationInputs", fields: inputs))
 
@@ -121,17 +154,30 @@ final class StreamOperationKernel
         \(body)
             result[id] = \(storage.store("value"));
         }
+
+        // The count of every input by FabricCountRule, the longest, as a draw record, clamped to the
+        // output's capacity. Asked for only when the inputs' counts are ones only the GPU can tell,
+        // so only by nodes that read every input element by element.
+        kernel void \(countFunctionName)(device uint *record [[buffer(1)]],
+        \(StreamKernel.inputParameters(inputs, firstBuffer: 2))
+            constant uint &capacity [[buffer(\(capacityBufferIndex(inputCount: inputs.count)))]],
+            uint id [[thread_position_in_grid]]) {
+        \(StreamKernel.inputsInitializer(structName: "StreamOperationInputs", fields: inputs))
+            if (id != 0) { return; }
+            FabricCountRule rule;
+        \(inputs.map { "    rule.add(inputs.\($0.name).stream);" }.joined(separator: "\n"))
+            fabricWriteCount(record, min(rule.result(), capacity));
+        }
         """
     }
 
-    /// `fabricOperand(stream, id, constant)`: the stream's element `id` when it has elements, its last
-    /// element past its end, so a one-element stream applies to every element, and `constant` when
-    /// it has none, which is how an unwired stream input falls back to its value.
+    /// `fabricOperand(stream, id, constant)`: the stream's element `id` read as `fabricRepeatLast`
+    /// does, its last element past its end, and `constant` when it has none, which is how an unwired
+    /// stream input falls back to its value.
     private static let operandHelper = """
     template <typename Stream, typename Value>
     Value fabricOperand(thread const Stream &stream, uint id, Value constantValue) {
-        const uint count = stream.count();
-        return count > 0 ? Value(stream.read(min(id, count - 1))) : constantValue;
+        return stream.count() > 0 ? Value(fabricRepeatLast(stream, id)) : constantValue;
     }
     """
 

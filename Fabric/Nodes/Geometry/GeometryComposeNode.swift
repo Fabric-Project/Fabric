@@ -193,7 +193,7 @@ public final class GeometryComposeNode: BaseGeometryNode
         guard let points = inputPoints.value else
         {
             setExecutionStatus(nil)
-            if inputPoints.valueDidChange { outputGeometry.send(nil, force: true) }
+            if inputPoints.valueDidChange { outputGeometry.send(nil) }
             return
         }
 
@@ -209,14 +209,14 @@ public final class GeometryComposeNode: BaseGeometryNode
             catch let problem as ConnectivityProblem
             {
                 setExecutionStatus(.error(problem.message))
-                outputGeometry.send(nil, force: true)
+                outputGeometry.send(nil)
                 return
             }
         }
 
         if shouldOutput
         {
-            outputGeometry.send(geometry, force: true)
+            outputGeometry.send(geometry)
         }
     }
 }

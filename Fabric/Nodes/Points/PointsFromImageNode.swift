@@ -102,7 +102,7 @@ public final class PointsFromImageNode: BaseGPUPointsNode
         return try Satin.Points(attributes: [
             (.position, PublishedAttribute(adopting: positions, layout: float3Layout, count: count)),
             (.color, PublishedAttribute(adopting: colors, layout: float4Layout, count: count)),
-        ], bounds: .known(bounds))
+        ], bounds: bounds)
     }
 
     private static let imageKernelSource = """

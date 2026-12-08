@@ -17,7 +17,10 @@ public final class StreamInterleaveNode: StrategyNode
     override public class var nodeType: Node.NodeType { .Streams }
     override public class var nodeExecutionMode: Node.ExecutionMode { .Processor }
     override public class var nodeTimeMode: Node.TimeMode { .None }
-    override public class var nodeDescription: String { "Makes one stream on the GPU from two of the same count, taking their elements in turn: A's first, B's first, A's second, B's second, and so on, twice their count, a count the GPU wrote included. Line starts and ends become pairs Geometry Compose draws with the Line primitive. Choose the element type in Settings." }
+    override public class var nodeDescription: String { "Makes one stream on the GPU from two, taking their elements in turn: A's first, B's first, A's second, B's second, and so on, twice their count, a count the GPU wrote included. The longer of A and B sets the count: the shorter repeats its last element, so a one-element one pairs with every element of the other. Line starts and ends become pairs Geometry Compose draws with the Line primitive. Choose the element type in Settings." }
+
+    /// A and B, by their position among the counts combined.
+    private static let inputNames = ["A", "B"]
 
     override public class var strategyOptions: [any NodeStrategyOption] { PortType.streamElementTypes }
 
@@ -107,17 +110,17 @@ public final class StreamInterleaveNode: StrategyNode
 
         guard let a = resolvedA?.currentStream, let b = resolvedB?.currentStream else
         {
-            setExecutionStatus(nil)
+            // Nothing wired is a node at rest; one of the two missing is a warning.
+            let isWired = resolvedA?.currentStream != nil || resolvedB?.currentStream != nil
+            setExecutionStatus(isWired ? .warning("Connect both A and B to interleave") : nil)
             output.clearStream()
             return
         }
-        guard a.count == b.count else
-        {
-            setExecutionStatus(.error("A and B must have the same count"))
-            output.clearStream()
-            return
-        }
-        setExecutionStatus(nil)
+        // Read together by the one count rule: the longer sets the count, the shorter repeats its last element.
+        let combined = GPUStreamCount.combined([a.count, b.count])
+        setExecutionStatus(combined?.difference.map {
+            .warning($0.warning(shorterName: Self.inputNames[$0.shorter], longerName: Self.inputNames[$0.longer]))
+        })
         guard let pipelines = kernel.pipelines, pipelines.count == 2 else
         {
             output.clearStream()
@@ -126,15 +129,18 @@ public final class StreamInterleaveNode: StrategyNode
 
         let storage = StreamKernel.outputStorage(elementType)
         let outputStride = storage.byteStride
-        let capacity = a.count.capacity * 2
+        let capacity = (combined?.capacity ?? 0) * 2
         let allocator = context.gpuAllocator
         let buffer = try allocator.makeBuffer(length: max(capacity, 1) * outputStride, memoryClass: .gpuOnly, label: "Stream Interleave")
 
         var count = GPUStreamCount.known(capacity)
         if capacity > 0
         {
+            // A count the GPU wrote, the inputs' shared one or one only the GPU can decide, is doubled there.
+            var countIsOnGPU = combined?.count == nil
+            if case .gpu? = combined?.count { countIsOnGPU = true }
             var doubled: PointsDrawArguments?
-            if case .gpu = a.count
+            if countIsOnGPU
             {
                 let record = try allocator.makeBuffer(length: PointsDrawArguments.recordLength, memoryClass: .gpuOnly,
                                                       label: "Stream Interleave Count")
@@ -154,7 +160,7 @@ public final class StreamInterleaveNode: StrategyNode
             BaseGPUPointsNode.dispatchPerPoint(encoder, pipeline: pipelines[0], count: capacity)
             if let doubled
             {
-                // The count the GPU wrote, doubled, as the whole draw record a count is.
+                // The inputs' count by FabricCountRule, doubled, as the whole draw record a count is.
                 encoder.setComputePipelineState(pipelines[1])
                 encoder.setBuffer(doubled.buffer, offset: doubled.offset, index: 7)
                 encoder.dispatchThreads(MTLSize(width: 1, height: 1, depth: 1), threadsPerThreadgroup: MTLSize(width: 1, height: 1, depth: 1))
@@ -178,6 +184,7 @@ public final class StreamInterleaveNode: StrategyNode
         using namespace metal;
 
         \(StreamKernel.preamble)
+        \(StreamList.writeCountHelper)
         \(StreamKernel.inputsStruct(named: "InterleaveInputs", fields: fields))
 
         struct InterleaveUniforms { uint capacity; };
@@ -189,21 +196,23 @@ public final class StreamInterleaveNode: StrategyNode
             if (id >= uniforms.capacity) { return; }
         \(StreamKernel.inputsInitializer(structName: "InterleaveInputs", fields: fields))
             \(StreamKernel.metalType(elementType)) value;
-            if ((id & 1u) == 0) { value = inputs.a.read(id / 2); }
-            else { value = inputs.b.read(id / 2); }
+            // A shorter input repeats its last element, so a one-element one applies to every pair.
+            if ((id & 1u) == 0) { value = fabricRepeatLast(inputs.a, id / 2); }
+            else { value = fabricRepeatLast(inputs.b, id / 2); }
             output[id] = \(storage.store("value"));
         }
 
-        // The shared input GPU count is bounded by capacity and doubled for the output.
+        // The inputs' count by FabricCountRule, bounded by capacity and doubled for the output.
         kernel void streamInterleaveCount(constant InterleaveUniforms &uniforms [[buffer(1)]],
-                                          device const uint *gpuCount [[buffer(3)]],
+        \(StreamKernel.inputParameters(fields, firstBuffer: 2))
                                           device uint *doubled [[buffer(7)]],
                                           uint id [[thread_position_in_grid]]) {
             if (id != 0) { return; }
-            doubled[0] = min(gpuCount[0], uniforms.capacity / 2) * 2;
-            doubled[1] = 1;
-            doubled[2] = 0;
-            doubled[3] = 0;
+        \(StreamKernel.inputsInitializer(structName: "InterleaveInputs", fields: fields))
+            FabricCountRule rule;
+            rule.add(inputs.a.stream);
+            rule.add(inputs.b.stream);
+            fabricWriteCount(doubled, min(rule.result(), uniforms.capacity / 2) * 2);
         }
         """
     }

@@ -157,14 +157,14 @@ public final class SetPointAttributeNode: Node
         do
         {
             let changed = try Satin.Points(attributes: attributes,
-                                           bounds: name == .position ? .unknown : points.bounds,
+                                           bounds: name == .position ? nil : points.bounds,
                                            drawArguments: points.drawArguments)
             setExecutionStatus(nil)
             outputPoints.send(changed)
         }
         catch
         {
-            setExecutionStatus(.error("\(attributeSettings.displayName) can't be set on these points: \(error)"))
+            setExecutionStatus(.error("\(attributeSettings.displayName) can't be set on these points: \(error.localizedDescription)"))
             outputPoints.send(nil)
         }
     }

@@ -166,7 +166,7 @@ public final class PointsOnGeometryNode: Node
         let triangleAttribute = PublishedAttribute(adopting: triangleIndices, layout: AttributeLayout(scalar: .int32, components: 1, byteOffset: 0, byteStride: 4), count: count)
 
         outputPoints.send(try Satin.Points(attributes: [(.position, positionAttribute), (.normal, normalAttribute), (.texcoord, texcoordAttribute)],
-                                           bounds: .unknown), force: true)
+                                           bounds: nil), force: true)
         try outputPositions.sendStream(attribute: positionAttribute, count: .known(count))
         try outputNormals.sendStream(attribute: normalAttribute, count: .known(count))
         try outputTexcoords.sendStream(attribute: texcoordAttribute, count: .known(count))

@@ -114,16 +114,30 @@ struct TransformStreamTests
         #expect(made[1].columns.3 == simd_float4(positions[1], 1))
     }
 
-    @Test("Inputs of different counts are an error")
-    func mismatchedCountsAreAnError() throws
+    @Test("The longest input sets the count; a shorter one repeats its last element, with a warning")
+    func shorterInputRepeatsLast() throws
     {
         guard let harness = GraphExecutionTestHarness(renderWidth: 64, renderHeight: 64) else { return }
         let compose = StreamTransformComposeNode(context: harness.context)
         compose.inputPositions.value = try stream(positions, harness)
         compose.inputScales.value = try stream(ContiguousArray<simd_float3>([[1, 1, 1], [1, 1, 1], [1, 1, 1]]), harness)
+        try compose.enableExecution(renderer: harness.renderer)
         try harness.execute(compose)
-        #expect(compose.outputTransforms.value == nil)
-        #expect(compose.deriveStatuses().count == 1)
+        #expect(compose.outputTransforms.value?.count == .known(3))
+        #expect(compose.deriveStatuses().contains { if case .warning = $0 { return true } else { return false } })
+    }
+
+    @Test("A one-element first input applies to every element of a longer later one")
+    func oneElementFirstInputApplies() throws
+    {
+        guard let harness = GraphExecutionTestHarness(renderWidth: 64, renderHeight: 64) else { return }
+        let compose = StreamTransformComposeNode(context: harness.context)
+        compose.inputPositions.value = try stream(ContiguousArray<simd_float3>([[1, 2, 3]]), harness)
+        compose.inputScales.value = try stream(ContiguousArray<simd_float3>([[2, 2, 2], [3, 3, 3]]), harness)
+        try compose.enableExecution(renderer: harness.renderer)
+        try harness.execute(compose)
+        #expect(compose.deriveStatuses().isEmpty)
+        #expect(compose.outputTransforms.value?.count == .known(2))
     }
 
     @Test("Stream Transform Decompose gives back the positions, rotations and scales Stream Transform Compose was given")

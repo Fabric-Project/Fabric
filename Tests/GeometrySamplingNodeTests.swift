@@ -314,7 +314,7 @@ struct GeometrySamplingNodeTests
         var arguments = MTLDrawPrimitivesIndirectArguments(vertexCount: 3, instanceCount: 1, vertexStart: 0, baseInstance: 0)
         let argumentsBuffer = try #require(device.makeBuffer(bytes: &arguments, length: MemoryLayout<MTLDrawPrimitivesIndirectArguments>.stride,
                                                              options: .storageModeShared))
-        let points = try Satin.Points(attributes: [(.position, position)], bounds: .unknown,
+        let points = try Satin.Points(attributes: [(.position, position)], bounds: nil,
                                       drawArguments: try PointsDrawArguments(buffer: argumentsBuffer, offset: 0))
         let geometry = Geometry(context: harness.context, points: points, primitiveType: .triangle)
 

@@ -165,17 +165,19 @@ public class ParameterPort<ParamValue : PortValueRepresentable & Codable & Hasha
     /// After adopting the document's value, re-impose the declared range — but
     /// only for controls that enforce their range in the UI (a slider can only
     /// ever have produced in-range values, so out-of-range persisted state
-    /// means the declared range changed since the save). Input fields and
-    /// connected inlets legitimately hold values outside min/max — many
-    /// parameters carry FloatParameter's default 0...1 range as a placeholder —
-    /// so those are left untouched.
+    /// means the declared range changed since the save). Integer input fields
+    /// enforce theirs too, and one made without a range holds all of int32.
+    /// Float input fields still carry FloatParameter's default 0...1 range as a
+    /// placeholder and legitimately hold values outside it, so they are left
+    /// untouched.
     override internal func hydrate(from decoded: Port)
     {
         super.hydrate(from: decoded)
 
         self._parameter.id = self.id
 
-        guard self._parameter.controlType == .slider,
+        let controlType = self._parameter.controlType
+        guard controlType == .slider || (controlType == .inputfield && ParamValue.self == Int.self),
               let value = self.value,
               let ranged = self._parameter as? GenericParameterWithMinMax<ParamValue>
         else { return }

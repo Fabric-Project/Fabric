@@ -16,7 +16,7 @@ public final class StreamTransformComposeNode: Node
     override public class var nodeType: Node.NodeType { .Streams }
     override public class var nodeExecutionMode: Node.ExecutionMode { .Processor }
     override public class var nodeTimeMode: Node.TimeMode { .None }
-    override public class var nodeDescription: String { "Builds one transform per element on the GPU from Positions, Rotations (unit quaternions x y z w, as Vector 4 streams) and Scales: each scales, then rotates, then moves. An unwired input is none: no move, no rotation, a scale of 1. The first wired input sets the count; the others must have the same count, or a single element that applies to every one. Inverse of Stream Transform Decompose." }
+    override public class var nodeDescription: String { "Builds one transform per element on the GPU from Positions, Rotations (unit quaternions x y z w, as Vector 4 streams) and Scales: each scales, then rotates, then moves. An unwired input is none: no move, no rotation, a scale of 1. The longest input sets the count: a shorter one repeats its last element, a one-element one applies to every element, and an empty one gives its default, as an unwired one does. Inverse of Stream Transform Decompose." }
 
     override public class func registerPorts(context: Context) -> [(name: String, port: Port)]
     {
@@ -81,26 +81,19 @@ public final class StreamTransformComposeNode: Node
         let inputsChanged = ports.contains { $0.kind == .Inlet && $0.valueDidChange }
         guard kernelJustChanged || inputsChanged else { return }
 
-        let counts: [(name: String, count: GPUStreamCount?)] = [
-            ("Positions", inputPositions.value?.count), ("Rotations", inputRotations.value?.count), ("Scales", inputScales.value?.count),
-        ]
-        guard let count = counts.lazy.compactMap(\.count).first else
+        let names = ["Positions", "Rotations", "Scales"]
+        guard let combined = GPUStreamCount.combined([inputPositions.value?.count, inputRotations.value?.count, inputScales.value?.count]) else
         {
             setExecutionStatus(nil)
             outputTransforms.send(nil)
             return
         }
-        // The same count, or one element that applies to every one.
-        if let mismatched = counts.first(where: { $0.count != nil && $0.count != count && $0.count != .known(1) })
-        {
-            setExecutionStatus(.error("\(mismatched.name) has a different count from the first wired input"))
-            outputTransforms.send(nil)
-            return
-        }
-        setExecutionStatus(nil)
+        setExecutionStatus(combined.difference.map {
+            .warning($0.warning(shorterName: names[$0.shorter], longerName: names[$0.longer]))
+        })
 
-        var uniforms = ComposeTransformsUniforms(count: UInt32(count.capacity))
-        try operationKernel.encode(uniforms: &uniforms, inputs: [inputPositions, inputRotations, inputScales], count: count,
+        var uniforms = ComposeTransformsUniforms(count: UInt32(combined.capacity))
+        try operationKernel.encode(uniforms: &uniforms, inputs: [inputPositions, inputRotations, inputScales], count: combined,
                                    outputType: .Transform, output: outputTransforms, label: "Stream Transform Compose",
                                    commandBuffer: commandBuffer, allocator: context.gpuAllocator)
     }

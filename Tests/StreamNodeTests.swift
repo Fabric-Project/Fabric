@@ -89,8 +89,12 @@ struct StreamNodeTests
         let (graph, upload, readback, _) = roundTripGraph(harness, type: type, mode: .synchronous)
         let input = try #require(upload.findPort(named: "inputArray") as NodePort<ContiguousArray<Element>>?)
         input.value = values
-        try runFrames(graph, harness, frames: 0...0)
-        return (readback.findPort(named: "outputArray") as NodePort<ContiguousArray<Element>>?)?.value
+        // A release build may free the graph after its last use, before the readback is read.
+        return try withExtendedLifetime(graph)
+        {
+            try runFrames(graph, harness, frames: 0...0)
+            return (readback.findPort(named: "outputArray") as NodePort<ContiguousArray<Element>>?)?.value
+        }
     }
 
     @Test("Every element type survives Stream from Array and Stream to Array")

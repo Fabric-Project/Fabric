@@ -117,7 +117,7 @@ public final class StreamVectorDecomposeNode: StrategyNode
         for (index, output) in resolvedOutputs.enumerated()
         {
             guard let output else { continue }
-            try componentKernels[index].encode(uniforms: &uniforms, inputs: [resolvedInput], count: count, outputType: .Float, output: output,
+            try componentKernels[index].encode(uniforms: &uniforms, inputs: [resolvedInput], count: .init(count), outputType: .Float, output: output,
                                                label: "Stream Vector Decompose \(StreamVectorComposeNode.componentNames[index])",
                                                commandBuffer: commandBuffer, allocator: context.gpuAllocator)
         }

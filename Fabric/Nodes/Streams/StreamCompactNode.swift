@@ -17,12 +17,12 @@ public final class StreamCompactNode: Node
     override public class var nodeType: Node.NodeType { .Streams }
     override public class var nodeExecutionMode: Node.ExecutionMode { .Processor }
     override public class var nodeTimeMode: Node.TimeMode { .None }
-    override public class var nodeDescription: String { "Keeps the elements whose Keep is true, packed together in order, and drops the rest from every stream, on the GPU. To kill old particles, wire age through Stream Compare, Less Than a lifetime, into Keep. Unwired, Keep keeps everything. Choose the streams in Settings; the first one's count is the count." }
+    override public class var nodeDescription: String { "Keeps the elements whose Keep is true, packed together in order, and drops the rest from every stream, on the GPU. To kill old particles, wire age through Stream Compare, Less Than a lifetime, into Keep. Unwired, Keep keeps everything. Choose the streams in Settings. Keep and every stream are read together: the longest sets the count, and a shorter one repeats its last element, so a one-element one applies to every element." }
 
     override public class func registerPorts(context: Context) -> [(name: String, port: Port)]
     {
         super.registerPorts(context: context) + [
-            ("inputKeep", NodePort<GPUStream<Bool>>(name: "Keep", kind: .Inlet, description: "Whether to keep each element; a shorter stream repeats its last value")),
+            ("inputKeep", NodePort<GPUStream<Bool>>(name: "Keep", kind: .Inlet, description: "Whether to keep each element; a shorter Keep repeats its last element")),
         ]
     }
 
@@ -119,7 +119,20 @@ public final class StreamCompactNode: Node
         try super.disableExecution(renderer: renderer)
     }
 
-    override public func deriveStatuses() -> [NodeStatus] { kernel.failure.map { [NodeStatus.error($0)] } ?? [] }
+    /// Why the last execution sent nothing, other than a kernel that didn't compile.
+    private var executionStatus: NodeStatus?
+
+    override public func deriveStatuses() -> [NodeStatus]
+    {
+        [kernel.failure.map { NodeStatus.error($0) }, executionStatus].compactMap { $0 }
+    }
+
+    private func setExecutionStatus(_ status: NodeStatus?)
+    {
+        guard status != executionStatus else { return }
+        executionStatus = status
+        invalidatePresentation()
+    }
 
     private struct Uniforms
     {
@@ -135,7 +148,7 @@ public final class StreamCompactNode: Node
     static func generatedSource(for streams: [StreamKernelField]) -> String
     {
         let inputs = [StreamKernelField(name: "keep", elementType: .Bool)] + StreamList.renamed(streams, prefix: "in_")
-        let counted = streams[0].name
+        let ruleAdds = inputs.map { "    rule.add(inputs.\($0.name).stream);" }.joined(separator: "\n")
         let parameters = """
             constant StreamCompactUniforms &uniforms [[buffer(0)]],
             device uint *arguments [[buffer(1)]],
@@ -145,7 +158,7 @@ public final class StreamCompactNode: Node
             uint id [[thread_position_in_grid]]
         """
         let copies = streams.map { field in
-            "        out_\(field.name)[place] = \(StreamKernel.outputStorage(field.elementType).store("inputs.in_\(field.name).read(id)"));"
+            "        out_\(field.name)[place] = \(StreamKernel.outputStorage(field.elementType).store("fabricRepeatLast(inputs.in_\(field.name), id)"));"
         }.joined(separator: "\n")
 
         return """
@@ -165,12 +178,14 @@ public final class StreamCompactNode: Node
             uint reserved2;
         };
 
-        /// 1 for an element kept, 0 for one dropped or past the counted stream's count.
+        /// 1 for an element kept, 0 for one dropped or past the count Keep and the streams give by FabricCountRule.
         kernel void streamCompactFlags(
         \(parameters)) {
         \(StreamKernel.inputsInitializer(structName: "StreamCompactInputs", fields: inputs))
             if (id >= uniforms.capacity) { return; }
-            bool kept = id < inputs.in_\(counted).count();
+            FabricCountRule rule;
+        \(ruleAdds)
+            bool kept = id < rule.result();
             const uint keepCount = inputs.keep.count();
             if (kept && keepCount > 0) {
                 kept = inputs.keep.read(min(id, keepCount - 1));
@@ -196,6 +211,12 @@ public final class StreamCompactNode: Node
         """
     }
 
+    /// Keep at index 0, then each stream by its name, as the count rule numbers them.
+    private func inputName(at index: Int) -> String
+    {
+        index == 0 ? "Keep" : listSettings.streams[index - 1].name
+    }
+
     // MARK: Execute
 
     override public func execute(renderer: GraphRenderer,
@@ -208,15 +229,20 @@ public final class StreamCompactNode: Node
         let inputsChanged = ports.contains { $0.kind == .Inlet && $0.valueDidChange }
         guard kernelJustChanged || inputsChanged else { return }
 
+        // Keep and every stream are read together, by the one count rule.
+        let combined = GPUStreamCount.combined([inputKeep.value?.count] + resolvedInputs.map { $0?.currentStream?.count })
+        setExecutionStatus(combined?.difference.map {
+            .warning($0.warning(shorterName: inputName(at: $0.shorter), longerName: inputName(at: $0.longer)))
+        })
         guard let pipelines = kernel.pipelines, pipelines.count == Self.functionNames.count, let placeholder,
-              let counted = resolvedInputs.first??.currentStream
+              resolvedInputs.contains(where: { $0?.currentStream != nil }), let combined
         else
         {
             for output in resolvedOutputs { output.port?.clearStream() }
             return
         }
 
-        let capacity = counted.count.capacity
+        let capacity = combined.capacity
         guard capacity > 0 else
         {
             for output in resolvedOutputs { try emptyStreams.send(to: output, placeholder: placeholder) }

@@ -188,17 +188,17 @@ struct ModelMeshNodeStatusTests
             Issue.record("The model didn't load")
             return
         }
-        let authored = model.worldBounds
+        let authored = try #require(model.worldBounds)
 
         loader.setCenterAndFit(true)
-        let fitted = model.worldBounds
+        let fitted = try #require(model.worldBounds)
         let size = fitted.max - fitted.min
         #expect(abs(simd_reduce_max(size) - 1) < 1e-5)
         #expect(simd_length((fitted.min + fitted.max) / 2) < 1e-5)
 
         loader.setCenterAndFit(false)
-        #expect(simd_distance(model.worldBounds.min, authored.min) < 1e-5)
-        #expect(simd_distance(model.worldBounds.max, authored.max) < 1e-5)
+        #expect(simd_distance(try #require(model.worldBounds).min, authored.min) < 1e-5)
+        #expect(simd_distance(try #require(model.worldBounds).max, authored.max) < 1e-5)
     }
 
     @Test("Center & Fit leaves empty bounds alone")

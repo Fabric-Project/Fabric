@@ -48,9 +48,9 @@ struct GeometryTriangles
         var positions: StreamKernel.Layout
         var normals: StreamKernel.Layout
         var texcoords: StreamKernel.Layout
-        /// Joint indices: scalar 3 uint8, 4 uint16, 5 uint32; `reserved0` holds the component count.
+        /// Joint indices: scalar 3 uint8, 4 uint16, 5 uint32; `reserved1` holds the component count.
         var joints: StreamKernel.Layout
-        /// Joint weights: float or half; `reserved0` holds the component count.
+        /// Joint weights: float or half; `reserved1` holds the component count.
         var weights: StreamKernel.Layout
         /// 0 none, 1 uint16, 2 uint32.
         var indexType: UInt32
@@ -172,7 +172,7 @@ struct GeometryTriangles
             return Attribute(buffer: published.buffer,
                              layout: StreamKernel.Layout(capacity: UInt32(published.count), stride: UInt32(layout.byteStride),
                                                          offset: UInt32(layout.byteOffset), scalar: scalar, hasGPUCount: 0,
-                                                         reserved0: UInt32(min(layout.components, 4))))
+                                                         reserved1: UInt32(min(layout.components, 4))))
         }
 
         guard let location = geometry.location(of: name), let vertexFormat = location.vertexFormat,
@@ -184,7 +184,7 @@ struct GeometryTriangles
         let count = geometry.getAttribute(named: name)?.count ?? geometry.vertexCount
         return Attribute(buffer: buffer,
                          layout: StreamKernel.Layout(capacity: UInt32(count), stride: UInt32(location.byteStride), offset: UInt32(location.byteOffset),
-                                                     scalar: format.scalar, hasGPUCount: 0, reserved0: UInt32(format.components)))
+                                                     scalar: format.scalar, hasGPUCount: 0, reserved1: UInt32(format.components)))
     }
 
     /// The joint indices: unsigned 8, 16 or 32-bit, one to four per vertex.
@@ -204,7 +204,7 @@ struct GeometryTriangles
             return Attribute(buffer: published.buffer,
                              layout: StreamKernel.Layout(capacity: UInt32(published.count), stride: UInt32(layout.byteStride),
                                                          offset: UInt32(layout.byteOffset), scalar: scalar, hasGPUCount: 0,
-                                                         reserved0: UInt32(min(layout.components, 4))))
+                                                         reserved1: UInt32(min(layout.components, 4))))
         }
 
         let format: (scalar: UInt32, components: Int)
@@ -229,7 +229,7 @@ struct GeometryTriangles
         return Attribute(buffer: buffer,
                          layout: StreamKernel.Layout(capacity: UInt32(geometry.getAttribute(named: .jointIndices)?.count ?? geometry.vertexCount), stride: UInt32(location.byteStride),
                                                      offset: UInt32(location.byteOffset),
-                                                     scalar: format.scalar, hasGPUCount: 0, reserved0: UInt32(format.components)))
+                                                     scalar: format.scalar, hasGPUCount: 0, reserved1: UInt32(format.components)))
     }
 
     /// `FabricStreamData`'s scalar codes: 0 float32, 1 float16.
@@ -364,7 +364,7 @@ struct GeometryTriangles
         /// The vertex's skin matrix: its joints' pose matrices blended by weight, as Satin's shaders do.
         float4x4 skin(uint v) const {
             float4x4 matrix = float4x4(0.0);
-            const uint count = min(min(jointLayout.reserved0, weights.layout.reserved0), 4u);
+            const uint count = min(min(jointLayout.reserved1, weights.layout.reserved1), 4u);
             for (uint c = 0; c < count; ++c) {
                 matrix += weights.component(v, c) * palette[min(joint(v, c), jointCount - 1)];
             }

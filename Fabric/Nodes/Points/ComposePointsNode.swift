@@ -183,6 +183,11 @@ public final class ComposePointsNode: Node
             setExecutionStatus(.error(problem.message))
             outputPoints.send(nil)
         }
+        catch let problem as AttributeNameError
+        {
+            setExecutionStatus(.error(problem.localizedDescription))
+            outputPoints.send(nil)
+        }
         catch let problem as PointsError
         {
             setExecutionStatus(.error("These streams can't make points: \(problem)"))
@@ -246,9 +251,9 @@ public final class ComposePointsNode: Node
         switch count
         {
         case .known:
-            return try Satin.Points(attributes: attributes, bounds: .unknown)
+            return try Satin.Points(attributes: attributes, bounds: nil)
         case let .gpu(arguments, _):
-            return try Satin.Points(attributes: attributes, bounds: .unknown, drawArguments: arguments)
+            return try Satin.Points(attributes: attributes, bounds: nil, drawArguments: arguments)
         }
     }
 

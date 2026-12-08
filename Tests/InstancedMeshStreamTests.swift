@@ -55,13 +55,13 @@ struct InstancedMeshStreamTests
     {
         let known = try draw(offsets: [-0.5, 0.5])
         let mesh = try #require(known.mesh)
-        #expect(mesh.cullingBoundsAreKnown)
+        #expect(mesh.cullingBounds != nil)
         // A plane 0.3 wide at x -0.5 and 0.5.
-        #expect(abs(mesh.worldBounds.min.x - -0.65) < 1e-4)
-        #expect(abs(mesh.worldBounds.max.x - 0.65) < 1e-4)
+        #expect(abs(try #require(mesh.worldBounds).min.x - -0.65) < 1e-4)
+        #expect(abs(try #require(mesh.worldBounds).max.x - 0.65) < 1e-4)
 
         let counted = try draw(offsets: [-0.5, 0.5], gpuCount: 1)
-        #expect(try #require(counted.mesh).cullingBoundsAreKnown == false)
+        #expect(try #require(counted.mesh).cullingBounds == nil)
     }
 
     @Test("Each transform draws a copy, and a GPU count draws only that many")

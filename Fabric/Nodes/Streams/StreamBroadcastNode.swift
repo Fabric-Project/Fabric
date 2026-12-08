@@ -97,7 +97,7 @@ public final class StreamBroadcastNode: StrategyNode
             return
         }
 
-        let count = max(inputCount.value ?? 1, 0)
+        let count = StreamElementCount.clamped(inputCount.value ?? 1)
         let published = try Element.publishStream(ContiguousArray(repeating: value, count: count), allocator: context.gpuAllocator)
         setClampedValues(published.clamped)
         output.send(try GPUStream(attribute: published.attribute), force: true)

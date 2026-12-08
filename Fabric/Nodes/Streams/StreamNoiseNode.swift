@@ -197,7 +197,7 @@ public final class StreamNoiseNode: StrategyNode
                                            time: inputTime.value ?? 0,
                                            frequency: inputFrequency.value ?? 1,
                                            amplitude: inputAmplitude.value ?? 1)
-        try operationKernel.encode(uniforms: &uniforms, inputs: [resolvedPositions], count: count, outputType: elementType, output: output,
+        try operationKernel.encode(uniforms: &uniforms, inputs: [resolvedPositions], count: .init(count), outputType: elementType, output: output,
                                    label: "Stream Noise", commandBuffer: commandBuffer, allocator: context.gpuAllocator)
     }
 }

@@ -96,6 +96,9 @@ public final class PointsToLineGeometryNode: BaseGeometryNode
     /// Why the last execution drew nothing or less than asked, other than a kernel that didn't compile.
     private var executionStatus: NodeStatus?
 
+    /// Whether the geometry holds a stroke of the current inputs.
+    private var hasStroke = false
+
     override public func deriveStatuses() -> [NodeStatus]
     {
         [kernel.failure.map { NodeStatus.error($0) }, executionStatus].compactMap { $0 }
@@ -119,22 +122,34 @@ public final class PointsToLineGeometryNode: BaseGeometryNode
         {
             guard let points = inputPoints.value else
             {
+                hasStroke = false
                 setExecutionStatus(nil)
-                outputGeometry.send(nil, force: true)
+                outputGeometry.send(nil)
                 return
             }
-            let drew = usesCPU ? strokeOnCPU(points) : try strokeOnGPU(points, commandBuffer: commandBuffer)
-            guard drew else
+            do
             {
-                outputGeometry.send(nil, force: true)
+                hasStroke = usesCPU ? strokeOnCPU(points) : try strokeOnGPU(points, commandBuffer: commandBuffer)
+            }
+            catch
+            {
+                hasStroke = false
+                setExecutionStatus(.error((error as? FabricError)?.message ?? error.localizedDescription))
+                outputGeometry.send(nil)
+                throw error
+            }
+            guard hasStroke else
+            {
+                outputGeometry.send(nil)
                 return
             }
             shouldOutput = true
         }
 
-        if shouldOutput
+        // The geometry still holds the last stroke that worked; after a failure it is not sent again.
+        if shouldOutput && hasStroke
         {
-            outputGeometry.send(geometry, force: true)
+            outputGeometry.send(geometry)
         }
     }
 

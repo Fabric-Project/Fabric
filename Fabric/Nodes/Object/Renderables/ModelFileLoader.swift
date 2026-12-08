@@ -130,7 +130,7 @@ final class ModelFileLoader
         let fit = Object(context: node.context, label: "Center & Fit", [root])
         let model = Object(context: node.context, label: root.label, [fit])
         self.fit = fit
-        self.fitMatrix = Self.centerAndFitMatrix(for: model.worldBounds)
+        self.fitMatrix = model.worldBounds.map(Self.centerAndFitMatrix) ?? matrix_identity_float4x4
 
         self.loadedURL = url
         self.loadedMergesMeshes = mergesMeshes
