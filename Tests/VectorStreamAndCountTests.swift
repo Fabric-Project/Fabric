@@ -33,6 +33,7 @@ struct VectorStreamAndCountTests
     private func readback(_ outlet: Fabric.Port, type: PortType, in graph: Graph, _ harness: GraphExecutionTestHarness) -> StreamToArrayNode
     {
         let readback = StreamToArrayNode(context: harness.context, strategy: type)
+        readback.executionPolicy = .synchronous
         graph.addNode(readback)
         graph.connect(outlet, to: readback.port(named: "inputStream"))
         pull(readback.port(named: "outputArray"), in: graph, harness)
@@ -105,6 +106,7 @@ struct VectorStreamAndCountTests
     {
         guard let harness = GraphExecutionTestHarness(renderWidth: 16, renderHeight: 16) else { return }
         let known = StreamCountNode(context: harness.context, strategy: PortType.Float)
+        known.executionPolicy = .synchronous
         try floatInput(known, "inputStream").value = try stream(ContiguousArray<Float>([1, 2, 3]), harness)
         try harness.execute(known)
         #expect(known.outputCount.value == 3)
@@ -112,6 +114,7 @@ struct VectorStreamAndCountTests
 
         let graph = Graph(context: harness.context)
         let counted = StreamCountNode(context: harness.context, strategy: PortType.Float)
+        counted.executionPolicy = .synchronous
         graph.addNode(counted)
         let arguments = try #require(harness.context.device.makeBuffer(length: DrawArguments.recordLength, options: .storageModeShared))
         arguments.contents().storeBytes(of: UInt32(2), as: UInt32.self)
@@ -131,6 +134,7 @@ struct VectorStreamAndCountTests
     {
         guard let harness = GraphExecutionTestHarness(renderWidth: 16, renderHeight: 16) else { return }
         let node = PointsCountNode(context: harness.context)
+        node.executionPolicy = .synchronous
         node.inputPoints.value = try Satin.Points(positions: [[0, 0, 0], [1, 0, 0]], allocator: harness.context.gpuAllocator)
         try harness.execute(node)
         #expect(node.outputCount.value == 2)

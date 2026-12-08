@@ -38,6 +38,7 @@ struct PointAttributeNodesTests
     {
         let arrays: [NodePort<ContiguousArray<Float>>?] = outlets.map { outlet in
             let readback = StreamToArrayNode(context: harness.context, strategy: PortType.Float)
+            readback.executionPolicy = .synchronous
             let consumer = PullingConsumer(context: harness.context)
             graph.addNode(readback)
             graph.addNode(consumer)

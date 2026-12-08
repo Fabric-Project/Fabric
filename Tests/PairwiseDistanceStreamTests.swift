@@ -34,6 +34,7 @@ struct PairwiseDistanceStreamTests
     {
         node.inputMetric.value = metric.rawValue
         let readback = StreamToArrayNode(context: harness.context, strategy: PortType.Float)
+        readback.executionPolicy = .synchronous
         let consumer = PullingConsumer(context: harness.context)
         graph.addNode(readback)
         graph.addNode(consumer)

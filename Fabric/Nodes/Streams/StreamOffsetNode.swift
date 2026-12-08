@@ -40,6 +40,8 @@ public final class StreamOffsetNode: StrategyNode
 
     private let kernel = ComputeKernel()
     private var kernelChanged = true
+    private lazy var placeholder: MTLBuffer? = context.device.makeBuffer(length: 16, options: .storageModeShared)
+    private let emptyStreams = EmptyStreamCache()
     // Resolved when the element type changes, so execution looks up nothing.
     private var resolvedInput: (any GPUStreamPort)?
     private var resolvedOutput: (any GPUStreamPort)?
@@ -91,7 +93,7 @@ public final class StreamOffsetNode: StrategyNode
         let inputsChanged = ports.contains { $0.kind == .Inlet && $0.valueDidChange }
         guard kernelJustChanged || inputsChanged, let output = resolvedOutput else { return }
 
-        guard let input = resolvedInput?.currentStream, let pipeline = kernel.pipelines?.first else
+        guard let input = resolvedInput?.currentStream, let pipeline = kernel.pipelines?.first, let placeholder else
         {
             output.clearStream()
             return
@@ -99,6 +101,7 @@ public final class StreamOffsetNode: StrategyNode
         let mode: StreamGatherKernel.Mode = inputEnds.value == Self.clamp ? .clamp : .wrap
         try StreamGatherKernel.encode(pipeline: pipeline, input: input, indices: nil, mode: mode, offset: inputOffset.value ?? 0,
                                       count: input.count, output: output, label: "Stream Offset",
+                                      emptyStreams: emptyStreams, placeholder: placeholder,
                                       commandBuffer: commandBuffer, allocator: context.gpuAllocator)
     }
 }

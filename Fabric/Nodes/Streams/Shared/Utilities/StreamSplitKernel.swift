@@ -58,6 +58,7 @@ enum StreamSplitKernel
     /// the count; nil when the GPU wrote it.
     @discardableResult
     static func encode(pipelines: [MTLComputePipelineState], input: AnyGPUStream, outputs: [any GPUStreamPort], blockSize: Int, label: String,
+                       emptyStreams: EmptyStreamCache, placeholder: MTLBuffer,
                        commandBuffer: MTLCommandBuffer, allocator: GPUAllocator) throws -> Int?
     {
         let streamCount = outputs.count
@@ -66,58 +67,60 @@ enum StreamSplitKernel
         let outputCapacity = outputCount(of: inputCapacity, streamCount: streamCount, blockSize: block)
 
         let layout = input.attribute.layout
-        // Packed as streams publish them: three components take four's room.
-        let outputStride = layout.components == 3 ? layout.scalar.byteSize * 4 : layout.elementSize
-        let outputLayout = AttributeLayout(scalar: layout.scalar, components: layout.components, byteOffset: 0, byteStride: outputStride)
-        // Nothing reads an empty output, so each wraps the input's buffer rather than a new one.
+        let outputLayout = StreamGatherKernel.packedLayout(of: layout)
+        let outputStride = outputLayout.byteStride
+
+        // Empty outputs go out through `emptyStreams`, so they allocate nothing and hold no input buffer.
+        guard outputCapacity > 0 else
+        {
+            for output in outputs { try emptyStreams.send(layout: outputLayout, to: output, placeholder: placeholder) }
+            guard case .known = input.count else { return nil }
+            return inputCapacity
+        }
+
         let buffers = try outputs.indices.map { stream in
-            outputCapacity > 0
-                ? try allocator.makeBuffer(length: outputCapacity * outputStride, memoryClass: .gpuOnly, label: "\(label) \(stream + 1)")
-                : input.attribute.buffer
+            try allocator.makeBuffer(length: outputCapacity * outputStride, memoryClass: .gpuOnly, label: "\(label) \(stream + 1)")
         }
 
         var count = GPUStreamCount.known(outputCapacity)
-        if outputCapacity > 0
+        var liveCount: DrawArguments?
+        var splitCount: DrawArguments?
+        if case let .gpu(arguments, _) = input.count
         {
-            var liveCount: DrawArguments?
-            var splitCount: DrawArguments?
-            if case let .gpu(arguments, _) = input.count
-            {
-                liveCount = arguments
-                let record = try allocator.makeBuffer(length: DrawArguments.recordLength, memoryClass: .gpuOnly, label: "\(label) Count")
-                splitCount = try DrawArguments(buffer: record, offset: 0)
-            }
-            var uniforms = Uniforms(inputCapacity: UInt32(inputCapacity), outputCapacity: UInt32(outputCapacity),
-                                    elementSize: UInt32(layout.elementSize), inputStride: UInt32(layout.byteStride),
-                                    inputOffset: UInt32(layout.byteOffset), outputStride: UInt32(outputStride),
-                                    streamCount: UInt32(streamCount), blockSize: UInt32(block), stream: 0,
-                                    hasGPUCount: liveCount == nil ? 0 : 1)
-            guard let encoder = commandBuffer.makeComputeCommandEncoder() else
-            {
-                throw FabricError(.execution(.gpu), severity: .recoverable, message: "Unable to encode \(label)")
-            }
-            encoder.label = label
-            encoder.setComputePipelineState(pipelines[0])
-            encoder.setBuffer(input.attribute.buffer, offset: 0, index: 0)
-            // Without a GPU count, the input stands in; the kernels never read it as one.
-            encoder.setBuffer(liveCount?.buffer ?? input.attribute.buffer, offset: liveCount?.offset ?? 0, index: 3)
-            for (stream, buffer) in buffers.enumerated()
-            {
-                uniforms.stream = UInt32(stream)
-                encoder.setBuffer(buffer, offset: 0, index: 1)
-                encoder.setBytes(&uniforms, length: MemoryLayout<Uniforms>.stride, index: 2)
-                BaseGPUPointsNode.dispatchPerPoint(encoder, pipeline: pipelines[0], count: outputCapacity)
-            }
-            if let splitCount
-            {
-                // Every output's count the GPU wrote, as the whole draw record a count is.
-                encoder.setComputePipelineState(pipelines[1])
-                encoder.setBuffer(splitCount.buffer, offset: splitCount.offset, index: 4)
-                encoder.dispatchThreads(MTLSize(width: 1, height: 1, depth: 1), threadsPerThreadgroup: MTLSize(width: 1, height: 1, depth: 1))
-                count = .gpu(splitCount, capacity: outputCapacity)
-            }
-            encoder.endEncoding()
+            liveCount = arguments
+            let record = try allocator.makeBuffer(length: DrawArguments.recordLength, memoryClass: .gpuOnly, label: "\(label) Count")
+            splitCount = try DrawArguments(buffer: record, offset: 0)
         }
+        var uniforms = Uniforms(inputCapacity: UInt32(inputCapacity), outputCapacity: UInt32(outputCapacity),
+                                elementSize: UInt32(layout.elementSize), inputStride: UInt32(layout.byteStride),
+                                inputOffset: UInt32(layout.byteOffset), outputStride: UInt32(outputStride),
+                                streamCount: UInt32(streamCount), blockSize: UInt32(block), stream: 0,
+                                hasGPUCount: liveCount == nil ? 0 : 1)
+        guard let encoder = commandBuffer.makeComputeCommandEncoder() else
+        {
+            throw FabricError(.execution(.gpu), severity: .recoverable, message: "Unable to encode \(label)")
+        }
+        encoder.label = label
+        encoder.setComputePipelineState(pipelines[0])
+        encoder.setBuffer(input.attribute.buffer, offset: 0, index: 0)
+        // Without a GPU count, the input stands in; the kernels never read it as one.
+        encoder.setBuffer(liveCount?.buffer ?? input.attribute.buffer, offset: liveCount?.offset ?? 0, index: 3)
+        for (stream, buffer) in buffers.enumerated()
+        {
+            uniforms.stream = UInt32(stream)
+            encoder.setBuffer(buffer, offset: 0, index: 1)
+            encoder.setBytes(&uniforms, length: MemoryLayout<Uniforms>.stride, index: 2)
+            BaseGPUPointsNode.dispatchPerPoint(encoder, pipeline: pipelines[0], count: outputCapacity)
+        }
+        if let splitCount
+        {
+            // Every output's count the GPU wrote, as the whole draw record a count is.
+            encoder.setComputePipelineState(pipelines[1])
+            encoder.setBuffer(splitCount.buffer, offset: splitCount.offset, index: 4)
+            encoder.dispatchThreads(MTLSize(width: 1, height: 1, depth: 1), threadsPerThreadgroup: MTLSize(width: 1, height: 1, depth: 1))
+            count = .gpu(splitCount, capacity: outputCapacity)
+        }
+        encoder.endEncoding()
 
         for (output, buffer) in zip(outputs, buffers)
         {

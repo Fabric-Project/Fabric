@@ -536,8 +536,8 @@ HDR -> SDR conversion
 
 - [x] Dictionary
 - [x] Typed Dictionary pass-through nodes
-- [x] Compose Dictionary
-- [x] Decompose Dictionary
+- [x] Dictionary Compose
+- [x] Dictionary Decompose
 - [x] Dictionary Set Value For Key
 - [x] Dictionary Value For Key
 - [x] Dictionary Count
@@ -620,6 +620,10 @@ Array nodes are type-agnostic and can work with any compatible Fabric port type 
  
 
 
+### Count inputs
+
+A Count input (Repeat, Repeat Value, Ripple Repeat, the Array Resample and Interpolate nodes, Line, Ring and Grid Points, Points Line, Ring and Grid, Stream Broadcast, Stream Random) takes any count up to Int32's maximum, the same on every device, so a file keeps its count wherever it opens. When the node runs, it makes at most what one buffer on this device holds (`MTLDevice.maxBufferLength` over the element's size) and shows a warning when that is fewer than asked for. A grid gives up Rows first, then Columns when one row is already too many. Memory beyond that is the user's to judge: a large array built on the CPU can still exhaust the machine.
+
 ### Frame command buffers and image ownership
 
 The display renderer and `GraphRenderer.makeCommandBuffer()` provide an MPS-compatible command buffer. Offscreen hosts should use that factory when nodes may continue a frame across command-buffer segments. Caller-created MPS wrappers are rejected at graph entry because their internal continuations cannot participate in Fabric's image-lifetime tracking. Ordinary Metal command buffers remain usable for graph execution that does not require MPS continuation/readback.
@@ -632,7 +636,7 @@ Render to Image publishes distinct copies of reusable depth and MRT attachments 
 
 ### CPU results from GPU analysis
 
-Every node that reads results back from the GPU (Contour Path, Stream to Array, Stream Count, Points Count) adopts `NodeExecutionPolicy`: an **Execution Policy** input, also available procedurally as `executionPolicy: Node.ExecutionPolicy`. `.synchronous` (the default) completes the work so far through `GraphRenderer.waitForGPUResults(commandBuffer:)`, decodes the result and publishes it before downstream execution. `.asynchronous` leaves submission to the frame owner and publishes a completed result on the next matching node/Iterator execution. Each iteration receives its own result. If the GPU is behind, delivery may take more than one frame; it never waits in this mode. Switching policy invalidates older deferred delivery and evaluates the current input again. Graphs saved with the old Result Timing values (Sync, Async) open as Synchronous.
+Every node that reads results back from the GPU (Contour Path, Stream to Array, Stream Count, Points Count) adopts `NodeExecutionPolicy`: an **Execution Policy** input, also available procedurally as `executionPolicy: Node.ExecutionPolicy`. Stream to Array, Stream Count and Points Count start `.asynchronous`, so a new node never stalls the frame; Contour Path starts `.synchronous`. `.synchronous` completes the work so far through `GraphRenderer.waitForGPUResults(commandBuffer:)`, decodes the result and publishes it before downstream execution. `.asynchronous` leaves submission to the frame owner and publishes a completed result on the next matching node/Iterator execution. Each iteration receives its own result. If the GPU is behind, delivery may take more than one frame; it never waits in this mode. Switching policy invalidates older deferred delivery and evaluates the current input again. Graphs saved with the old Result Timing values (Sync, Async) open as Synchronous.
 
 Contour Path uses the scoped `commandBuffer.addCompletion` mechanism below for next-frame delivery. It captures independent readback buffers and invocation metadata, with no per-node ready-result polling. Abandoned requests are retried by graph scheduling in the affected execution context. `GPUResultReadback<Value>` remains available for compatibility with older single-stream callers; it does not provide Iterator-scoped delivery and is not used by Contour Path.
 

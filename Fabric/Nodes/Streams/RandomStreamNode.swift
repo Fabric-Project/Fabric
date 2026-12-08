@@ -107,7 +107,9 @@ public final class RandomStreamNode: StrategyNode
         try super.disableExecution(renderer: renderer)
     }
 
-    override public func deriveStatuses() -> [NodeStatus] { operationKernel.failure.map { [NodeStatus.error($0)] } ?? [] }
+    private var elementCount = StreamElementCount()
+
+    override public func deriveStatuses() -> [NodeStatus] { (operationKernel.failure.map { [NodeStatus.error($0)] } ?? []) + (elementCount.status.map { [$0] } ?? []) }
 
     private struct RandomStreamUniforms
     {
@@ -156,7 +158,8 @@ public final class RandomStreamNode: StrategyNode
         let inputsChanged = ports.contains { $0.kind == .Inlet && $0.valueDidChange }
         guard kernelJustChanged || inputsChanged || everyFrame, let output = resolvedOutput else { return }
 
-        let count = StreamElementCount.clamped(inputCount.value ?? 0)
+        // Held to the widest element, a Vector 4, whichever type is chosen.
+        let count = elementCount.capped(inputCount.value ?? 0, stride: MemoryLayout<simd_float4>.stride, device: context.device, node: self)
         // Bit patterns, so a negative seed or a late frame still picks a stream.
         let seed = UInt32(truncatingIfNeeded: inputSeed.value ?? 0)
         let frame = everyFrame ? UInt32(truncatingIfNeeded: executionInfo.timing.frameNumber) : 0

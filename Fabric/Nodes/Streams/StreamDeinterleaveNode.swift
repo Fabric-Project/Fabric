@@ -23,6 +23,8 @@ public final class StreamDeinterleaveNode: StrategyNode
 
     private let kernel = ComputeKernel()
     private var kernelChanged = true
+    private lazy var placeholder: MTLBuffer? = context.device.makeBuffer(length: 16, options: .storageModeShared)
+    private let emptyStreams = EmptyStreamCache()
     private var executionStatus: NodeStatus?
     // Resolved when the element type changes, so execution looks up nothing.
     private var resolvedInput: (any GPUStreamPort)?
@@ -90,7 +92,7 @@ public final class StreamDeinterleaveNode: StrategyNode
         guard kernelJustChanged || inputsChanged else { return }
 
         guard let input = resolvedInput?.currentStream,
-              let pipelines = kernel.pipelines, pipelines.count == StreamSplitKernel.functionNames.count
+              let pipelines = kernel.pipelines, pipelines.count == StreamSplitKernel.functionNames.count, let placeholder
         else
         {
             setExecutionStatus(nil)
@@ -99,7 +101,8 @@ public final class StreamDeinterleaveNode: StrategyNode
         }
 
         let leftOut = try StreamSplitKernel.encode(pipelines: pipelines, input: input, outputs: resolvedOutputs, blockSize: 1,
-                                                   label: "Stream Deinterleave", commandBuffer: commandBuffer, allocator: context.gpuAllocator)
+                                                   label: "Stream Deinterleave",
+                                                   emptyStreams: emptyStreams, placeholder: placeholder, commandBuffer: commandBuffer, allocator: context.gpuAllocator)
         setExecutionStatus(leftOut.map { $0 > 0 } == true ? .warning("The last element has no partner and is left out") : nil)
     }
 }

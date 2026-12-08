@@ -12,7 +12,7 @@ import Satin
 /// Input i → Output j. A key's *absence* leaves that input unrouted — absence is
 /// the routing equivalent of `nil`, which is why the map is a dictionary rather
 /// than an `[Int]` with a sentinel (the port system has no optional element type).
-/// Build/edit the map upstream with the Dictionary nodes: `Compose Dictionary`,
+/// Build/edit the map upstream with the Dictionary nodes: `Dictionary Compose`,
 /// `Dictionary Set Value For Key` (add a route), `Dictionary Remove Key` (turn a
 /// route off).
 ///

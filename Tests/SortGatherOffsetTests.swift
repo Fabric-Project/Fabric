@@ -26,6 +26,7 @@ struct SortGatherOffsetTests
     private func readback(_ outlet: Fabric.Port, type: PortType, in graph: Graph, _ harness: GraphExecutionTestHarness) -> StreamToArrayNode
     {
         let readback = StreamToArrayNode(context: harness.context, strategy: type)
+        readback.executionPolicy = .synchronous
         let consumer = PullingConsumer(context: harness.context)
         graph.addNode(readback)
         graph.addNode(consumer)

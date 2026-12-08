@@ -9,7 +9,7 @@ import Metal
 
 public final class ComposeDictionaryNode: DictionaryTypeAgnosticNode
 {
-    public override class var name: String { "Compose Dictionary" }
+    public override class var name: String { "Dictionary Compose" }
     override public class var nodeDescription: String { "Builds a dictionary from string keys and values. Choose value type in Settings." }
 
     public override func rebuildPorts(forStrategy strategy: (any NodeStrategyOption)?)

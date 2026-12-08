@@ -24,7 +24,7 @@ public final class StreamCountNode: StrategyNode, NodeExecutionPolicy
     {
         super.registerPorts(context: context) + [
             ("inputResultDelivery", Node.ExecutionPolicy.parameterPort(
-                "For a count the GPU wrote: Synchronous waits for the GPU in the same frame; Asynchronous sends it in a later frame, once the GPU is done")),
+                "For a count the GPU wrote: Synchronous waits for the GPU in the same frame; Asynchronous sends it in a later frame, once the GPU is done", startingWith: .asynchronous)),
             ("outputCount", NodePort<Int>(name: "Count", kind: .Outlet, description: "How many elements are valid")),
             ("outputCapacity", NodePort<Int>(name: "Capacity", kind: .Outlet, description: "The most elements the stream can hold")),
         ]

@@ -39,10 +39,11 @@ extension Node.ExecutionPolicy
 
     /// The Execution Policy input every node that reads results back from the GPU takes, so the
     /// choice looks and saves the same everywhere: Synchronous waits for the GPU in the same
-    /// evaluation; Asynchronous sends the result in a later one, once the GPU is done.
-    public static func parameterPort(_ description: String) -> ParameterPort<String>
+    /// evaluation; Asynchronous sends the result in a later one, once the GPU is done. Stream and
+    /// Points readbacks start Asynchronous, so a new node never stalls the frame on the GPU.
+    public static func parameterPort(_ description: String, startingWith initialPolicy: Node.ExecutionPolicy) -> ParameterPort<String>
     {
-        ParameterPort(parameter: StringParameter("Execution Policy", Node.ExecutionPolicy.synchronous.label,
+        ParameterPort(parameter: StringParameter("Execution Policy", initialPolicy.label,
                                                  Node.ExecutionPolicy.allCases.map(\.label), .dropdown, description))
     }
 }

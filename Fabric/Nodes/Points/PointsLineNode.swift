@@ -22,7 +22,7 @@ public final class PointsLineNode: Node
     override public class func registerPorts(context: Context) -> [(name: String, port: Port)]
     {
         super.registerPorts(context: context) + [
-            ("inputCount", ParameterPort(parameter: IntParameter("Count", 6, 0, 1024, .inputfield, "Number of points"))),
+            ("inputCount", ParameterPort(parameter: IntParameter("Count", 6, 0, StreamElementCount.fieldMaximum, .inputfield, "Number of points"))),
             ("inputSpread", ParameterPort(parameter: FloatParameter("Spread", 1.0, 0.0, 1000.0, .inputfield, "Length of the line, end to end"))),
             ("inputOrientation", ParameterPort(parameter: Float4Parameter("Up Orientation", simd_float4(0, 0, 0, 1), .inputfield, "Quaternion turning the line, along local +X, into place. Same format as the Look At node's Up Orientation, so one source can drive both."))),
             ("outputPoints", NodePort<Satin.Points>(name: "Points", kind: .Outlet, description: "The points along the line, in order, with normals")),
@@ -33,6 +33,10 @@ public final class PointsLineNode: Node
     public var inputSpread: ParameterPort<Float> { port(named: "inputSpread") }
     public var inputOrientation: ParameterPort<simd_float4> { port(named: "inputOrientation") }
     public var outputPoints: NodePort<Satin.Points> { port(named: "outputPoints") }
+
+    private var elementCount = StreamElementCount()
+
+    override public func deriveStatuses() -> [NodeStatus] { elementCount.status.map { [$0] } ?? [] }
 
     override public func execute(renderer: GraphRenderer,
                                  executionInfo: GraphExecutionInfo,
@@ -45,7 +49,7 @@ public final class PointsLineNode: Node
             || self.inputOrientation.valueDidChange
         else { return }
 
-        let count = max(0, self.inputCount.value ?? 0)
+        let count = elementCount.capped(self.inputCount.value ?? 0, stride: MemoryLayout<simd_float3>.stride, device: context.device, node: self)
         let spread = max(0.0, self.inputSpread.value ?? 1.0)
         let orientation = simd_quatf(vector: self.inputOrientation.value ?? simd_float4(0, 0, 0, 1)).normalized
 

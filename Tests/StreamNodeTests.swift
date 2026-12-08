@@ -158,6 +158,7 @@ struct StreamNodeTests
 
         let graph = Graph(context: harness.context)
         let readback = StreamToArrayNode(context: harness.context, strategy: PortType.Float)
+        readback.executionPolicy = .synchronous
         let consumer = RecordingConsumer(context: harness.context)
         graph.addNode(readback)
         graph.addNode(consumer)
@@ -179,6 +180,7 @@ struct StreamNodeTests
 
         let graph = Graph(context: harness.context)
         let readback = StreamToArrayNode(context: harness.context, strategy: PortType.Float)
+        readback.executionPolicy = .synchronous
         let consumer = RecordingConsumer(context: harness.context)
         graph.addNode(readback)
         graph.addNode(consumer)
@@ -196,6 +198,7 @@ struct StreamNodeTests
     {
         let graph = Graph(context: harness.context)
         let readback = StreamToArrayNode(context: harness.context, strategy: PortType.Float)
+        readback.executionPolicy = .synchronous
         let consumer = RecordingConsumer(context: harness.context)
         graph.addNode(readback)
         graph.addNode(consumer)

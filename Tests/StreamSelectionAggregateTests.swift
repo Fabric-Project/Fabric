@@ -44,6 +44,7 @@ struct StreamSelectionAggregateTests
     {
         let graph = Graph(context: harness.context)
         let readback = StreamToArrayNode(context: harness.context, strategy: type)
+        readback.executionPolicy = .synchronous
         let consumer = PullingConsumer(context: harness.context)
         for node in nodes { graph.addNode(node) }
         for (from, to) in wiring { graph.connect(from, to: to) }

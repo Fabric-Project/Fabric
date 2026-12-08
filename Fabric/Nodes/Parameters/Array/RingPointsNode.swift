@@ -21,7 +21,7 @@ public class RingPointsNode : Node
 
         return ports +
         [
-            ("inputCount", ParameterPort(parameter: IntParameter("Count", 6, 0, 1024, .inputfield, "Number of points to emit"))),
+            ("inputCount", ParameterPort(parameter: IntParameter("Count", 6, 0, StreamElementCount.fieldMaximum, .inputfield, "Number of points to emit"))),
             ("inputRadius", ParameterPort(parameter: FloatParameter("Radius", 1.0, 0.0, 1000.0, .inputfield, "Distance from ring centre"))),
             ("inputArcDegrees", ParameterPort(parameter: FloatParameter("Arc (degrees)", 360.0, 0.0, 360.0, .inputfield, "Angular sweep. 360 gives a full ring."))),
             ("inputClosed", ParameterPort(parameter: BoolParameter("Closed", true, .toggle, "Closed loop (first/last points don't coincide; continuous as Arc animates) vs open arc (endpoint-inclusive, points sit on the arc's ends)"))),
@@ -37,6 +37,10 @@ public class RingPointsNode : Node
     public var inputOrientation: ParameterPort<simd_float4> { port(named: "inputOrientation") }
     public var outputPositions: NodePort<ContiguousArray<simd_float3>> { port(named: "outputPositions") }
 
+    private var elementCount = StreamElementCount()
+
+    override public func deriveStatuses() -> [NodeStatus] { elementCount.status.map { [$0] } ?? [] }
+
     public override func execute(renderer: GraphRenderer,
                                  executionInfo: GraphExecutionInfo,
                                  renderPassDescriptor: MTLRenderPassDescriptor,
@@ -50,7 +54,7 @@ public class RingPointsNode : Node
             || self.inputOrientation.valueDidChange
         else { return }
 
-        let count = max(0, self.inputCount.value ?? 0)
+        let count = elementCount.capped(self.inputCount.value ?? 0, stride: MemoryLayout<simd_float3>.stride, device: context.device, node: self)
         guard count > 0 else {
             self.outputPositions.send(ContiguousArray<simd_float3>())
             return

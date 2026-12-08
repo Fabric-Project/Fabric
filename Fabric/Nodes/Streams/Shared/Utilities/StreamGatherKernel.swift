@@ -39,14 +39,28 @@ enum StreamGatherKernel
     }
 
     /// Writes `count` elements of `input` into a new buffer, each the element `indices` names, or,
-    /// without them, the one `offset` along by `mode`; and sends it on `output` with `count`.
+    /// without them, the one `offset` along by `mode`; and sends it on `output` with `count`. An empty
+    /// result goes out through `emptyStreams`, so it allocates nothing and holds no input buffer.
     static func encode(pipeline: MTLComputePipelineState, input: AnyGPUStream, indices: GPUStream<Int>?, mode: Mode, offset: Int,
                        count: GPUStreamCount, output: any GPUStreamPort, label: String,
+                       emptyStreams: EmptyStreamCache, placeholder: MTLBuffer,
                        commandBuffer: MTLCommandBuffer, allocator: GPUAllocator) throws
     {
+        guard count.capacity > 0 else
+        {
+            try emptyStreams.send(layout: packedLayout(of: input.attribute.layout), to: output, count: count, placeholder: placeholder)
+            return
+        }
         let gathered = try gather(pipeline: pipeline, input: input.attribute, inputCount: input.count, indices: indices, mode: mode, offset: offset,
                                   capacity: count.capacity, label: label, commandBuffer: commandBuffer, allocator: allocator)
         try output.sendStream(attribute: gathered, count: count)
+    }
+
+    /// `layout`'s elements packed as Points and streams publish them: three components take four's room.
+    static func packedLayout(of layout: AttributeLayout) -> AttributeLayout
+    {
+        let stride = layout.components == 3 ? layout.scalar.byteSize * 4 : layout.elementSize
+        return AttributeLayout(scalar: layout.scalar, components: layout.components, byteOffset: 0, byteStride: stride)
     }
 
     /// `capacity` elements of `input` (valid up to `inputCount`) in a new published attribute of the
@@ -56,9 +70,8 @@ enum StreamGatherKernel
                        commandBuffer: MTLCommandBuffer, allocator: GPUAllocator) throws -> PublishedAttribute
     {
         let layout = input.layout
-        // Packed as Points and streams publish them: three components take four's room.
-        let outputStride = layout.components == 3 ? layout.scalar.byteSize * 4 : layout.elementSize
-        let outputLayout = AttributeLayout(scalar: layout.scalar, components: layout.components, byteOffset: 0, byteStride: outputStride)
+        let outputLayout = packedLayout(of: layout)
+        let outputStride = outputLayout.byteStride
         // Nothing reads an empty attribute, so it wraps the input's buffer rather than a new one.
         guard capacity > 0 else { return PublishedAttribute(adopting: input.buffer, layout: outputLayout, count: 0) }
         let buffer = try allocator.makeBuffer(length: capacity * outputStride, memoryClass: .gpuOnly, label: label)

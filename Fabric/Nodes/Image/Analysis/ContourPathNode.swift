@@ -34,7 +34,7 @@ public final class ContourPathNode: Node, NodeExecutionPolicy {
             ("inputJoinEpsilon", ParameterPort(parameter: FloatParameter("Join Epsilon (px)", 1.0, .inputfield, "Pixel tolerance for joining contour endpoints"))),
 
             ("inputResultDelivery", Node.ExecutionPolicy.parameterPort(
-                "Synchronous waits for the GPU in the same frame; Asynchronous sends the contour in a later frame, once the GPU is done")),
+                "Synchronous waits for the GPU in the same frame; Asynchronous sends the contour in a later frame, once the GPU is done", startingWith: .synchronous)),
 
             // Output (arbitrary payload for now)
             ("outputContour", NodePort<ContiguousArray<simd_float2>>(name: "Contour (points)", kind: .Outlet, description: "Ordered contour points in pixel coordinates")),

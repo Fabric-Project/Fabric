@@ -22,7 +22,7 @@ public final class PointsRingNode: Node
     override public class func registerPorts(context: Context) -> [(name: String, port: Port)]
     {
         super.registerPorts(context: context) + [
-            ("inputCount", ParameterPort(parameter: IntParameter("Count", 32, 0, 1024, .inputfield, "Number of points around the ring, not counting a closed ring's repeated first point"))),
+            ("inputCount", ParameterPort(parameter: IntParameter("Count", 32, 0, StreamElementCount.fieldMaximum, .inputfield, "Number of points around the ring, not counting a closed ring's repeated first point"))),
             ("inputRadius", ParameterPort(parameter: FloatParameter("Radius", 1.0, 0.0, 1000.0, .inputfield, "Distance from the ring's centre"))),
             ("inputArcDegrees", ParameterPort(parameter: FloatParameter("Arc (degrees)", 360.0, 0.0, 360.0, .inputfield, "Angle the points span. 360 gives a full ring."))),
             ("inputClosed", ParameterPort(parameter: BoolParameter("Closed", true, .toggle, "Closed spaces the points evenly and repeats the first at the end, closing the loop. Open puts the first and last points at the arc's ends."))),
@@ -38,6 +38,10 @@ public final class PointsRingNode: Node
     public var inputOrientation: ParameterPort<simd_float4> { port(named: "inputOrientation") }
     public var outputPoints: NodePort<Satin.Points> { port(named: "outputPoints") }
 
+    private var elementCount = StreamElementCount()
+
+    override public func deriveStatuses() -> [NodeStatus] { elementCount.status.map { [$0] } ?? [] }
+
     override public func execute(renderer: GraphRenderer,
                                  executionInfo: GraphExecutionInfo,
                                  renderPassDescriptor: MTLRenderPassDescriptor,
@@ -51,7 +55,7 @@ public final class PointsRingNode: Node
             || self.inputOrientation.valueDidChange
         else { return }
 
-        let count = max(0, self.inputCount.value ?? 0)
+        let count = elementCount.capped(self.inputCount.value ?? 0, stride: MemoryLayout<simd_float3>.stride, device: context.device, node: self)
         let radius = max(0.0, self.inputRadius.value ?? 1.0)
         let arcRadians = (self.inputArcDegrees.value ?? 360.0) * Float.pi / 180.0
         let closed = self.inputClosed.value ?? true

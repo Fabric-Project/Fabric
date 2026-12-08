@@ -51,9 +51,11 @@ public final class StreamBroadcastNode: StrategyNode
         setClampedValues(false)
     }
 
+    private var elementCount = StreamElementCount()
+
     override public func deriveStatuses() -> [NodeStatus]
     {
-        clampedValues ? [.warning("The value was outside the 32-bit integer range and was clamped")] : []
+        (clampedValues ? [.warning("The value was outside the 32-bit integer range and was clamped")] : []) + (elementCount.status.map { [$0] } ?? [])
     }
 
     private func setClampedValues(_ clamped: Bool)
@@ -97,7 +99,7 @@ public final class StreamBroadcastNode: StrategyNode
             return
         }
 
-        let count = StreamElementCount.clamped(inputCount.value ?? 1)
+        let count = elementCount.capped(inputCount.value ?? 1, stride: MemoryLayout<Element>.stride, device: context.device, node: self)
         let published = try Element.publishStream(ContiguousArray(repeating: value, count: count), allocator: context.gpuAllocator)
         setClampedValues(published.clamped)
         output.send(try GPUStream(attribute: published.attribute), force: true)

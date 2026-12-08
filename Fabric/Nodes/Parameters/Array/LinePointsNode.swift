@@ -21,7 +21,7 @@ public class LinePointsNode : Node
 
         return ports +
         [
-            ("inputCount", ParameterPort(parameter: IntParameter("Count", 6, 0, 1024, .inputfield, "Number of points to emit"))),
+            ("inputCount", ParameterPort(parameter: IntParameter("Count", 6, 0, StreamElementCount.fieldMaximum, .inputfield, "Number of points to emit"))),
             ("inputSpread", ParameterPort(parameter: FloatParameter("Spread", 1.0, 0.0, 1000.0, .inputfield, "Total length of the line"))),
             ("inputOrientation", ParameterPort(parameter: Float4Parameter("Up Orientation", simd_float4(0, 0, 0, 1), .inputfield, "Quaternion rotating the canonical frame (line along local +X) into world space. Same format as the Look At node's Up Orientation, so one source can drive both."))),
             ("outputPositions", NodePort<ContiguousArray<simd_float3>>(name: "Positions", kind: .Outlet, description: "Array of per-point world-space positions")),
@@ -32,6 +32,10 @@ public class LinePointsNode : Node
     public var inputSpread: ParameterPort<Float> { port(named: "inputSpread") }
     public var inputOrientation: ParameterPort<simd_float4> { port(named: "inputOrientation") }
     public var outputPositions: NodePort<ContiguousArray<simd_float3>> { port(named: "outputPositions") }
+
+    private var elementCount = StreamElementCount()
+
+    override public func deriveStatuses() -> [NodeStatus] { elementCount.status.map { [$0] } ?? [] }
 
     public override func execute(renderer: GraphRenderer,
                                  executionInfo: GraphExecutionInfo,
@@ -44,7 +48,7 @@ public class LinePointsNode : Node
             || self.inputOrientation.valueDidChange
         else { return }
 
-        let count = max(0, self.inputCount.value ?? 0)
+        let count = elementCount.capped(self.inputCount.value ?? 0, stride: MemoryLayout<simd_float3>.stride, device: context.device, node: self)
         guard count > 0 else {
             self.outputPositions.send(ContiguousArray<simd_float3>())
             return

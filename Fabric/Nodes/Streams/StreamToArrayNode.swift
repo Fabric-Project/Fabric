@@ -27,7 +27,7 @@ public final class StreamToArrayNode: StrategyNode, NodeExecutionPolicy
     {
         super.registerPorts(context: context) + [
             ("inputResultDelivery", Node.ExecutionPolicy.parameterPort(
-                "Synchronous waits for the GPU in the same frame; Asynchronous sends the array in a later frame, once the GPU is done")),
+                "Synchronous waits for the GPU in the same frame; Asynchronous sends the array in a later frame, once the GPU is done", startingWith: .asynchronous)),
         ]
     }
 

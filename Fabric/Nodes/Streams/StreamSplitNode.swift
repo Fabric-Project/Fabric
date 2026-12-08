@@ -53,6 +53,8 @@ public final class StreamSplitNode: StrategyNode
 
     private let kernel = ComputeKernel()
     private var kernelChanged = true
+    private lazy var placeholder: MTLBuffer? = context.device.makeBuffer(length: 16, options: .storageModeShared)
+    private let emptyStreams = EmptyStreamCache()
     private var executionStatus: NodeStatus?
     // Resolved when the ports change, so execution looks up nothing.
     private var resolvedInput: (any GPUStreamPort)?
@@ -209,7 +211,7 @@ public final class StreamSplitNode: StrategyNode
         guard kernelJustChanged || inputsChanged else { return }
 
         guard let input = resolvedInput?.currentStream,
-              let pipelines = kernel.pipelines, pipelines.count == StreamSplitKernel.functionNames.count
+              let pipelines = kernel.pipelines, pipelines.count == StreamSplitKernel.functionNames.count, let placeholder
         else
         {
             setExecutionStatus(nil)
@@ -224,7 +226,8 @@ public final class StreamSplitNode: StrategyNode
         case .planar: blockSize = StreamSplitKernel.planarBlockSize
         }
         let leftOut = try StreamSplitKernel.encode(pipelines: pipelines, input: input, outputs: resolvedOutputs, blockSize: blockSize,
-                                                   label: "Stream Split", commandBuffer: commandBuffer, allocator: context.gpuAllocator)
+                                                   label: "Stream Split",
+                                                   emptyStreams: emptyStreams, placeholder: placeholder, commandBuffer: commandBuffer, allocator: context.gpuAllocator)
         guard let leftOut, leftOut > 0 else
         {
             setExecutionStatus(nil)

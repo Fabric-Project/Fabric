@@ -23,7 +23,7 @@ public final class PointsCountNode: Node, NodeExecutionPolicy
         super.registerPorts(context: context) + [
             ("inputPoints", NodePort<Satin.Points>(name: "Points", kind: .Inlet, description: "The points to count")),
             ("inputResultDelivery", Node.ExecutionPolicy.parameterPort(
-                "For a count the GPU wrote: Synchronous waits for the GPU in the same frame; Asynchronous sends it in a later frame, once the GPU is done")),
+                "For a count the GPU wrote: Synchronous waits for the GPU in the same frame; Asynchronous sends it in a later frame, once the GPU is done", startingWith: .asynchronous)),
             ("outputCount", NodePort<Int>(name: "Count", kind: .Outlet, description: "How many points draw")),
             ("outputCapacity", NodePort<Int>(name: "Capacity", kind: .Outlet, description: "The most points they can hold")),
         ]

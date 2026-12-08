@@ -34,6 +34,8 @@ public final class StreamGatherNode: StrategyNode
 
     private let kernel = ComputeKernel()
     private var kernelChanged = true
+    private lazy var placeholder: MTLBuffer? = context.device.makeBuffer(length: 16, options: .storageModeShared)
+    private let emptyStreams = EmptyStreamCache()
     // Resolved when the element type changes, so execution looks up nothing.
     private var resolvedValues: (any GPUStreamPort)?
     private var resolvedOutput: (any GPUStreamPort)?
@@ -85,12 +87,13 @@ public final class StreamGatherNode: StrategyNode
         let inputsChanged = ports.contains { $0.kind == .Inlet && $0.valueDidChange }
         guard kernelJustChanged || inputsChanged, let output = resolvedOutput else { return }
 
-        guard let values = resolvedValues?.currentStream, let indices = inputIndices.value, let pipeline = kernel.pipelines?.first else
+        guard let values = resolvedValues?.currentStream, let indices = inputIndices.value, let pipeline = kernel.pipelines?.first, let placeholder else
         {
             output.clearStream()
             return
         }
         try StreamGatherKernel.encode(pipeline: pipeline, input: values, indices: indices, mode: .indices, offset: 0, count: indices.count,
-                                      output: output, label: "Stream Gather", commandBuffer: commandBuffer, allocator: context.gpuAllocator)
+                                      output: output, label: "Stream Gather",
+                                      emptyStreams: emptyStreams, placeholder: placeholder, commandBuffer: commandBuffer, allocator: context.gpuAllocator)
     }
 }

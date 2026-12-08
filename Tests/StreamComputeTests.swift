@@ -41,6 +41,7 @@ struct StreamComputeTests
                                                      in graph: Graph, _ harness: GraphExecutionTestHarness) throws -> ContiguousArray<Element>?
     {
         let readback = StreamToArrayNode(context: harness.context, strategy: type)
+        readback.executionPolicy = .synchronous
         let consumer = PullingConsumer(context: harness.context)
         graph.addNode(readback)
         graph.addNode(consumer)

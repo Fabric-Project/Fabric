@@ -18,7 +18,7 @@ public final class RepeatNode: NumericTypeAgnosticNode
     override public class func registerPorts(context: Context) -> [(name: String, port: Port)]
     {
         super.registerPorts(context: context) + [
-            ("inputCount", ParameterPort(parameter: IntParameter("Count", 6, 0, 1024, .inputfield, "Number of elements")))
+            ("inputCount", ParameterPort(parameter: IntParameter("Count", 6, 0, StreamElementCount.fieldMaximum, .inputfield, "Number of elements")))
         ]
     }
 
@@ -34,6 +34,10 @@ public final class RepeatNode: NumericTypeAgnosticNode
         reorderPorts(named: ["inputValue", "inputCount", "outputArray"])
     }
 
+    private var elementCount = StreamElementCount()
+
+    override public func deriveStatuses() -> [NodeStatus] { elementCount.status.map { [$0] } ?? [] }
+
     override public func execute(renderer: GraphRenderer,
                                  executionInfo: GraphExecutionInfo,
                                  renderPassDescriptor: MTLRenderPassDescriptor,
@@ -45,9 +49,11 @@ public final class RepeatNode: NumericTypeAgnosticNode
               let outputArray: Port = findPort(named: "outputArray"),
               inputValue.valueDidChange || inputCount.valueDidChange,
               let value = inputValue.snapshotValue(),
-              let count = inputCount.value
+              let requestedCount = inputCount.value
         else { return }
 
-        outputArray.sendBoxed(.Array(ContiguousArray(repeating: value, count: max(0, count))))
+        let count = elementCount.capped(requestedCount, stride: StreamElementCount.largestNumericStride, device: context.device, node: self)
+
+        outputArray.sendBoxed(.Array(ContiguousArray(repeating: value, count: count)))
     }
 }

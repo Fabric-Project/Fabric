@@ -22,7 +22,7 @@ public class ArrayResampleNode<Value: PortValueRepresentable & Lerpable>: Node
         return ports +
         [
             ("inputArray", NodePort<ContiguousArray<Value>>(name: "Array", kind: .Inlet, description: "Source array")),
-            ("inputCount", ParameterPort(parameter: IntParameter("Count", 6, 0, 1024, .inputfield, "Desired output element count"))),
+            ("inputCount", ParameterPort(parameter: IntParameter("Count", 6, 0, StreamElementCount.fieldMaximum, .inputfield, "Desired output element count"))),
             ("outputArray", NodePort<ContiguousArray<Value>>(name: "Array", kind: .Outlet, description: "Resampled array of length Count")),
         ]
     }
@@ -30,6 +30,10 @@ public class ArrayResampleNode<Value: PortValueRepresentable & Lerpable>: Node
     public var inputArray: NodePort<ContiguousArray<Value>> { port(named: "inputArray") }
     public var inputCount: ParameterPort<Int> { port(named: "inputCount") }
     public var outputArray: NodePort<ContiguousArray<Value>> { port(named: "outputArray") }
+
+    private var elementCount = StreamElementCount()
+
+    override public func deriveStatuses() -> [NodeStatus] { elementCount.status.map { [$0] } ?? [] }
 
     override public func execute(renderer: GraphRenderer,
                                  executionInfo: GraphExecutionInfo,
@@ -39,12 +43,13 @@ public class ArrayResampleNode<Value: PortValueRepresentable & Lerpable>: Node
     {
         guard self.inputArray.valueDidChange || self.inputCount.valueDidChange else { return }
         guard let source = self.inputArray.value, !source.isEmpty,
-              let count = self.inputCount.value, count > 0
+              let requestedCount = self.inputCount.value, requestedCount > 0
         else {
             self.outputArray.send(ContiguousArray<Value>())
             return
         }
 
+        let count = elementCount.capped(requestedCount, stride: MemoryLayout<Value>.stride, device: context.device, node: self)
         let output = source.resampled(count: count)
         self.outputArray.send(output)
     }
