@@ -79,13 +79,13 @@ enum StreamSplitKernel
         var count = GPUStreamCount.known(outputCapacity)
         if outputCapacity > 0
         {
-            var liveCount: PointsDrawArguments?
-            var splitCount: PointsDrawArguments?
+            var liveCount: DrawArguments?
+            var splitCount: DrawArguments?
             if case let .gpu(arguments, _) = input.count
             {
                 liveCount = arguments
-                let record = try allocator.makeBuffer(length: PointsDrawArguments.recordLength, memoryClass: .gpuOnly, label: "\(label) Count")
-                splitCount = try PointsDrawArguments(buffer: record, offset: 0)
+                let record = try allocator.makeBuffer(length: DrawArguments.recordLength, memoryClass: .gpuOnly, label: "\(label) Count")
+                splitCount = try DrawArguments(buffer: record, offset: 0)
             }
             var uniforms = Uniforms(inputCapacity: UInt32(inputCapacity), outputCapacity: UInt32(outputCapacity),
                                     elementSize: UInt32(layout.elementSize), inputStride: UInt32(layout.byteStride),
@@ -131,6 +131,8 @@ enum StreamSplitKernel
     static let source = """
     #include <metal_stdlib>
     using namespace metal;
+
+    \(StreamKernel.preamble)
 
     struct StreamSplitUniforms {
         uint inputCapacity;
@@ -185,10 +187,7 @@ enum StreamSplitKernel
                                  device uint *counted [[buffer(4)]],
                                  uint id [[thread_position_in_grid]]) {
         if (id != 0) { return; }
-        counted[0] = streamSplitShape(u, gpuCount).x;
-        counted[1] = 1;
-        counted[2] = 0;
-        counted[3] = 0;
+        fabricWriteCount(counted, streamSplitShape(u, gpuCount).x);
     }
     """
 }

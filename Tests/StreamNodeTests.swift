@@ -163,7 +163,7 @@ struct StreamNodeTests
         graph.addNode(consumer)
         graph.connect(readback.port(named: "outputArray"), to: consumer.input)
         let input = try #require(readback.findPort(named: "inputStream") as NodePort<GPUStream<Float>>?)
-        input.value = try GPUStream(attribute: attribute, count: .gpu(try PointsDrawArguments(buffer: countBuffer, offset: 16), capacity: 4))
+        input.value = try GPUStream(attribute: attribute, count: .gpu(try DrawArguments(buffer: countBuffer, offset: 16), capacity: 4))
         try runFrames(graph, harness, frames: 0...0)
 
         #expect((readback.findPort(named: "outputArray") as NodePort<ContiguousArray<Float>>?)?.value == [1, 2])

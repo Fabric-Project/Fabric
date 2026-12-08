@@ -37,11 +37,11 @@ struct PointsToSweepGeometryTests
     private func drawnVertexCount(_ geometry: Geometry, _ harness: GraphExecutionTestHarness) throws -> Int
     {
         guard let arguments = geometry.drawArguments,
-              let shared = harness.context.device.makeBuffer(length: PointsDrawArguments.recordLength, options: .storageModeShared),
+              let shared = harness.context.device.makeBuffer(length: DrawArguments.recordLength, options: .storageModeShared),
               let commandBuffer = harness.renderer.commandQueue.makeCommandBuffer(),
               let blit = commandBuffer.makeBlitCommandEncoder()
         else { throw GraphExecutionTestFailure("Failed to read the draw arguments") }
-        blit.copy(from: arguments.buffer, sourceOffset: arguments.offset, to: shared, destinationOffset: 0, size: PointsDrawArguments.recordLength)
+        blit.copy(from: arguments.buffer, sourceOffset: arguments.offset, to: shared, destinationOffset: 0, size: DrawArguments.recordLength)
         blit.endEncoding()
         commandBuffer.commit()
         commandBuffer.waitUntilCompleted()

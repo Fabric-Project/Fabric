@@ -102,7 +102,7 @@ public final class GeometryComposeNode: BaseGeometryNode
         let indices: PublishedAttribute
         let indexCount: GPUStreamCount
         let pointCount: Int
-        let pointDrawArguments: PointsDrawArguments?
+        let pointDrawArguments: DrawArguments?
         let restarts: Bool
         let result: (indices: ElementBuffer, drawArguments: IndexedDrawArguments?)
 
@@ -162,7 +162,7 @@ public final class GeometryComposeNode: BaseGeometryNode
         {
             throw ConnectivityProblem.notCompiled
         }
-        let indexCount: PointsDrawArguments?
+        let indexCount: DrawArguments?
         switch stream.count
         {
         case .known: indexCount = nil

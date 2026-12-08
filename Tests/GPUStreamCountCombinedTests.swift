@@ -54,11 +54,11 @@ struct GPUStreamCountCombinedTests
     func gpuCounts() throws
     {
         guard let device = MTLCreateSystemDefaultDevice(),
-              let first = device.makeBuffer(length: PointsDrawArguments.recordLength, options: .storageModeShared),
-              let second = device.makeBuffer(length: PointsDrawArguments.recordLength, options: .storageModeShared)
+              let first = device.makeBuffer(length: DrawArguments.recordLength, options: .storageModeShared),
+              let second = device.makeBuffer(length: DrawArguments.recordLength, options: .storageModeShared)
         else { return }
-        let gpu = GPUStreamCount.gpu(try PointsDrawArguments(buffer: first, offset: 0), capacity: 8)
-        let otherGPU = GPUStreamCount.gpu(try PointsDrawArguments(buffer: second, offset: 0), capacity: 4)
+        let gpu = GPUStreamCount.gpu(try DrawArguments(buffer: first, offset: 0), capacity: 8)
+        let otherGPU = GPUStreamCount.gpu(try DrawArguments(buffer: second, offset: 0), capacity: 4)
 
         #expect(GPUStreamCount.combined([gpu, .known(1), gpu]) == .init(count: gpu, capacity: 8, difference: nil))
         #expect(GPUStreamCount.combined([gpu, otherGPU]) == .init(count: nil, capacity: 8, difference: nil))

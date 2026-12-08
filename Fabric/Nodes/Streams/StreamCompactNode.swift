@@ -169,7 +169,6 @@ public final class StreamCompactNode: Node
 
         \(StreamKernel.inputsStruct(named: "StreamCompactInputs", fields: inputs))
 
-        \(StreamList.writeCountHelper)
 
         struct StreamCompactUniforms {
             uint capacity;
@@ -245,7 +244,7 @@ public final class StreamCompactNode: Node
         let capacity = combined.capacity
         guard capacity > 0 else
         {
-            for output in resolvedOutputs { try emptyStreams.send(to: output, placeholder: placeholder) }
+            for output in resolvedOutputs { try emptyStreams.send(layout: output.layout, to: output.port, placeholder: placeholder) }
             return
         }
 
@@ -283,7 +282,7 @@ public final class StreamCompactNode: Node
         }
         var inputs: [(any GPUStreamPort)?] = [inputKeep]
         inputs.append(contentsOf: resolvedInputs)
-        StreamKernel.bind(inputs, encoder: encoder, firstBuffer: 3 + resolvedOutputs.count, placeholder: placeholder, layouts: &layoutScratch)
+        StreamKernel.bind(streams: inputs.map { $0?.currentStream }, encoder: encoder, firstBuffer: 3 + resolvedOutputs.count, placeholder: placeholder, layouts: &layoutScratch)
 
         BaseGPUPointsNode.dispatchPerPoint(encoder, pipeline: pipelines[0], count: capacity)
         StreamScan.encodeInclusive(places, count: capacity, scratch: scanScratch[...], encoder: encoder, scan: pipelines[2], addOffsets: pipelines[3])
@@ -291,7 +290,7 @@ public final class StreamCompactNode: Node
         BaseGPUPointsNode.dispatchPerPoint(encoder, pipeline: pipelines[1], count: capacity)
         encoder.endEncoding()
 
-        let count = GPUStreamCount.gpu(try PointsDrawArguments(buffer: countBuffer, offset: 0), capacity: capacity)
+        let count = GPUStreamCount.gpu(try DrawArguments(buffer: countBuffer, offset: 0), capacity: capacity)
         for (output, buffer) in zip(resolvedOutputs, outputBufferScratch)
         {
             try output.port?.sendStream(attribute: PublishedAttribute(adopting: buffer, layout: output.layout, count: capacity), count: count)

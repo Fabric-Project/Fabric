@@ -127,7 +127,7 @@ public final class StreamSortNode: Node
             let layout = keys.attribute.layout
             var uniforms = SortKeyUniforms(capacity: UInt32(capacity), stride: UInt32(layout.byteStride), offset: UInt32(layout.byteOffset),
                                            scalar: layout.scalar == .float16 ? 1 : 0, hasGPUCount: 0, descending: inputDescending.value == true ? 1 : 0)
-            var liveCount: PointsDrawArguments?
+            var liveCount: DrawArguments?
             if case let .gpu(arguments, _) = keys.count
             {
                 liveCount = arguments

@@ -229,7 +229,7 @@ public final class StreamComputeNode: Node
         {
             encoder.setBuffer(buffer, offset: 0, index: index + 1)
         }
-        StreamKernel.bind(resolvedInputs, encoder: encoder, firstBuffer: resolvedOutputs.count + 1, placeholder: placeholder,
+        StreamKernel.bind(streams: resolvedInputs.map { $0?.currentStream }, encoder: encoder, firstBuffer: resolvedOutputs.count + 1, placeholder: placeholder,
                           layouts: &layoutScratch)
         BaseGPUPointsNode.dispatchPerPoint(encoder, pipeline: pipeline, count: count.capacity)
         encoder.endEncoding()

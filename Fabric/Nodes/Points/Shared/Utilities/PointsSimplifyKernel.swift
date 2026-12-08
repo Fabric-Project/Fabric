@@ -198,7 +198,7 @@ enum PointsSimplifyKernel
     #include <metal_stdlib>
     using namespace metal;
 
-    \(StreamList.writeCountHelper)
+    \(StreamKernel.preamble)
 
     struct SimplifyUniforms {
         uint pointCount;

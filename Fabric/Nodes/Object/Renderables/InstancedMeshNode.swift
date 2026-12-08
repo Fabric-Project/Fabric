@@ -200,7 +200,7 @@ public class InstancedMeshNode : BaseRenderableNode<InstancedMesh>
             mesh.setInstanceMatrices([])
             return
         }
-        let liveCount: PointsDrawArguments?
+        let liveCount: DrawArguments?
         switch transforms.count
         {
         case .known: liveCount = nil

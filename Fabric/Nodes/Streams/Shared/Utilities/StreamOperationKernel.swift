@@ -26,13 +26,24 @@ final class StreamOperationKernel
         2 + 2 * inputCount + (inputCount > 0 ? 1 : 0)
     }
 
+    /// Encodes `countFunctionName` writing the inputs' count into `record`, clamped to `capacity`,
+    /// for any kernel built by `source`, with its `inputCount` inputs already bound.
+    static func encodeCount(into record: MTLBuffer, capacity: Int, inputCount: Int, pipeline: MTLComputePipelineState,
+                            encoder: MTLComputeCommandEncoder)
+    {
+        encoder.setComputePipelineState(pipeline)
+        encoder.setBuffer(record, offset: 0, index: 1)
+        var outputCapacity = UInt32(capacity)
+        encoder.setBytes(&outputCapacity, length: MemoryLayout<UInt32>.stride, index: capacityBufferIndex(inputCount: inputCount))
+        encoder.dispatchThreads(MTLSize(width: 1, height: 1, depth: 1), threadsPerThreadgroup: MTLSize(width: 1, height: 1, depth: 1))
+    }
+
     private let kernel = ComputeKernel()
     /// Binds a missing input with no elements.
     private var placeholder: MTLBuffer?
     /// Scratch kept across executions, so binding allocates nothing once it has grown.
     private var layoutScratch = ContiguousArray<StreamKernel.Layout>()
-    /// The empty stream last sent, kept so an empty input sends the same one each frame.
-    private var emptyAttribute: PublishedAttribute?
+    private let emptyStreams = EmptyStreamCache()
 
     /// What the last compile reported, or nil when it compiled.
     var failure: String? { kernel.failure }
@@ -77,11 +88,7 @@ final class StreamOperationKernel
         // Empty is a stream, not a missing one: send one with no elements, the same each time.
         guard capacity > 0 else
         {
-            if emptyAttribute?.layout != layout
-            {
-                emptyAttribute = PublishedAttribute(adopting: placeholder, layout: layout, count: 0)
-            }
-            if let emptyAttribute { try output.sendStream(attribute: emptyAttribute, count: knownCount ?? .known(0)) }
+            try emptyStreams.send(layout: layout, to: output, count: knownCount ?? .known(0), placeholder: placeholder)
             return
         }
 
@@ -96,14 +103,10 @@ final class StreamOperationKernel
         }
         encoder.label = label
         encoder.setBytes(&uniforms, length: MemoryLayout<Uniforms>.stride, index: 0)
-        StreamKernel.bind(inputs, encoder: encoder, firstBuffer: 2, placeholder: placeholder, layouts: &layoutScratch)
+        StreamKernel.bind(streams: inputs.map { $0?.currentStream }, encoder: encoder, firstBuffer: 2, placeholder: placeholder, layouts: &layoutScratch)
         if let record
         {
-            encoder.setComputePipelineState(pipelines[1])
-            encoder.setBuffer(record, offset: 0, index: 1)
-            var outputCapacity = UInt32(capacity)
-            encoder.setBytes(&outputCapacity, length: MemoryLayout<UInt32>.stride, index: Self.capacityBufferIndex(inputCount: inputs.count))
-            encoder.dispatchThreads(MTLSize(width: 1, height: 1, depth: 1), threadsPerThreadgroup: MTLSize(width: 1, height: 1, depth: 1))
+            Self.encodeCount(into: record, capacity: capacity, inputCount: inputs.count, pipeline: pipelines[1], encoder: encoder)
         }
         encoder.setBuffer(buffer, offset: 0, index: 1)
         BaseGPUPointsNode.dispatchPerPoint(encoder, pipeline: pipelines[0], count: capacity)
@@ -112,7 +115,7 @@ final class StreamOperationKernel
         let count: GPUStreamCount
         if let record
         {
-            count = .gpu(try PointsDrawArguments(buffer: record, offset: 0), capacity: capacity)
+            count = .gpu(try DrawArguments(buffer: record, offset: 0), capacity: capacity)
         }
         else
         {
@@ -134,7 +137,6 @@ final class StreamOperationKernel
         using namespace metal;
 
         \(StreamKernel.preamble)
-        \(StreamList.writeCountHelper)
 
         \(StreamKernel.inputsStruct(named: "StreamOperationInputs", fields: inputs))
 

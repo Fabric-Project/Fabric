@@ -44,7 +44,7 @@ public final class StreamScanNode: StrategyNode
     private let kernel = ComputeKernel()
     private var kernelChanged = true
     private lazy var placeholder: MTLBuffer? = context.device.makeBuffer(length: 16, options: .storageModeShared)
-    private var emptyAttribute: PublishedAttribute?
+    private let emptyStreams = EmptyStreamCache()
     private var layoutScratch = ContiguousArray<StreamKernel.Layout>()
 
     private var resolvedInput: (any GPUStreamPort)?
@@ -156,8 +156,7 @@ public final class StreamScanNode: StrategyNode
         let capacity = stream.count.capacity
         guard capacity > 0 else
         {
-            if emptyAttribute?.layout != layout { emptyAttribute = PublishedAttribute(adopting: placeholder, layout: layout, count: 0) }
-            if let emptyAttribute { try output.sendStream(attribute: emptyAttribute, count: stream.count) }
+            try emptyStreams.send(layout: layout, to: output, count: stream.count, placeholder: placeholder)
             return
         }
 

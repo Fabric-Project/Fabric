@@ -107,7 +107,7 @@ A list of Nodes (planned and implemented) for Fabric.
 - [x] Stream Compact (keeps the elements whose Bool Keep is true, packed in order, across every stream, such as killing old particles; GPU count)
 - [x] Stream Attractor (a force toward a point, or away with a negative Strength, fading over a Radius)
 - [x] Stream Vortex (a force swirling around an axis, with Pull toward it, fading over a Radius)
-- [x] Stream Inside Geometry (a 0–1 mask and signed distance: whether each position lies inside a mesh, by generalized winding number)
+- [x] Stream Inside Geometry (Inside as a Bool, a 0–1 Weight fading over Softness, and signed distance: whether each position lies inside a mesh, by generalized winding number)
 - [x] Super Shape (3D Supershape formula)
 - [x] Geometry from Arrays (position, orientation and UV arrays → point geometry; replaced by Geometry Compose, to be migrated)
 - [x] Parametric Expression Geometry

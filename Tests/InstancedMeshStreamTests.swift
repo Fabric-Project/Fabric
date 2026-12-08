@@ -36,9 +36,9 @@ struct InstancedMeshStreamTests
         var count = GPUStreamCount.known(transforms.count)
         if let gpuCount
         {
-            let arguments = try #require(harness.context.device.makeBuffer(length: PointsDrawArguments.recordLength, options: .storageModeShared))
+            let arguments = try #require(harness.context.device.makeBuffer(length: DrawArguments.recordLength, options: .storageModeShared))
             arguments.contents().storeBytes(of: gpuCount, as: UInt32.self)
-            count = .gpu(try PointsDrawArguments(buffer: arguments, offset: 0), capacity: transforms.count)
+            count = .gpu(try DrawArguments(buffer: arguments, offset: 0), capacity: transforms.count)
         }
         mesh.inputTransforms.value = try GPUStream(attribute: attribute, count: count)
 

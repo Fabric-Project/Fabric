@@ -104,7 +104,7 @@ public final class PointsSimplifyNode: Node
 
             let capacity = points.count
             let pointsCount: GPUStreamCount = points.drawArguments.map { .gpu($0, capacity: capacity) } ?? .known(capacity)
-            let indexCount = try PointsDrawArguments(buffer: simplified.indexCount, offset: 0)
+            let indexCount = try DrawArguments(buffer: simplified.indexCount, offset: 0)
             let indices = try GPUStream<Int>(attribute: PublishedAttribute(adopting: simplified.indices,
                                                                            layout: AttributeLayout(scalar: .int32, components: 1, byteOffset: 0,
                                                                                                    byteStride: MemoryLayout<Int32>.stride),

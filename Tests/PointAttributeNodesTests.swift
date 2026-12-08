@@ -107,7 +107,7 @@ struct PointAttributeNodesTests
     {
         guard let harness = GraphExecutionTestHarness(renderWidth: 16, renderHeight: 16) else { return }
         let arguments = try #require(harness.context.device.makeBuffer(length: 16, options: .storageModeShared))
-        let drawArguments = try PointsDrawArguments(buffer: arguments, offset: 0)
+        let drawArguments = try DrawArguments(buffer: arguments, offset: 0)
         let position = try PublishedAttribute.publishing(ContiguousArray(repeating: simd_float3.zero, count: 3), scalar: .float32, components: 3,
                                                          allocator: harness.context.gpuAllocator)
         let counted = try Satin.Points(attributes: [(.position, position)], bounds: nil, drawArguments: drawArguments)
@@ -215,7 +215,7 @@ struct PointAttributeNodesTests
         let colors = try PublishedAttribute.publishing(ContiguousArray([simd_float4(1, 0, 0, 1), simd_float4(0, 1, 0, 1)]), scalar: .float32,
                                                        components: 4, allocator: harness.context.gpuAllocator)
         let arguments = try #require(harness.context.device.makeBuffer(length: 16, options: .storageModeShared))
-        let drawArguments = try PointsDrawArguments(buffer: arguments, offset: 0)
+        let drawArguments = try DrawArguments(buffer: arguments, offset: 0)
         let points = try Satin.Points(attributes: [(.position, position), (.color, colors)], bounds: nil,
                                       drawArguments: drawArguments)
 

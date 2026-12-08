@@ -75,7 +75,7 @@ struct StreamsPointsTests
         guard let harness = GraphExecutionTestHarness(renderWidth: 64, renderHeight: 64) else { return }
         let arguments = try #require(harness.context.device.makeBuffer(length: 32, options: .storageModeShared))
         let positions = try stream(ContiguousArray([simd_float3(0, 0, 0), simd_float3(1, 0, 0), simd_float3(2, 0, 0)]), harness)
-        let counted = try GPUStream<simd_float3>(attribute: positions.attribute, count: .gpu(try PointsDrawArguments(buffer: arguments, offset: 16), capacity: 3))
+        let counted = try GPUStream<simd_float3>(attribute: positions.attribute, count: .gpu(try DrawArguments(buffer: arguments, offset: 16), capacity: 3))
 
         let node = ComposePointsNode(context: harness.context)
         node.inputPositions.value = counted
@@ -86,7 +86,7 @@ struct StreamsPointsTests
 
         // A different count reference on another stream is a different count.
         let colors = try GPUStream<simd_float4>(attribute: try stream(ContiguousArray(repeating: simd_float4(1, 1, 1, 1), count: 3), harness).attribute,
-                                   count: .gpu(try PointsDrawArguments(buffer: arguments, offset: 0), capacity: 3))
+                                   count: .gpu(try DrawArguments(buffer: arguments, offset: 0), capacity: 3))
         let colored = ComposePointsNode(context: harness.context, settings: PointsSettings(
             hasNormals: false, hasColors: true, hasSizes: false, hasTexcoords: false, hasScales: false, hasRotations: false, customAttributes: []))
         colored.inputPositions.value = counted
@@ -105,7 +105,7 @@ struct StreamsPointsTests
                                                        components: 4, allocator: harness.context.gpuAllocator)
         let arguments = try #require(harness.context.device.makeBuffer(length: 16, options: .storageModeShared))
         let points = try Satin.Points(attributes: [(.position, positions), (.color, colors)], bounds: nil,
-                                      drawArguments: try PointsDrawArguments(buffer: arguments, offset: 0))
+                                      drawArguments: try DrawArguments(buffer: arguments, offset: 0))
 
         let node = DecomposePointsNode(context: harness.context, settings: PointsSettings(
             hasNormals: true, hasColors: true, hasSizes: false, hasTexcoords: false, hasScales: false, hasRotations: false, customAttributes: []))
@@ -114,7 +114,7 @@ struct StreamsPointsTests
 
         let positionStream = try #require(node.outputPositions.value)
         #expect(positionStream.attribute === positions)
-        #expect(positionStream.count == .gpu(try PointsDrawArguments(buffer: arguments, offset: 0), capacity: 2))
+        #expect(positionStream.count == .gpu(try DrawArguments(buffer: arguments, offset: 0), capacity: 2))
         #expect(try port(node, "outputColors", as: GPUStream<simd_float4>.self).value?.attribute === colors)
         // The points carry no normals.
         #expect(try port(node, "outputNormals", as: GPUStream<simd_float3>.self).value == nil)

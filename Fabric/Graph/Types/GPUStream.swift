@@ -14,9 +14,9 @@ public enum GPUStreamCount: Equatable
     /// The CPU knows the count.
     case known(Int)
     /// A GPU pass wrote the count, as the vertex count of a whole draw-arguments record, which
-    /// `PointsDrawArguments` checks lies inside its buffer; it is never more than `capacity`. Points
+    /// `DrawArguments` checks lies inside its buffer; it is never more than `capacity`. Points
     /// draw by it directly, and `Points.drawArguments` is one as it is.
-    case gpu(PointsDrawArguments, capacity: Int)
+    case gpu(DrawArguments, capacity: Int)
 
     /// The most elements the stream can hold.
     public var capacity: Int

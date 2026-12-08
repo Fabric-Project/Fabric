@@ -88,7 +88,7 @@ public final class PointsGatherNode: Node
                                                                  commandBuffer: commandBuffer, allocator: context.gpuAllocator)))
         }
         // The indices' count is the points': one a GPU pass wrote draws just that many.
-        let drawArguments: PointsDrawArguments?
+        let drawArguments: DrawArguments?
         switch indices.count
         {
         case .known: drawArguments = nil

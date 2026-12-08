@@ -9,8 +9,14 @@ import Satin
 import simd
 
 /// What stream inputs and outputs mean in a generated kernel: the Metal types that read them, the
-/// buffers they bind to, and the ports that carry them. Shared by Stream Compute and Points Compute.
-enum StreamKernel
+/// buffers they bind to, and the ports that carry them. Shared by every stream node.
+///
+/// Public for plugins, which read streams the way core nodes do: put `preamble` in the kernel,
+/// declare the inputs with `inputsStruct`, `inputParameters` and `inputsInitializer`, and bind them
+/// with `bind(streams:)`. The readers then give each stream's valid count, a GPU-written one
+/// included, clamped to its capacity, and read zero past it; `FabricCountRule` combines counts and
+/// `fabricWriteCount` writes one.
+public enum StreamKernel
 {
     /// Each input binds a data buffer and a count buffer, so this many fit beside a kernel's own buffers.
     static let maximumInputs = 6
@@ -89,7 +95,7 @@ enum StreamKernel
 
     /// Readers for every element type. `count()` is how many elements are valid, a GPU-written
     /// count included; `read(id)` past it gives zero. Precision only changes how a read decodes.
-    static let preamble = """
+    public static let preamble = """
     struct FabricStreamLayout {
         uint capacity;
         uint stride;
@@ -144,6 +150,16 @@ enum StreamKernel
 
         uint result() const { return !isWired ? 0u : (hasCount ? count : 1u); }
     };
+
+    // Writes a GPU count: a whole MTLDrawPrimitivesIndirectArguments record (count, one instance,
+    // starting at 0), which Points draw by and every stream count is. Clamp count to the output's
+    // capacity first.
+    inline void fabricWriteCount(device uint *arguments, uint count) {
+        arguments[0] = count;
+        arguments[1] = 1;
+        arguments[2] = 0;
+        arguments[3] = 0;
+    }
 
     // Element `id` of a stream read alongside longer ones: past its end it repeats its last
     // element, and an empty stream reads as zero.
@@ -216,7 +232,7 @@ enum StreamKernel
     """
 
     /// `struct <name> { <reader> <field>; … };`, what the user's function receives as `inputs`.
-    static func inputsStruct(named name: String, fields: [StreamKernelField]) -> String
+    public static func inputsStruct(named name: String, fields: [StreamKernelField]) -> String
     {
         let members = fields.map { "    \(readerType($0.elementType)) \($0.name);" }.joined(separator: "\n")
         return "struct \(name) {\n\(members)\n};"
@@ -224,7 +240,7 @@ enum StreamKernel
 
     /// The kernel parameters for `fields`: a data and a count buffer each from `firstBuffer`, then
     /// their layouts. Each line ends with a comma.
-    static func inputParameters(_ fields: [StreamKernelField], firstBuffer: Int) -> String
+    public static func inputParameters(_ fields: [StreamKernelField], firstBuffer: Int) -> String
     {
         guard !fields.isEmpty else { return "" }
         var lines: [String] = []
@@ -238,7 +254,7 @@ enum StreamKernel
     }
 
     /// Statements that fill `inputs`, a `<structName>`, from the kernel's parameters.
-    static func inputsInitializer(structName: String, fields: [StreamKernelField]) -> String
+    public static func inputsInitializer(structName: String, fields: [StreamKernelField]) -> String
     {
         var lines = ["    \(structName) inputs;"]
         for (index, field) in fields.enumerated()
@@ -251,7 +267,7 @@ enum StreamKernel
     }
 
     /// One input's layout as the kernel reads it (`FabricStreamLayout`).
-    struct Layout
+    public struct Layout
     {
         var capacity: UInt32
         var stride: UInt32
@@ -294,17 +310,10 @@ enum StreamKernel
         }
     }
 
-    /// Binds the streams on `inputs`, in order, from `firstBuffer`; an input with no stream binds
-    /// `placeholder` with no elements, so reading it gives zero. `layouts` is scratch storage the
-    /// caller keeps, so binding allocates nothing once it has grown.
-    static func bind(_ inputs: [(any GPUStreamPort)?], encoder: MTLComputeCommandEncoder, firstBuffer: Int, placeholder: MTLBuffer,
-                     layouts: inout ContiguousArray<Layout>)
-    {
-        bind(streams: inputs.map { $0?.currentStream }, encoder: encoder, firstBuffer: firstBuffer, placeholder: placeholder, layouts: &layouts)
-    }
-
-    /// Binds `streams` as `bind(_:…)` binds the streams on ports.
-    static func bind(streams: [AnyGPUStream?], encoder: MTLComputeCommandEncoder, firstBuffer: Int, placeholder: MTLBuffer,
+    /// Binds `streams`, in order, from `firstBuffer`, as `inputParameters` declares them; a missing
+    /// stream binds `placeholder` with no elements, so reading it gives zero. `layouts` is scratch
+    /// storage the caller keeps, so binding allocates nothing once it has grown.
+    public static func bind(streams: [AnyGPUStream?], encoder: MTLComputeCommandEncoder, firstBuffer: Int, placeholder: MTLBuffer,
                      layouts: inout ContiguousArray<Layout>)
     {
         let inputs = streams

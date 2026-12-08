@@ -114,10 +114,11 @@ A plugin whose node names collide with already-registered ones is rejected as a 
 
 The embedded core plugin is fatal to useful operation if it fails to register, but the failure is still represented in `NodeRegistry.pluginLoadErrors` so callers can surface it in UI.
 
-## GPU-Written Counts
+## Reading and Writing Streams in Kernels
 
-A stream or Points whose count a GPU pass writes carries it as a draw record (`GPUStreamCount.gpu`) alongside its capacity, the number of elements its buffers hold. Draws read that record directly, with no CPU check in between, so a count above the capacity draws, and reads, past the end of the buffers.
+A stream's count may be one a GPU pass wrote (`GPUStreamCount.gpu`): a draw record beside the stream's capacity, the number of elements its buffers hold. Draws and kernels read that record directly, with no CPU check in between. Read and write streams in your kernels through `StreamKernel`, as Fabric's own nodes do, and counts stay inside their buffers without any checks of your own:
 
-- **A kernel that writes a count clamps it to the capacity it allocated.** Fabric's own kernels do, with `min(count, capacity)` or by building the count so it can't exceed it.
-- **A kernel that reads a stream clamps the count it reads**, as `FabricStreamData.count()` does: `min(gpuCount[0], capacity)`.
-- Streams read together follow one count rule (`GPUStreamCount.combined`, and `FabricCountRule` on the GPU): the longest count wins, and a shorter stream repeats its last element.
+- **In the kernel source:** put `StreamKernel.preamble` after `using namespace metal;`, declare the inputs with `StreamKernel.inputsStruct(named:fields:)`, take them with `StreamKernel.inputParameters(_:firstBuffer:)` and fill them with `StreamKernel.inputsInitializer(structName:fields:)`.
+- **When encoding:** bind the inputs' streams (`GPUStream.anyStream`) with `StreamKernel.bind(streams:encoder:firstBuffer:placeholder:layouts:)`.
+- **Reading:** each input's `count()` is its valid count, a GPU-written one clamped to its capacity, and `read(id)` gives zero past it. Streams read together combine their counts by `FabricCountRule` (on the CPU, `GPUStreamCount.combined`): the longest wins, and a shorter stream repeats its last element (`fabricRepeatLast`).
+- **Writing a count:** call `fabricWriteCount(record, min(count, capacity))` into a buffer of `DrawArguments.recordLength` bytes, and publish it as `.gpu(DrawArguments(buffer:offset:), capacity:)`. The capacity is the one place you clamp: it is the number of elements you allocated.

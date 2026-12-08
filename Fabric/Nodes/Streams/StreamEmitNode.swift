@@ -176,7 +176,6 @@ public final class StreamEmitNode: Node
 
         \(StreamKernel.inputsStruct(named: "StreamEmitInputs", fields: inputs))
 
-        \(StreamList.writeCountHelper)
 
         struct StreamEmitUniforms {
             uint capacity;
@@ -241,7 +240,7 @@ public final class StreamEmitNode: Node
         let capacity = min((current?.capacity ?? 0) + (new?.capacity ?? 0), maximum, Int(UInt32.max))
         guard capacity > 0 else
         {
-            for output in resolvedOutputs { try emptyStreams.send(to: output, placeholder: placeholder) }
+            for output in resolvedOutputs { try emptyStreams.send(layout: output.layout, to: output.port, placeholder: placeholder) }
             return
         }
 
@@ -267,12 +266,12 @@ public final class StreamEmitNode: Node
         {
             encoder.setBuffer(buffer, offset: 0, index: 2 + index)
         }
-        StreamKernel.bind(resolvedCurrent + resolvedNew, encoder: encoder, firstBuffer: 2 + resolvedOutputs.count,
+        StreamKernel.bind(streams: (resolvedCurrent + resolvedNew).map { $0?.currentStream }, encoder: encoder, firstBuffer: 2 + resolvedOutputs.count,
                           placeholder: placeholder, layouts: &layoutScratch)
         BaseGPUPointsNode.dispatchPerPoint(encoder, pipeline: pipeline, count: capacity)
         encoder.endEncoding()
 
-        let count = GPUStreamCount.gpu(try PointsDrawArguments(buffer: countBuffer, offset: 0), capacity: capacity)
+        let count = GPUStreamCount.gpu(try DrawArguments(buffer: countBuffer, offset: 0), capacity: capacity)
         for (output, buffer) in zip(resolvedOutputs, outputBufferScratch)
         {
             try output.port?.sendStream(attribute: PublishedAttribute(adopting: buffer, layout: output.layout, count: capacity), count: count)

@@ -8,8 +8,8 @@ import Metal
 import Satin
 import simd
 
-/// Whether each position lies inside a mesh, on the GPU: a 0 to 1 mask, and the signed distance to
-/// the surface (negative inside).
+/// Whether each position lies inside a mesh, on the GPU: as a Bool, as a 0 to 1 weight that fades over
+/// Softness, and as the signed distance to the surface (negative inside).
 ///
 /// Inside is decided by the generalized winding number (Jacobson et al. 2013): the solid angle the
 /// surface subtends at the point, over 4π. It is 1 inside a closed mesh and 0 outside, and degrades
@@ -24,7 +24,7 @@ public final class InsideGeometryNode: Node
     override public class var nodeTimeMode: Node.TimeMode { .None }
     override public class var nodeDescription: String
     {
-        "Masks positions by whether they lie inside a mesh, on the GPU: 1 inside, 0 outside, fading over Softness across the surface, and the signed distance to it (negative inside). Works on meshes with holes; each point tests every triangle."
+        "Tests positions against a mesh on the GPU: Inside, whether each lies inside it, for Stream Compact's Keep; Weight, 1 inside and 0 outside, fading over Softness across the surface; and the signed distance to it, negative inside. Works on meshes with holes; each point tests every triangle."
     }
 
     override public class func registerPorts(context: Context) -> [(name: String, port: Port)]
@@ -33,8 +33,9 @@ public final class InsideGeometryNode: Node
             ("inputPositions", NodePort<GPUStream<simd_float3>>(name: "Positions", kind: .Inlet, description: "The positions to test")),
             ("inputGeometry", NodePort<Geometry>(name: "Geometry", kind: .Inlet, description: "The mesh: triangles, ideally closed")),
             ("inputTransform", PortType.Transform.makeFreshPort(name: "Transform", kind: .Inlet, description: "Places the mesh among the positions, as a Mesh's transform does; none leaves it in its own space")),
-            ("inputSoftness", ParameterPort(parameter: FloatParameter("Softness", 0, .inputfield, "How far either side of the surface the mask fades, in scene units; 0 is a hard edge"))),
-            ("outputMask", NodePort<GPUStream<Float>>(name: "Mask", kind: .Outlet, description: "1 inside, 0 outside, one per position")),
+            ("inputSoftness", ParameterPort(parameter: FloatParameter("Softness", 0, .inputfield, "How far either side of the surface Weight fades, in scene units; 0 is a hard edge"))),
+            ("outputInside", NodePort<GPUStream<Bool>>(name: "Inside", kind: .Outlet, description: "Whether each position lies inside the mesh, whatever Softness is")),
+            ("outputWeight", NodePort<GPUStream<Float>>(name: "Weight", kind: .Outlet, description: "1 inside, 0 outside, fading over Softness across the surface, one per position")),
             ("outputDistance", NodePort<GPUStream<Float>>(name: "Distance", kind: .Outlet, description: "The signed distance to the surface, negative inside, one per position")),
         ]
     }
@@ -43,7 +44,8 @@ public final class InsideGeometryNode: Node
     public var inputGeometry: NodePort<Geometry> { port(named: "inputGeometry") }
     public var inputTransform: NodePort<simd_float4x4> { port(named: "inputTransform") }
     public var inputSoftness: ParameterPort<Float> { port(named: "inputSoftness") }
-    public var outputMask: NodePort<GPUStream<Float>> { port(named: "outputMask") }
+    public var outputInside: NodePort<GPUStream<Bool>> { port(named: "outputInside") }
+    public var outputWeight: NodePort<GPUStream<Float>> { port(named: "outputWeight") }
     public var outputDistance: NodePort<GPUStream<Float>> { port(named: "outputDistance") }
 
     private let kernel = ComputeKernel()
@@ -81,13 +83,14 @@ public final class InsideGeometryNode: Node
     {
         // Read every execution, so the last pose stays current whatever else changed.
         let posed = poseTracker.poseChanged(inputGeometry.value)
-        guard ports.contains(where: { $0.kind == .Inlet && $0.valueDidChange }) || outputMask.value == nil || posed else { return }
+        guard ports.contains(where: { $0.kind == .Inlet && $0.valueDidChange }) || outputWeight.value == nil || posed else { return }
 
         guard let positions = inputPositions.value, let geometry = inputGeometry.value,
               let pipelines = kernel.pipelines, pipelines.count == 2, let placeholder
         else
         {
-            outputMask.send(nil)
+            outputInside.send(nil)
+            outputWeight.send(nil)
             outputDistance.send(nil)
             return
         }
@@ -101,7 +104,8 @@ public final class InsideGeometryNode: Node
         catch
         {
             failure = "\(error)"
-            outputMask.send(nil)
+            outputInside.send(nil)
+            outputWeight.send(nil)
             outputDistance.send(nil)
             return
         }
@@ -109,8 +113,12 @@ public final class InsideGeometryNode: Node
         let count = positions.count
         let capacity = count.capacity
         let floatLayout = AttributeLayout(scalar: .float32, components: 1, byteOffset: 0, byteStride: 4)
+        let boolStorage = StreamKernel.outputStorage(.Bool)
+        let boolLayout = AttributeLayout(scalar: boolStorage.scalar, components: 1, byteOffset: 0, byteStride: boolStorage.byteStride)
 
-        let maskBuffer = try context.gpuAllocator.makeBuffer(length: max(capacity, 1) * 4, memoryClass: .gpuOnly, label: "Stream Inside Geometry Mask")
+        let insideBuffer = try context.gpuAllocator.makeBuffer(length: max(capacity, 1) * boolStorage.byteStride, memoryClass: .gpuOnly,
+                                                               label: "Stream Inside Geometry Inside")
+        let weightBuffer = try context.gpuAllocator.makeBuffer(length: max(capacity, 1) * 4, memoryClass: .gpuOnly, label: "Stream Inside Geometry Weight")
         let distanceBuffer = try context.gpuAllocator.makeBuffer(length: max(capacity, 1) * 4, memoryClass: .gpuOnly, label: "Stream Inside Geometry Distance")
         // The live triangles in the positions' space, three float4s each (w = 1 for a valid one).
         let gathered = try context.gpuAllocator.makeBuffer(length: max(triangles.triangleCapacity, 1) * 48, memoryClass: .gpuOnly,
@@ -140,17 +148,19 @@ public final class InsideGeometryNode: Node
         {
             encoder.setComputePipelineState(pipelines[1])
             encoder.setBytes(&uniforms, length: MemoryLayout<Uniforms>.stride, index: 0)
-            encoder.setBuffer(maskBuffer, offset: 0, index: 1)
+            encoder.setBuffer(weightBuffer, offset: 0, index: 1)
             encoder.setBuffer(distanceBuffer, offset: 0, index: 2)
-            encoder.setBuffer(gathered, offset: 0, index: 3)
-            StreamKernel.bind([inputPositions], encoder: encoder, firstBuffer: 4, placeholder: placeholder, layouts: &layoutScratch)
-            triangles.bind(encoder: encoder, firstBuffer: 7, placeholder: placeholder)
+            encoder.setBuffer(insideBuffer, offset: 0, index: 3)
+            encoder.setBuffer(gathered, offset: 0, index: 4)
+            StreamKernel.bind(streams: [positions.anyStream], encoder: encoder, firstBuffer: 5, placeholder: placeholder, layouts: &layoutScratch)
+            triangles.bind(encoder: encoder, firstBuffer: 8, placeholder: placeholder)
             BaseGPUPointsNode.dispatchPerPoint(encoder, pipeline: pipelines[1], count: capacity)
         }
         encoder.endEncoding()
 
         // The outputs count what the positions count, a GPU-written count included.
-        try outputMask.sendStream(attribute: PublishedAttribute(adopting: maskBuffer, layout: floatLayout, count: capacity), count: count)
+        try outputInside.sendStream(attribute: PublishedAttribute(adopting: insideBuffer, layout: boolLayout, count: capacity), count: count)
+        try outputWeight.sendStream(attribute: PublishedAttribute(adopting: weightBuffer, layout: floatLayout, count: capacity), count: count)
         try outputDistance.sendStream(attribute: PublishedAttribute(adopting: distanceBuffer, layout: floatLayout, count: capacity), count: count)
     }
 
@@ -224,20 +234,21 @@ public final class InsideGeometryNode: Node
     }
 
     kernel void insideGeometryTest(constant InsideGeometryUniforms &uniforms [[buffer(0)]],
-                                   device float *mask [[buffer(1)]],
+                                   device float *weight [[buffer(1)]],
                                    device float *distance [[buffer(2)]],
-                                   device const float4 *triangles [[buffer(3)]],
-                                   device const uchar *positionsStreamData [[buffer(4)]],
-                                   device const uint *positionsStreamCount [[buffer(5)]],
-                                   constant FabricStreamLayout *streamLayouts [[buffer(6)]],
-    \(GeometryTriangles.parameters(firstBuffer: 7))
+                                   device uchar *insideMask [[buffer(3)]],
+                                   device const float4 *triangles [[buffer(4)]],
+                                   device const uchar *positionsStreamData [[buffer(5)]],
+                                   device const uint *positionsStreamCount [[buffer(6)]],
+                                   constant FabricStreamLayout *streamLayouts [[buffer(7)]],
+    \(GeometryTriangles.parameters(firstBuffer: 8))
                                    uint id [[thread_position_in_grid]]) {
         if (id >= uniforms.count) { return; }
         FabricFloat3Stream positions;
         positions.stream.data = positionsStreamData;
         positions.stream.gpuCount = positionsStreamCount;
         positions.stream.layout = streamLayouts[0];
-        if (id >= positions.count()) { mask[id] = 0.0; distance[id] = 0.0; return; }
+        if (id >= positions.count()) { weight[id] = 0.0; distance[id] = 0.0; insideMask[id] = 0; return; }
     \(GeometryTriangles.initializer(name: "geometry"))
 
         const float3 p = positions.read(id);
@@ -259,7 +270,7 @@ public final class InsideGeometryNode: Node
 
         // No valid triangle, none at all or a GPU-written count of zero: no surface to be inside or
         // near, so outside at any Softness and infinitely far.
-        if (isinf(nearest)) { mask[id] = 0.0; distance[id] = INFINITY; return; }
+        if (isinf(nearest)) { weight[id] = 0.0; distance[id] = INFINITY; insideMask[id] = 0; return; }
 
         // w = Ω / 4π. Its sign follows the winding order, so either order counts as inside.
         const float winding = windingSum / (2.0 * M_PI_F);
@@ -267,7 +278,8 @@ public final class InsideGeometryNode: Node
         const float unsignedDistance = sqrt(nearest);
         const float signedDistance = inside ? -unsignedDistance : unsignedDistance;
         distance[id] = signedDistance;
-        mask[id] = uniforms.softness > 0.0 ? 1.0 - smoothstep(-uniforms.softness, uniforms.softness, signedDistance)
+        insideMask[id] = inside ? 1 : 0;
+        weight[id] = uniforms.softness > 0.0 ? 1.0 - smoothstep(-uniforms.softness, uniforms.softness, signedDistance)
                                             : (inside ? 1.0 : 0.0);
     }
     """

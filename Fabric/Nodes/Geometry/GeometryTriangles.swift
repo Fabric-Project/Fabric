@@ -73,7 +73,7 @@ struct GeometryTriangles
     private let normals: Attribute?
     private let texcoords: Attribute?
     private let indexBuffer: MTLBuffer?
-    private let liveCount: PointsDrawArguments?
+    private let liveCount: DrawArguments?
     private let joints: Attribute?
     private let weights: Attribute?
     /// The pose, one float4x4 per joint, when skinned.

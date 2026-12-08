@@ -113,11 +113,11 @@ struct VectorStreamAndCountTests
         let graph = Graph(context: harness.context)
         let counted = StreamCountNode(context: harness.context, strategy: PortType.Float)
         graph.addNode(counted)
-        let arguments = try #require(harness.context.device.makeBuffer(length: PointsDrawArguments.recordLength, options: .storageModeShared))
+        let arguments = try #require(harness.context.device.makeBuffer(length: DrawArguments.recordLength, options: .storageModeShared))
         arguments.contents().storeBytes(of: UInt32(2), as: UInt32.self)
         let values = try Float.publishStream(ContiguousArray<Float>([1, 2, 3, 4]), allocator: harness.context.gpuAllocator).attribute
         try floatInput(counted, "inputStream").value = try GPUStream(attribute: values,
-                                                                     count: .gpu(try PointsDrawArguments(buffer: arguments, offset: 0), capacity: 4))
+                                                                     count: .gpu(try DrawArguments(buffer: arguments, offset: 0), capacity: 4))
         pull(counted.outputCount, in: graph, harness)
         pull(counted.outputCapacity, in: graph, harness)
         try runFrame(graph, harness)

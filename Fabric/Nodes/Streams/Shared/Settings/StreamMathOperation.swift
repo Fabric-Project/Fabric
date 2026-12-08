@@ -18,22 +18,21 @@ public enum StreamMathOperation: String, CaseIterable
     case modulo = "Modulo"
     case multiplyAdd = "Multiply Add"
 
-    /// The Metal expression of `a`, `b` and `c`, of Metal type `type`. Dividing or taking Modulo by
-    /// 0 gives 0 in that component, as Number Math does.
+    /// The Metal expression of `a`, `b` and `c`, of Metal type `type`: Number Math's for every
+    /// operation it shares, so dividing or taking Modulo by 0 gives 0 in that component there too.
     func expression(type: String) -> String
     {
         switch self
         {
-        case .add: return "a + b"
-        case .subtract: return "a - b"
-        case .multiply: return "a * b"
-        case .divide: return "select(\(type)(0.0), a / b, b != \(type)(0.0))"
+        case .add: return BinaryMathOperator.Add.metalExpression("a", "b", type: type)
+        case .subtract: return BinaryMathOperator.Subtract.metalExpression("a", "b", type: type)
+        case .multiply: return BinaryMathOperator.Multiply.metalExpression("a", "b", type: type)
+        case .divide: return BinaryMathOperator.Divide.metalExpression("a", "b", type: type)
+        case .power: return BinaryMathOperator.Power.metalExpression("a", "b", type: type)
+        case .minimum: return BinaryMathOperator.Minimum.metalExpression("a", "b", type: type)
+        case .maximum: return BinaryMathOperator.Maximum.metalExpression("a", "b", type: type)
+        case .modulo: return BinaryMathOperator.Modulo.metalExpression("a", "b", type: type)
         case .multiplyAdd: return "a + b * c"
-        // Fast math computes pow by logarithm, NaN for any negative base; precise matches Number Math.
-        case .power: return "precise::pow(a, b)"
-        case .minimum: return "min(a, b)"
-        case .maximum: return "max(a, b)"
-        case .modulo: return "select(\(type)(0.0), fmod(a, b), b != \(type)(0.0))"
         }
     }
 }

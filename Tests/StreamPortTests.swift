@@ -136,9 +136,9 @@ struct StreamPortTests
         #expect(try GPUStream<simd_float3>(attribute: float3, count: .known(2)).count.capacity == 2)
         #expect(throws: GPUStreamError.countExceedsAttribute) { try GPUStream<simd_float3>(attribute: float3, count: .known(4)) }
         #expect(throws: GPUStreamError.countExceedsAttribute) { try GPUStream<simd_float3>(attribute: float3, count: .known(-1)) }
-        #expect(try GPUStream<simd_float3>(attribute: float3, count: .gpu(try PointsDrawArguments(buffer: countBuffer, offset: 0), capacity: 3)).count.capacity == 3)
+        #expect(try GPUStream<simd_float3>(attribute: float3, count: .gpu(try DrawArguments(buffer: countBuffer, offset: 0), capacity: 3)).count.capacity == 3)
         #expect(throws: GPUStreamError.countExceedsAttribute) {
-            try GPUStream<simd_float3>(attribute: float3, count: .gpu(try PointsDrawArguments(buffer: countBuffer, offset: 0), capacity: 4))
+            try GPUStream<simd_float3>(attribute: float3, count: .gpu(try DrawArguments(buffer: countBuffer, offset: 0), capacity: 4))
         }
     }
 
@@ -148,15 +148,15 @@ struct StreamPortTests
         guard let context = makeContext() else { return }
         let first = try #require(context.device.makeBuffer(length: 32))
         let second = try #require(context.device.makeBuffer(length: 32))
-        let record = GPUStreamCount.gpu(try PointsDrawArguments(buffer: first, offset: 0), capacity: 3)
+        let record = GPUStreamCount.gpu(try DrawArguments(buffer: first, offset: 0), capacity: 3)
 
-        #expect(record == .gpu(try PointsDrawArguments(buffer: first, offset: 0), capacity: 3))
-        #expect(record != .gpu(try PointsDrawArguments(buffer: first, offset: 16), capacity: 3))
-        #expect(record != .gpu(try PointsDrawArguments(buffer: second, offset: 0), capacity: 3))
+        #expect(record == .gpu(try DrawArguments(buffer: first, offset: 0), capacity: 3))
+        #expect(record != .gpu(try DrawArguments(buffer: first, offset: 16), capacity: 3))
+        #expect(record != .gpu(try DrawArguments(buffer: second, offset: 0), capacity: 3))
         #expect(record != .known(3))
         // A record that doesn't lie wholly inside its buffer can't be made.
-        #expect(throws: PointsError.drawArgumentsOutOfRange) { try PointsDrawArguments(buffer: first, offset: 24) }
-        #expect(throws: PointsError.drawArgumentsOutOfRange) { try PointsDrawArguments(buffer: first, offset: 2) }
+        #expect(throws: PointsError.drawArgumentsOutOfRange) { try DrawArguments(buffer: first, offset: 24) }
+        #expect(throws: PointsError.drawArgumentsOutOfRange) { try DrawArguments(buffer: first, offset: 2) }
     }
 
     @Test("A stream round-trips through a boxed port value, and only into its own element type")

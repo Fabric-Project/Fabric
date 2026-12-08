@@ -152,7 +152,7 @@ struct StreamComputeTests
         arguments.contents().storeBytes(of: MTLDrawPrimitivesIndirectArguments(vertexCount: 2, instanceCount: 1, vertexStart: 0, baseInstance: 0),
                                         as: MTLDrawPrimitivesIndirectArguments.self)
         let whole = try stream(ContiguousArray<Float>([1, 2, 3, 4]), harness)
-        let counted = try GPUStream<Float>(attribute: whole.attribute, count: .gpu(try PointsDrawArguments(buffer: arguments, offset: 0), capacity: 4))
+        let counted = try GPUStream<Float>(attribute: whole.attribute, count: .gpu(try DrawArguments(buffer: arguments, offset: 0), capacity: 4))
 
         let graph = Graph(context: harness.context)
         let compute = StreamComputeNode(context: harness.context, settings: Self.doubling)
@@ -251,6 +251,36 @@ struct StreamComputeTests
 
         let texcoords = try #require(image.outputTexcoords.value)
         #expect(texcoords.count == .known(4))
+    }
+
+    @Test("Stream to Image writes one element per pixel in rows from the top left, which Stream from Image reads back")
+    func streamBecomesImage() throws
+    {
+        guard let harness = GraphExecutionTestHarness(renderWidth: 64, renderHeight: 64) else { return }
+
+        /// The pixels `node` writes from `values` into a `width` by `height` image, read by Stream from Image.
+        func pixels<Element: GPUStreamElement>(_ values: ContiguousArray<Element>, as elementType: PortType,
+                                                 width: Int, height: Int) throws -> ContiguousArray<simd_float4>?
+        {
+            let graph = Graph(context: harness.context)
+            let node = StreamToImageNode(context: harness.context, strategy: elementType)
+            let input: NodePort<GPUStream<Element>> = try #require(node.findPort(named: "inputStream"))
+            input.value = try stream(values, harness)
+            node.inputWidth.value = width
+            node.inputHeight.value = height
+            let image = ImageToStreamNode(context: harness.context)
+            graph.addNode(node)
+            graph.addNode(image)
+            graph.connect(node.outputImage, to: image.inputImage)
+            return try readBack(image.outputColors, as: simd_float4.self, type: .Vector4, in: graph, harness)
+        }
+
+        // Three elements in a 2 by 2 image: the fourth pixel is past the stream, transparent black.
+        #expect(try pixels([[1, 2, 3], [4, 5, 6], [7, 8, 9]] as ContiguousArray<simd_float3>, as: .Vector3, width: 2, height: 2)
+                == [[1, 2, 3, 1], [4, 5, 6, 1], [7, 8, 9, 1], [0, 0, 0, 0]])
+        #expect(try pixels([0.5, -2] as ContiguousArray<Float>, as: .Float, width: 1, height: 2) == [[0.5, 0.5, 0.5, 1], [-2, -2, -2, 1]])
+        #expect(try pixels([[1, 2]] as ContiguousArray<simd_float2>, as: .Vector2, width: 1, height: 1) == [[1, 2, 0, 1]])
+        #expect(try pixels([[1, 2, 3, 0.25]] as ContiguousArray<simd_float4>, as: .Vector4, width: 1, height: 1) == [[1, 2, 3, 0.25]])
     }
 
     /// A shared `rgba32Float` texture `width` by `height` holding `pixels` in rows.

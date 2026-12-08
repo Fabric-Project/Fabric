@@ -39,7 +39,7 @@ public final class StreamBoundsNode: Node
     private let kernel = ComputeKernel()
     private var kernelChanged = true
     private lazy var placeholder: MTLBuffer? = context.device.makeBuffer(length: 16, options: .storageModeShared)
-    private var emptyAttribute: PublishedAttribute?
+    private let emptyStreams = EmptyStreamCache()
     private var layoutScratch = ContiguousArray<StreamKernel.Layout>()
 
     override public func enableExecution(renderer: GraphRenderer) throws
@@ -109,8 +109,7 @@ public final class StreamBoundsNode: Node
 
         if case .known(0) = stream.count
         {
-            if emptyAttribute == nil { emptyAttribute = PublishedAttribute(adopting: placeholder, layout: layout, count: 0) }
-            if let emptyAttribute { for output in outputs { try output.sendStream(attribute: emptyAttribute, count: .known(0)) } }
+            for output in outputs { try emptyStreams.send(layout: layout, to: output, placeholder: placeholder) }
             return
         }
 
@@ -147,7 +146,7 @@ public final class StreamBoundsNode: Node
         switch stream.count
         {
         case .known: count = .known(1)
-        case .gpu: count = .gpu(try PointsDrawArguments(buffer: countBuffer, offset: 0), capacity: 1)
+        case .gpu: count = .gpu(try DrawArguments(buffer: countBuffer, offset: 0), capacity: 1)
         }
         for (output, buffer) in zip(outputs, results)
         {

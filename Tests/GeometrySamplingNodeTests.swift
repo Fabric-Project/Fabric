@@ -67,9 +67,9 @@ struct GeometrySamplingNodeTests
         BoxGeometry(context: harness.context, size: 2)
     }
 
-    /// Runs Stream Inside Geometry and returns its mask and distance per position.
+    /// Runs Stream Inside Geometry and returns its weight, inside and distance per position.
     private func inside(_ positions: [simd_float3], geometry: Geometry, transform: simd_float4x4? = nil, softness: Float = 0,
-                        harness: GraphExecutionTestHarness) throws -> (mask: [Float], distance: [Float])
+                        harness: GraphExecutionTestHarness) throws -> (weight: [Float], inside: [Bool], distance: [Float])
     {
         let graph = Graph(context: harness.context)
         let node = InsideGeometryNode(context: harness.context)
@@ -80,13 +80,14 @@ struct GeometrySamplingNodeTests
         let pull = Pull(context: harness.context)
         graph.addNode(node)
         graph.addNode(pull)
-        graph.connect(node.outputMask, to: pull.input(0))
+        graph.connect(node.outputWeight, to: pull.input(0))
         graph.connect(node.outputDistance, to: pull.input(1))
         try run(graph, harness)
         #expect(node.status == nil, "\(String(describing: node.status))")
-        let mask = try read(try #require(node.outputMask.value).attribute, as: Float.self, harness: harness)
+        let weight = try read(try #require(node.outputWeight.value).attribute, as: Float.self, harness: harness)
+        let inside = try read(try #require(node.outputInside.value).attribute, as: Bool.self, harness: harness)
         let distance = try read(try #require(node.outputDistance.value).attribute, as: Float.self, harness: harness)
-        return (mask, distance)
+        return (weight, inside, distance)
     }
 
     // MARK: Stream Inside Geometry
@@ -96,7 +97,8 @@ struct GeometrySamplingNodeTests
     {
         guard let harness = GraphExecutionTestHarness() else { return }
         let result = try inside([[0, 0, 0], [0.5, 0.5, 0.5], [2, 0, 0], [0, 1.5, 0]], geometry: box(harness), harness: harness)
-        #expect(result.mask == [1, 1, 0, 0])
+        #expect(result.weight == [1, 1, 0, 0])
+        #expect(result.inside == [true, true, false, false])
         #expect(abs(result.distance[0] + 1) < 1e-4)
         #expect(abs(result.distance[1] + 0.5) < 1e-4)
         #expect(abs(result.distance[2] - 1) < 1e-4)
@@ -109,18 +111,20 @@ struct GeometrySamplingNodeTests
         guard let harness = GraphExecutionTestHarness() else { return }
         let moved = simd_float4x4(columns: ([1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [5, 0, 0, 1]))
         let result = try inside([[5, 0, 0], [0, 0, 0]], geometry: box(harness), transform: moved, harness: harness)
-        #expect(result.mask == [1, 0])
+        #expect(result.weight == [1, 0])
     }
 
-    @Test("Softness fades the mask across the surface")
+    @Test("Softness fades Weight across the surface, and Inside ignores it")
     func insideSoft() throws
     {
         guard let harness = GraphExecutionTestHarness() else { return }
         let result = try inside([[0, 0, 0], [0.999, 0, 0], [1.001, 0, 0], [3, 0, 0]], geometry: box(harness), softness: 0.5, harness: harness)
-        #expect(result.mask[0] == 1)
-        #expect(abs(result.mask[1] - 0.5) < 0.02)
-        #expect(abs(result.mask[2] - 0.5) < 0.02)
-        #expect(result.mask[3] == 0)
+        #expect(result.weight[0] == 1)
+        #expect(abs(result.weight[1] - 0.5) < 0.02)
+        #expect(abs(result.weight[2] - 0.5) < 0.02)
+        #expect(result.weight[3] == 0)
+        // Inside ignores Softness: only the surface decides it.
+        #expect(result.inside == [true, true, false, false])
     }
 
     /// A tetrahedron made from published Points, as a GPU pipeline would hand it over, with its
@@ -136,7 +140,7 @@ struct GeometrySamplingNodeTests
         let geometry = Geometry(context: harness.context, points: try Satin.Points(positions: soup, allocator: harness.context.gpuAllocator),
                                 primitiveType: .triangle)
         let result = try inside([[0, 0, 0], [3, 3, 3]], geometry: geometry, harness: harness)
-        #expect(result.mask == [1, 0])
+        #expect(result.weight == [1, 0])
     }
 
     @Test("A geometry that isn't triangles reports it and outputs nothing")
@@ -152,10 +156,10 @@ struct GeometrySamplingNodeTests
         let pull = Pull(context: harness.context)
         graph.addNode(node)
         graph.addNode(pull)
-        graph.connect(node.outputMask, to: pull.input(0))
+        graph.connect(node.outputWeight, to: pull.input(0))
         try run(graph, harness)
         #expect(node.status != nil)
-        #expect(node.outputMask.value == nil)
+        #expect(node.outputWeight.value == nil)
     }
 
     @Test("A mesh with no triangles masks every position outside, at any Softness")
@@ -167,7 +171,8 @@ struct GeometrySamplingNodeTests
         for softness: Float in [0, 0.5]
         {
             let result = try inside([[0, 0, 0], [3, 0, 0]], geometry: empty, softness: softness, harness: harness)
-            #expect(result.mask == [0, 0])
+            #expect(result.weight == [0, 0])
+            #expect(result.inside == [false, false])
             #expect(result.distance.allSatisfy { $0 == .infinity })
         }
     }
@@ -195,7 +200,7 @@ struct GeometrySamplingNodeTests
             let inside = InsideGeometryNode(context: harness.context)
             inside.inputPositions.value = try positionsStream([[0, 0, 0]], harness)
             graph.addNode(inside)
-            graph.connect(inside.outputMask, to: pull.input(0))
+            graph.connect(inside.outputWeight, to: pull.input(0))
             node = inside
             geometryInlet = inside.inputGeometry
         }
@@ -315,7 +320,7 @@ struct GeometrySamplingNodeTests
         let argumentsBuffer = try #require(device.makeBuffer(bytes: &arguments, length: MemoryLayout<MTLDrawPrimitivesIndirectArguments>.stride,
                                                              options: .storageModeShared))
         let points = try Satin.Points(attributes: [(.position, position)], bounds: nil,
-                                      drawArguments: try PointsDrawArguments(buffer: argumentsBuffer, offset: 0))
+                                      drawArguments: try DrawArguments(buffer: argumentsBuffer, offset: 0))
         let geometry = Geometry(context: harness.context, points: points, primitiveType: .triangle)
 
         let node = try scatter(geometry: geometry, count: 200, seed: 3, harness: harness)
@@ -368,7 +373,7 @@ struct GeometrySamplingNodeTests
         guard let harness = GraphExecutionTestHarness() else { return }
         let octahedron = PolyhedronGeometry(context: harness.context, shape: .octahedron, radius: 1, flatFaces: false)
         let result = try inside([[0, 0, 0], [0.2, 0.2, 0.2], [0.6, 0.6, 0], [2, 0, 0]], geometry: octahedron, harness: harness)
-        #expect(result.mask == [1, 1, 0, 0])
+        #expect(result.weight == [1, 1, 0, 0])
 
         let node = try scatter(geometry: octahedron, count: 500, seed: 3, harness: harness)
         let positions = try read(try #require(node.outputPositions.value).attribute, as: simd_float4.self, harness: harness)
@@ -425,14 +430,14 @@ struct GeometrySamplingNodeTests
         let pull = Pull(context: harness.context)
         for n in [pieces, node, pull] as [Node] { graph.addNode(n) }
         graph.connect(pieces.outputGeometry, to: node.inputGeometry)
-        graph.connect(node.outputMask, to: pull.input(0))
+        graph.connect(node.outputWeight, to: pull.input(0))
 
         var masks: [[Float]] = []
         try runFrames(graph, harness, frames: 2) { _ in
-            masks.append(try self.read(try #require(node.outputMask.value).attribute, as: Float.self, harness: harness))
+            masks.append(try self.read(try #require(node.outputWeight.value).attribute, as: Float.self, harness: harness))
             pieces.inputTransforms.value = [self.translation(10)]
         }
-        masks.append(try read(try #require(node.outputMask.value).attribute, as: Float.self, harness: harness))
+        masks.append(try read(try #require(node.outputWeight.value).attribute, as: Float.self, harness: harness))
         #expect(masks[0] == [0, 1, 0], "\(masks)")
         #expect(masks[1] == [0, 0, 1], "\(masks)")
     }

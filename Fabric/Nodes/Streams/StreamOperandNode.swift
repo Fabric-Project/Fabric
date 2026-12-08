@@ -98,13 +98,10 @@ open class StreamOperandNode: StrategyNode
     /// Operand values set aside while their source is Stream.
     private var rememberedValues: [String: PortValue] = [:]
 
-    private let kernel = ComputeKernel()
+    private let operationKernel = StreamOperationKernel()
     private var kernelChanged = true
     private var countStatus: NodeStatus?
     private var valueStatus: NodeStatus?
-    private lazy var placeholder: MTLBuffer? = context.device.makeBuffer(length: 16, options: .storageModeShared)
-    private var emptyAttribute: PublishedAttribute?
-    private var layoutScratch = ContiguousArray<StreamKernel.Layout>()
     private var valueScratch = ContiguousArray<simd_float4x4>(repeating: simd_float4x4(), count: StreamOperandNode.maximumOperands)
 
     // Resolved when the ports change, so execution looks up nothing.
@@ -117,7 +114,6 @@ open class StreamOperandNode: StrategyNode
     private var resolvedOperation: ParameterPort<String>?
     private var resolvedToggles: [ParameterPort<Bool>?] = []
 
-    private static let functionNames = [StreamOperationKernel.functionName, StreamOperationKernel.countFunctionName]
     private static let operationPortName = "inputOperation"
 
     // MARK: Init and settings
@@ -330,7 +326,7 @@ open class StreamOperandNode: StrategyNode
 
     private func compileKernel()
     {
-        kernel.compile(source: generatedSource(), functionNames: Self.functionNames, device: context.device)
+        operationKernel.compile(source: generatedSource(), device: context.device)
         kernelChanged = true
         invalidatePresentation()
     }
@@ -343,7 +339,7 @@ open class StreamOperandNode: StrategyNode
 
     override open func disableExecution(renderer: GraphRenderer) throws
     {
-        kernel.release()
+        operationKernel.release()
         try super.disableExecution(renderer: renderer)
     }
 
@@ -355,7 +351,7 @@ open class StreamOperandNode: StrategyNode
 
     override open func deriveStatuses() -> [NodeStatus]
     {
-        [kernel.failure.map { NodeStatus.error($0) }, countStatus, valueStatus].compactMap { $0 }
+        [operationKernel.failure.map { NodeStatus.error($0) }, countStatus, valueStatus].compactMap { $0 }
     }
 
     /// The value of operand `key` while its source is Value; nil while it is a stream.
@@ -499,9 +495,7 @@ open class StreamOperandNode: StrategyNode
             invalidatePresentation()
         }
 
-        guard let primary = resolvedPrimary?.currentStream, let pipelines = kernel.pipelines,
-              pipelines.count == Self.functionNames.count, let placeholder
-        else
+        guard let primary = resolvedPrimary?.currentStream else
         {
             setCountStatus(nil)
             output.clearStream()
@@ -524,25 +518,9 @@ open class StreamOperandNode: StrategyNode
                 .warning($0.warning(shorterName: streamName(at: $0.shorter), longerName: streamName(at: $0.longer)))
             })
         }
-        let capacity = isMissingStream ? 0 : combined?.capacity ?? 0
-        let needsGPUCount = combined != nil && combined?.count == nil
-
-        let storage = StreamKernel.outputStorage(resultType(for: elementType))
-        let layout = AttributeLayout(scalar: storage.scalar, components: storage.components, byteOffset: 0, byteStride: storage.byteStride)
-        guard capacity > 0 else
-        {
-            if emptyAttribute?.layout != layout { emptyAttribute = PublishedAttribute(adopting: placeholder, layout: layout, count: 0) }
-            if let emptyAttribute { try output.sendStream(attribute: emptyAttribute, count: .known(0)) }
-            return
-        }
-
-        let allocator = context.gpuAllocator
-        let buffer = try allocator.makeBuffer(length: capacity * storage.byteStride, memoryClass: .gpuOnly, label: Self.name)
-        var record: MTLBuffer?
-        if needsGPUCount
-        {
-            record = try allocator.makeBuffer(length: PointsDrawArguments.recordLength, memoryClass: .gpuOnly, label: Self.name + " Count")
-        }
+        // A missing operand stream gives no elements.
+        let count = isMissingStream ? nil : combined
+        let capacity = count?.capacity ?? 0
 
         for index in valueScratch.indices { valueScratch[index] = simd_float4x4() }
         for value in resolvedValues where value.index < Self.maximumOperands
@@ -555,37 +533,9 @@ open class StreamOperandNode: StrategyNode
         var uniforms = Uniforms(count: UInt32(capacity), operation: UInt32(operationIndex), toggles: toggleBits, values: (valueScratch[0], valueScratch[1], valueScratch[2],
                                                                          valueScratch[3], valueScratch[4], valueScratch[5]))
 
-        guard let encoder = commandBuffer.makeComputeCommandEncoder() else
-        {
-            throw FabricError(.execution(.gpu), severity: .recoverable, message: "Unable to encode \(Self.name)")
-        }
-        encoder.label = Self.name
-        encoder.setBytes(&uniforms, length: MemoryLayout<Uniforms>.stride, index: 0)
-        StreamKernel.bind(streams: [Optional(primary)] + streams, encoder: encoder, firstBuffer: 2, placeholder: placeholder, layouts: &layoutScratch)
-        if let record
-        {
-            encoder.setComputePipelineState(pipelines[1])
-            encoder.setBuffer(record, offset: 0, index: 1)
-            encoder.dispatchThreads(MTLSize(width: 1, height: 1, depth: 1), threadsPerThreadgroup: MTLSize(width: 1, height: 1, depth: 1))
-        }
-        encoder.setBuffer(buffer, offset: 0, index: 1)
-        BaseGPUPointsNode.dispatchPerPoint(encoder, pipeline: pipelines[0], count: capacity)
-        encoder.endEncoding()
-
-        let outputCount: GPUStreamCount
-        if let record
-        {
-            outputCount = .gpu(try PointsDrawArguments(buffer: record, offset: 0), capacity: capacity)
-        }
-        else if let agreed = combined?.count
-        {
-            outputCount = agreed
-        }
-        else
-        {
-            outputCount = .known(capacity)
-        }
-        try output.sendStream(attribute: PublishedAttribute(adopting: buffer, layout: layout, count: capacity), count: outputCount)
+        try operationKernel.encode(uniforms: &uniforms, inputs: [resolvedPrimary] + resolvedStreams, count: count ?? .init(.known(0)),
+                                   outputType: resultType(for: elementType), output: output, label: Self.name,
+                                   commandBuffer: commandBuffer, allocator: context.gpuAllocator)
     }
 
     // MARK: Settings view

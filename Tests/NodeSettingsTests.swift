@@ -133,6 +133,7 @@ struct NodeSettingsTests
             ("Strategy", SampleAndHoldNode(context: context), StrategyNodeSettings(strategy: PortType.String.rawValue)),
             ("Stream from Array", ArrayToStreamNode(context: context), StrategyNodeSettings(strategy: PortType.Vector3.rawValue)),
             ("Stream to Array", StreamToArrayNode(context: context), StrategyNodeSettings(strategy: PortType.Transform.rawValue)),
+            ("Stream to Image", StreamToImageNode(context: context), StrategyNodeSettings(strategy: PortType.Vector4.rawValue)),
             ("Material", BasicColorMaterialNode(context: context), MaterialSettings(pointSprite: .image)),
             ("Light", DirectionalLightNode(context: context), LightShadowSettings(shadowResolution: 2048)),
             ("Stream Feedback", StreamFeedbackNode(context: context), StrategyNodeSettings(strategy: PortType.Vector3.rawValue)),

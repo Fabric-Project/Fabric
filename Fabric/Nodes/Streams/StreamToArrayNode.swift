@@ -172,7 +172,7 @@ public final class StreamToArrayNode: StrategyNode, NodeExecutionPolicy
             compute.endEncoding()
         }
 
-        let countArguments: PointsDrawArguments?
+        let countArguments: DrawArguments?
         if case let .gpu(arguments, _) = stream.count { countArguments = arguments } else { countArguments = nil }
         if blitsElements || countArguments != nil
         {

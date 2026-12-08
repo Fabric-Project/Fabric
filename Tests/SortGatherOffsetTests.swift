@@ -99,10 +99,10 @@ struct SortGatherOffsetTests
     func sortsCountedKeysFirst() throws
     {
         guard let harness = GraphExecutionTestHarness(renderWidth: 16, renderHeight: 16) else { return }
-        let arguments = try #require(harness.context.device.makeBuffer(length: PointsDrawArguments.recordLength, options: .storageModeShared))
+        let arguments = try #require(harness.context.device.makeBuffer(length: DrawArguments.recordLength, options: .storageModeShared))
         arguments.contents().storeBytes(of: UInt32(3), as: UInt32.self)
         let values = try Float.publishStream(ContiguousArray<Float>([5, 1, 3, -9, -8]), allocator: harness.context.gpuAllocator).attribute
-        let keys = try GPUStream<Float>(attribute: values, count: .gpu(try PointsDrawArguments(buffer: arguments, offset: 0), capacity: 5))
+        let keys = try GPUStream<Float>(attribute: values, count: .gpu(try DrawArguments(buffer: arguments, offset: 0), capacity: 5))
         // Stream to Array reads only the counted 3: the counted keys sorted, the two past it never first.
         #expect(try sorted(keys) == [1, 2, 0])
     }
@@ -203,9 +203,9 @@ struct SortGatherOffsetTests
         let counted = Graph(context: harness.context)
         let pairs = StreamInterleaveNode(context: harness.context, strategy: PortType.Float)
         counted.addNode(pairs)
-        let arguments = try #require(harness.context.device.makeBuffer(length: PointsDrawArguments.recordLength, options: .storageModeShared))
+        let arguments = try #require(harness.context.device.makeBuffer(length: DrawArguments.recordLength, options: .storageModeShared))
         arguments.contents().storeBytes(of: UInt32(1), as: UInt32.self)
-        let count = GPUStreamCount.gpu(try PointsDrawArguments(buffer: arguments, offset: 0), capacity: 3)
+        let count = GPUStreamCount.gpu(try DrawArguments(buffer: arguments, offset: 0), capacity: 3)
         let a = try Float.publishStream(ContiguousArray<Float>([1, 2, 3]), allocator: harness.context.gpuAllocator).attribute
         let b = try Float.publishStream(ContiguousArray<Float>([4, 5, 6]), allocator: harness.context.gpuAllocator).attribute
         try #require(pairs.findPort(named: "inputA") as NodePort<GPUStream<Float>>?).value = try GPUStream(attribute: a, count: count)
@@ -297,9 +297,9 @@ struct SortGatherOffsetTests
         let counted = Graph(context: harness.context)
         let halves = StreamDeinterleaveNode(context: harness.context, strategy: PortType.Float)
         counted.addNode(halves)
-        let arguments = try #require(harness.context.device.makeBuffer(length: PointsDrawArguments.recordLength, options: .storageModeShared))
+        let arguments = try #require(harness.context.device.makeBuffer(length: DrawArguments.recordLength, options: .storageModeShared))
         arguments.contents().storeBytes(of: UInt32(5), as: UInt32.self)
-        let count = GPUStreamCount.gpu(try PointsDrawArguments(buffer: arguments, offset: 0), capacity: 6)
+        let count = GPUStreamCount.gpu(try DrawArguments(buffer: arguments, offset: 0), capacity: 6)
         let six = try Float.publishStream(ContiguousArray<Float>([1, 2, 3, 4, 5, 6]), allocator: harness.context.gpuAllocator).attribute
         try #require(halves.findPort(named: "inputStream") as NodePort<GPUStream<Float>>?).value = try GPUStream(attribute: six, count: count)
         let countedA = readback(halves.port(named: "outputA"), type: .Float, in: counted, harness)

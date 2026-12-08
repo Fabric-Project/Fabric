@@ -139,12 +139,12 @@ public final class StreamInterleaveNode: StrategyNode
             // A count the GPU wrote, the inputs' shared one or one only the GPU can decide, is doubled there.
             var countIsOnGPU = combined?.count == nil
             if case .gpu? = combined?.count { countIsOnGPU = true }
-            var doubled: PointsDrawArguments?
+            var doubled: DrawArguments?
             if countIsOnGPU
             {
-                let record = try allocator.makeBuffer(length: PointsDrawArguments.recordLength, memoryClass: .gpuOnly,
+                let record = try allocator.makeBuffer(length: DrawArguments.recordLength, memoryClass: .gpuOnly,
                                                       label: "Stream Interleave Count")
-                doubled = try PointsDrawArguments(buffer: record, offset: 0)
+                doubled = try DrawArguments(buffer: record, offset: 0)
             }
             var uniforms = InterleaveUniforms(capacity: UInt32(capacity))
             guard let encoder = commandBuffer.makeComputeCommandEncoder() else
@@ -184,7 +184,6 @@ public final class StreamInterleaveNode: StrategyNode
         using namespace metal;
 
         \(StreamKernel.preamble)
-        \(StreamList.writeCountHelper)
         \(StreamKernel.inputsStruct(named: "InterleaveInputs", fields: fields))
 
         struct InterleaveUniforms { uint capacity; };

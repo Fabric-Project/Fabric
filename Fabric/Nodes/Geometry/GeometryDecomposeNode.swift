@@ -110,7 +110,7 @@ public final class GeometryDecomposeNode: Node
                 return try GPUStream(attribute: indices, count: .known(indices.count))
             }
             return try GPUStream(attribute: indices,
-                                 count: .gpu(try PointsDrawArguments(buffer: arguments.buffer, offset: arguments.offset), capacity: indices.count))
+                                 count: .gpu(try DrawArguments(buffer: arguments.buffer, offset: arguments.offset), capacity: indices.count))
         }
 
         let points = taken.points

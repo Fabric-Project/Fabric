@@ -246,6 +246,7 @@ public final class FabricCoreNodesPlugin: NSObject, FabricPlugin
         ArrayToStreamNode.self,
         StreamToArrayNode.self,
         ImageToStreamNode.self,
+        StreamToImageNode.self,
         StreamVectorComposeNode.self,
         StreamVectorDecomposeNode.self,
         StreamTransformComposeNode.self,

@@ -128,7 +128,7 @@ public final class PointsToSweepGeometryNode: BaseGeometryNode
         setExecutionStatus(nil)
         guard let compiled = kernel.pipelines, let pipelines = GPUPathSweep.Pipelines(compiled) else { return false }
 
-        let profileCount: PointsDrawArguments?
+        let profileCount: DrawArguments?
         if case let .gpu(arguments, _) = profile.count { profileCount = arguments } else { profileCount = nil }
         let options = GPUPathSweep.Options(radius: inputRadius.value ?? 0.05, caps: inputCaps.value ?? true, closesAll: inputClosed.value ?? false)
         do

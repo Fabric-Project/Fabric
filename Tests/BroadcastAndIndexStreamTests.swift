@@ -64,8 +64,8 @@ struct BroadcastAndIndexStreamTests
         guard let harness = GraphExecutionTestHarness(renderWidth: 16, renderHeight: 16) else { return }
         let node = StreamIndexNode(context: harness.context, strategy: PortType.Float)
         let values = try Float.publishStream(ContiguousArray(repeating: 1, count: 6), allocator: harness.context.gpuAllocator).attribute
-        let arguments = try #require(harness.context.device.makeBuffer(length: PointsDrawArguments.recordLength, options: .storageModeShared))
-        let count = GPUStreamCount.gpu(try PointsDrawArguments(buffer: arguments, offset: 0), capacity: 6)
+        let arguments = try #require(harness.context.device.makeBuffer(length: DrawArguments.recordLength, options: .storageModeShared))
+        let count = GPUStreamCount.gpu(try DrawArguments(buffer: arguments, offset: 0), capacity: 6)
         try port(node, "inputStream", as: GPUStream<Float>.self).value = try GPUStream(attribute: values, count: count)
         try harness.execute(node)
         let indices = try #require(node.outputIndex.value)

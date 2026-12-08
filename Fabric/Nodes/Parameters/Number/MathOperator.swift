@@ -84,6 +84,24 @@ enum BinaryMathOperator: String, CaseIterable
         case .Modulo: return rhs != 0 ? fmod(lhs, rhs) : 0
         }
     }
+
+    /// The Metal expression applying this operator to `lhs` and `rhs`, of Metal type `type`, component
+    /// by component, with `perform`'s guards: what Stream Math runs.
+    func metalExpression(_ lhs: String, _ rhs: String, type: String) -> String
+    {
+        switch self
+        {
+        case .Add: return "\(lhs) + \(rhs)"
+        case .Subtract: return "\(lhs) - \(rhs)"
+        case .Multiply: return "\(lhs) * \(rhs)"
+        case .Divide: return "select(\(type)(0.0), \(lhs) / \(rhs), \(rhs) != \(type)(0.0))"
+        // Fast math computes pow by logarithm, NaN for any negative base; precise matches perform.
+        case .Power: return "precise::pow(\(lhs), \(rhs))"
+        case .Minimum: return "min(\(lhs), \(rhs))"
+        case .Maximum: return "max(\(lhs), \(rhs))"
+        case .Modulo: return "select(\(type)(0.0), fmod(\(lhs), \(rhs)), \(rhs) != \(type)(0.0))"
+        }
+    }
 }
 
 enum BinaryMathLogicOperator: String, CaseIterable

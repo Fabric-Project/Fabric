@@ -43,7 +43,7 @@ public final class StreamReduceNode: StrategyNode
     private let kernel = ComputeKernel()
     private var kernelChanged = true
     private lazy var placeholder: MTLBuffer? = context.device.makeBuffer(length: 16, options: .storageModeShared)
-    private var emptyAttribute: PublishedAttribute?
+    private let emptyStreams = EmptyStreamCache()
     private var layoutScratch = ContiguousArray<StreamKernel.Layout>()
 
     /// Set while the operation doesn't take the element type: Average of Int.
@@ -162,8 +162,7 @@ public final class StreamReduceNode: StrategyNode
         // A known empty stream has no minimum, maximum or average.
         if case .known(0) = stream.count, operation != .sum
         {
-            if emptyAttribute?.layout != layout { emptyAttribute = PublishedAttribute(adopting: placeholder, layout: layout, count: 0) }
-            if let emptyAttribute { try output.sendStream(attribute: emptyAttribute, count: .known(0)) }
+            try emptyStreams.send(layout: layout, to: output, placeholder: placeholder)
             return
         }
 
@@ -195,7 +194,7 @@ public final class StreamReduceNode: StrategyNode
         switch stream.count
         {
         case .known: count = .known(1)
-        case .gpu: count = .gpu(try PointsDrawArguments(buffer: countBuffer, offset: 0), capacity: 1)
+        case .gpu: count = .gpu(try DrawArguments(buffer: countBuffer, offset: 0), capacity: 1)
         }
         try output.sendStream(attribute: PublishedAttribute(adopting: result, layout: layout, count: 1), count: count)
     }

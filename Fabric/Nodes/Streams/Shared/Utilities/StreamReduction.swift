@@ -55,7 +55,6 @@ enum StreamReduction
 
         \(StreamKernel.inputsStruct(named: "StreamReductionInputs", fields: fields))
 
-        \(StreamList.writeCountHelper)
 
         typedef \(type) FabricReduceValue;
 

@@ -39,20 +39,9 @@ enum StreamList
         streams.map { StreamKernelField(name: prefix + $0.name, elementType: $0.elementType) }
     }
 
-    /// Writes one `MTLDrawPrimitivesIndirectArguments` record: `count` vertices, one instance. A GPU
-    /// stream count is this record's vertex count.
-    static let writeCountHelper = """
-    inline void fabricWriteCount(device uint *arguments, uint count) {
-        arguments[0] = count;
-        arguments[1] = 1;
-        arguments[2] = 0;
-        arguments[3] = 0;
-    }
-    """
-
     /// A buffer for one GPU-written count record.
     static func makeCountBuffer(allocator: GPUAllocator, label: String) throws -> MTLBuffer
     {
-        try allocator.makeBuffer(length: PointsDrawArguments.recordLength, memoryClass: .gpuOnly, label: label)
+        try allocator.makeBuffer(length: DrawArguments.recordLength, memoryClass: .gpuOnly, label: label)
     }
 }

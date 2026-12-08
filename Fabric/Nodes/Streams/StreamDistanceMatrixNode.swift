@@ -256,14 +256,14 @@ public final class StreamDistanceMatrixNode: StrategyNode
             case .manhattan: metric = 1
             case .cosine: metric = 2
             }
-            var liveCount: PointsDrawArguments?
-            var livePairs: PointsDrawArguments?
+            var liveCount: DrawArguments?
+            var livePairs: DrawArguments?
             if case let .gpu(arguments, _) = input.count
             {
                 liveCount = arguments
-                let record = try allocator.makeBuffer(length: PointsDrawArguments.recordLength, memoryClass: .gpuOnly,
+                let record = try allocator.makeBuffer(length: DrawArguments.recordLength, memoryClass: .gpuOnly,
                                                       label: "Stream Distance Matrix Count")
-                livePairs = try PointsDrawArguments(buffer: record, offset: 0)
+                livePairs = try DrawArguments(buffer: record, offset: 0)
             }
             var uniforms = DistanceMatrixUniforms(capacity: UInt32(capacity), stride: UInt32(layout.byteStride), offset: UInt32(layout.byteOffset),
                                                   scalar: layout.scalar == .float16 ? 1 : 0, components: UInt32(layout.components),
@@ -305,6 +305,8 @@ public final class StreamDistanceMatrixNode: StrategyNode
     static let source = """
     #include <metal_stdlib>
     using namespace metal;
+
+    \(StreamKernel.preamble)
 
     struct DistanceMatrixUniforms {
         uint capacity;
@@ -364,10 +366,7 @@ public final class StreamDistanceMatrixNode: StrategyNode
                                           uint id [[thread_position_in_grid]]) {
         if (id != 0) { return; }
         const uint live = min(gpuCount[0], u.capacity);
-        pairs[0] = live > 1 ? uint(ulong(live) * ulong(live - 1) / 2) : 0;
-        pairs[1] = 1;
-        pairs[2] = 0;
-        pairs[3] = 0;
+        fabricWriteCount(pairs, live > 1 ? uint(ulong(live) * ulong(live - 1) / 2) : 0);
     }
     """
 }

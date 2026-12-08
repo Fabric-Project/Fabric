@@ -16,7 +16,7 @@ public final class ComposePointsNode: Node
     override public class var nodeType: Node.NodeType { .Points }
     override public class var nodeExecutionMode: Node.ExecutionMode { .Processor }
     override public class var nodeTimeMode: Node.TimeMode { .None }
-    override public class var nodeDescription: String { "Builds points from streams without copying them: positions, and the normals, colors, sizes, texture coordinates, scales, rotations, stroke starts and custom attributes its settings add. Inverse of Points Decompose. Every stream must have the same count; an unwired attribute is left out. Turn arrays into streams with Stream from Array. Draw the points with Geometry Compose. Track Motion gives each point last frame's position by index, for velocity and motion blur; for points whose order changes, such as packed particles, wire Previous Positions instead." }
+    override public class var nodeDescription: String { "Builds points from streams without copying them: positions, and the normals, colors, sizes, texture coordinates, scales, rotations, stroke starts and custom attributes its settings add. Inverse of Points Decompose. Every stream must have the same count; an unwired attribute is left out. Turn arrays into streams with Stream from Array. Draw the points with Geometry Compose. Track Motion gives each point last frame's position by index, for velocity and motion blur; for points whose order changes, such as packed particles, or points built inside an Iterator, wire Previous Positions instead." }
 
     override public class func registerPorts(context: Context) -> [(name: String, port: Port)]
     {
@@ -161,13 +161,12 @@ public final class ComposePointsNode: Node
                                  renderPassDescriptor: MTLRenderPassDescriptor,
                                  commandBuffer: MTLCommandBuffer) throws
     {
-        let path = executionInfo.iterationInfo?.iterationPath ?? []
-        guard settingsChanged || ports.contains(where: { $0.kind == .Inlet && $0.valueDidChange }) || unsettledPaths.contains(path) else { return }
+        guard settingsChanged || ports.contains(where: { $0.kind == .Inlet && $0.valueDidChange }) || isMotionUnsettled else { return }
         settingsChanged = false
 
         guard let positions = inputPositions.value, positions.count.capacity > 0 else
         {
-            forgetMotion(at: path)
+            forgetMotion()
             setExecutionStatus(nil)
             outputPoints.send(nil)
             return
@@ -175,7 +174,7 @@ public final class ComposePointsNode: Node
 
         do
         {
-            outputPoints.send(try makePoints(positions: positions, path: path, commandBuffer: commandBuffer))
+            outputPoints.send(try makePoints(positions: positions, commandBuffer: commandBuffer))
             setExecutionStatus(nil)
         }
         catch let problem as AssemblyProblem
@@ -199,7 +198,7 @@ public final class ComposePointsNode: Node
         }
     }
 
-    private func makePoints(positions: GPUStream<simd_float3>, path: [Int], commandBuffer: MTLCommandBuffer) throws -> Satin.Points
+    private func makePoints(positions: GPUStream<simd_float3>, commandBuffer: MTLCommandBuffer) throws -> Satin.Points
     {
         // Points count every element of the position attribute; a shorter view needs a count it lacks.
         let count = positions.count
@@ -235,7 +234,7 @@ public final class ComposePointsNode: Node
         {
             try appendAttribute(.strokeStart, portName: Self.strokeStartsPortName, displayName: "Stroke Starts", as: Bool.self, count: count, to: &attributes)
         }
-        try appendPreviousPositions(positions: positions, path: path, commandBuffer: commandBuffer, to: &attributes)
+        try appendPreviousPositions(positions: positions, commandBuffer: commandBuffer, to: &attributes)
         for custom in settings.customAttributes
         {
             let portName = custom.portName(prefix: Self.customPortPrefix)
@@ -273,18 +272,19 @@ public final class ComposePointsNode: Node
 
     // MARK: Motion
 
-    /// Last frame's positions for each Iterator iteration (or [] outside one), which Track Motion
-    /// gives as each point's previous position.
-    private var lastPositions: [[Int]: AnyGPUStream] = [:]
-    /// Iterations whose published points still give a previous position other than the current
-    /// one: they run once more, though nothing changed, so still points stop moving.
-    private var unsettledPaths = Set<[Int]>()
+    /// The positions of the last execution, which Track Motion gives as each point's previous
+    /// position. One state, as every node keeps across Iterator iterations: inside an Iterator it
+    /// is the previous iteration's, so wire Previous Positions there instead.
+    private var lastPositions: AnyGPUStream?
+    /// The published points still give a previous position other than the current one: the node
+    /// runs once more, though nothing changed, so still points stop moving.
+    private var isMotionUnsettled = false
     private let motionKernel = ComputeKernel()
     private lazy var motionPlaceholder: MTLBuffer? = context.device.makeBuffer(length: 16, options: .storageModeShared)
     private var motionLayoutScratch = ContiguousArray<StreamKernel.Layout>()
 
     /// Runs once more after its positions stop changing, so the points it published last stop moving.
-    override public var isDirty: Bool { super.isDirty || !unsettledPaths.isEmpty }
+    override public var isDirty: Bool { super.isDirty || isMotionUnsettled }
 
     override public func enableExecution(renderer: GraphRenderer) throws
     {
@@ -295,48 +295,47 @@ public final class ComposePointsNode: Node
     override public func disableExecution(renderer: GraphRenderer) throws
     {
         motionKernel.release()
-        lastPositions.removeAll()
-        unsettledPaths.removeAll()
+        forgetMotion()
         try super.disableExecution(renderer: renderer)
     }
 
-    private func forgetMotion(at path: [Int])
+    private func forgetMotion()
     {
-        lastPositions.removeValue(forKey: path)
-        unsettledPaths.remove(path)
+        lastPositions = nil
+        isMotionUnsettled = false
     }
 
     /// Previous Positions when wired; else, with Track Motion, last frame's positions by index.
-    private func appendPreviousPositions(positions: GPUStream<simd_float3>, path: [Int], commandBuffer: MTLCommandBuffer,
+    private func appendPreviousPositions(positions: GPUStream<simd_float3>, commandBuffer: MTLCommandBuffer,
                                          to attributes: inout [(AttributeName, PublishedAttribute)]) throws
     {
         let settings = pointsSettings
         if settings.hasPreviousPositions,
            let wired = (findPort(named: Self.previousPositionsPortName) as NodePort<GPUStream<simd_float3>>?)?.value
         {
-            forgetMotion(at: path)
+            forgetMotion()
             guard wired.count == positions.count else { throw AssemblyProblem.countsDiffer("Previous Positions") }
             attributes.append((.previousPosition, wired.attribute))
             return
         }
         guard settings.tracksMotion else
         {
-            forgetMotion(at: path)
+            forgetMotion()
             return
         }
 
-        let previous = try trackedPrevious(for: positions, path: path, commandBuffer: commandBuffer)
-        lastPositions[path] = positions.anyStream
-        if previous === positions.attribute { unsettledPaths.remove(path) } else { unsettledPaths.insert(path) }
+        let previous = try trackedPrevious(for: positions, commandBuffer: commandBuffer)
+        lastPositions = positions.anyStream
+        isMotionUnsettled = previous !== positions.attribute
         attributes.append((.previousPosition, previous))
     }
 
-    /// Where each point was when this iteration last ran: the same index of last frame's positions.
+    /// Where each point was when the node last ran: the same index of last frame's positions.
     /// A point past last frame's count is new, so it comes from where it is. With nothing to
     /// compare, or the same positions, it's the positions themselves: no motion.
-    private func trackedPrevious(for positions: GPUStream<simd_float3>, path: [Int], commandBuffer: MTLCommandBuffer) throws -> PublishedAttribute
+    private func trackedPrevious(for positions: GPUStream<simd_float3>, commandBuffer: MTLCommandBuffer) throws -> PublishedAttribute
     {
-        guard let last = lastPositions[path], last.attribute !== positions.attribute else { return positions.attribute }
+        guard let last = lastPositions, last.attribute !== positions.attribute else { return positions.attribute }
 
         // Last frame's buffer as it is, when it covers every point and every point it covers was live.
         if case .known = last.count, case .known = positions.count, last.attribute.count >= positions.attribute.count

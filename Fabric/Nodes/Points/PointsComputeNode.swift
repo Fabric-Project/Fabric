@@ -256,7 +256,7 @@ public final class PointsComputeNode: BaseGPUPointsNode
         {
             encoder.setBuffer(buffer, offset: 0, index: index + 1)
         }
-        StreamKernel.bind(resolvedInputs, encoder: encoder, firstBuffer: pointOutputs.count + 1, placeholder: placeholder, layouts: &layoutScratch)
+        StreamKernel.bind(streams: resolvedInputs.map { $0?.currentStream }, encoder: encoder, firstBuffer: pointOutputs.count + 1, placeholder: placeholder, layouts: &layoutScratch)
         Self.dispatchPerPoint(encoder, pipeline: pipeline, count: count)
         encoder.endEncoding()
 

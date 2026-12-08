@@ -69,7 +69,7 @@ enum StreamGatherKernel
                                 mode: mode.rawValue, offset: Int32(clamping: offset),
                                 indexStride: UInt32(indices?.attribute.layout.byteStride ?? 4),
                                 indexOffset: UInt32(indices?.attribute.layout.byteOffset ?? 0))
-        var liveCount: PointsDrawArguments?
+        var liveCount: DrawArguments?
         if case let .gpu(arguments, _) = inputCount
         {
             liveCount = arguments
