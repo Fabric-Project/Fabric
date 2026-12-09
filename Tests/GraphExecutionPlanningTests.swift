@@ -6,7 +6,7 @@ import Satin
 
 private final class PlanningTestNode: Node {
     override class var name: String { "Planning Test" }
-    override class var nodeType: Node.NodeType { .Utility }
+    override class var nodeType: Node.NodeType { .Debug }
     override class var nodeExecutionMode: Node.ExecutionMode { .Processor }
     override class var nodeTimeMode: Node.TimeMode { .None }
     override class var nodeDescription: String { "Exercises graph pull planning." }

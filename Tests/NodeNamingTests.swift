@@ -7,7 +7,7 @@ import Testing
 private final class NamingTestNode: Node
 {
     override class var name: String { "Naming Test" }
-    override class var nodeType: Node.NodeType { .Utility }
+    override class var nodeType: Node.NodeType { .Debug }
     override class var nodeExecutionMode: Node.ExecutionMode { .Processor }
     override class var nodeTimeMode: Node.TimeMode { .None }
     override class var nodeDescription: String { "Exercises the Node naming contract" }
@@ -29,13 +29,13 @@ private final class NamingTestNode: Node
     func setDerivedSubtitle(_ subtitle: String?)
     {
         nodeDerivedSubtitle = subtitle
-        subtitleSubject.send()
+        invalidatePresentation()
     }
 
     func setDerivedTitle(_ title: String?)
     {
         nodeDerivedTitle = title
-        subtitleSubject.send()
+        invalidatePresentation()
     }
 
     override func deriveStatuses() -> [NodeStatus]
@@ -46,7 +46,7 @@ private final class NamingTestNode: Node
     func setDerivedStatuses(_ statuses: [NodeStatus])
     {
         nodeDerivedStatuses = statuses
-        subtitleSubject.send()
+        invalidatePresentation()
     }
 }
 

@@ -167,6 +167,7 @@ struct LocalVLMNodeSettingsView: View {
     }
 
     override public var settingsSize: SettingsViewSize { .Custom(size: .init(width: 700, height: 600)) }
+    override public var settingsViewScrolls: Bool { false }
 
     override public func stopExecution(renderer: GraphRenderer) throws {
         self.vlmEvaluator.cancelModelOperation()

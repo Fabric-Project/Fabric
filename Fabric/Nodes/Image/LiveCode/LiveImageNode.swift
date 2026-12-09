@@ -77,7 +77,7 @@ public class LiveImageNode: BaseImageNode
     private var shaderFileURL: URL?
     private var workspaceError: (any Error)?
     {
-        didSet { self.subtitleSubject.send() }
+        didSet { self.invalidatePresentation() }
     }
 
     /// Set for the duration of super.init(from:) — see init(from:).
@@ -174,6 +174,8 @@ public class LiveImageNode: BaseImageNode
     override public var settingsSize: SettingsViewSize {
         .Custom(size: CGSize(width: 900, height: 620))
     }
+
+    override public var settingsViewScrolls: Bool { false }
 
     @MainActor
     func updateShaderSource(_ source: String) {
@@ -302,7 +304,7 @@ public class LiveImageNode: BaseImageNode
 
     private func recompileAndResyncPorts() {
         // Whether the shader compiled is the node's status, and it just changed.
-        defer { self.subtitleSubject.send() }
+        defer { self.invalidatePresentation() }
 
         if let sourceShader = self.postMaterial.shader as? SourceShader {
             sourceShader.reloadFromSource()

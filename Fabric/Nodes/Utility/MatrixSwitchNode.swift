@@ -12,7 +12,7 @@ import Satin
 /// Input i → Output j. A key's *absence* leaves that input unrouted — absence is
 /// the routing equivalent of `nil`, which is why the map is a dictionary rather
 /// than an `[Int]` with a sentinel (the port system has no optional element type).
-/// Build/edit the map upstream with the Dictionary nodes: `Compose Dictionary`,
+/// Build/edit the map upstream with the Dictionary nodes: `Dictionary Compose`,
 /// `Dictionary Set Value For Key` (add a route), `Dictionary Remove Key` (turn a
 /// route off).
 ///
@@ -29,7 +29,7 @@ import Satin
 public final class MatrixSwitchNode: RoutingNodeBase
 {
     override public class var name: String { "Matrix Switch" }
-    override public class var nodeType: Node.NodeType { .Utility }
+    override public class var nodeType: Node.NodeType { .Parameter(parameterType: .Router) }
     override public class var nodeExecutionMode: Node.ExecutionMode { .Processor }
     override public class var nodeTimeMode: Node.TimeMode { .None }
     override public class var nodeDescription: String { "Cross-routes N inputs to N outputs via an index map (Dictionary of Int) keyed by input index: map[\"i\"] = j sends Input i to Output j. Omit a key to leave that input unrouted. If two inputs target one output the lower index wins. An unrouted output emits nothing and holds its previous value, so its consumers see it frozen." }

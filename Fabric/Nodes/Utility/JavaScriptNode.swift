@@ -161,8 +161,8 @@ private protocol JavaScriptOpaqueValueBoxing
     var handleID: String { String(ObjectIdentifier(geometry).hashValue) }
     var vertexCount: Int { geometry.vertexCount }
     var indexCount: Int { geometry.indexCount }
-    var boundsMin: [Double] { [Double(geometry.bounds.min.x), Double(geometry.bounds.min.y), Double(geometry.bounds.min.z)] }
-    var boundsMax: [Double] { [Double(geometry.bounds.max.x), Double(geometry.bounds.max.y), Double(geometry.bounds.max.z)] }
+    var boundsMin: [Double] { geometry.bounds.map { [Double($0.min.x), Double($0.min.y), Double($0.min.z)] } ?? [] }
+    var boundsMax: [Double] { geometry.bounds.map { [Double($0.max.x), Double($0.max.y), Double($0.max.z)] } ?? [] }
     var boxedPortValue: PortValue { .Geometry(geometry) }
 }
 
@@ -247,6 +247,9 @@ private final class JavaScriptValueBridge
             return JavaScriptMaterialValue(material: value)
         case .Image(let value):
             return JavaScriptImageValue(image: value)
+        case .Points, .Stream:
+            // Not exposed to scripts yet.
+            return NSNull()
         case .Array(let values):
             return values.map { javaScriptArgument(for: $0) }
         case .Dictionary(let values):
@@ -293,6 +296,8 @@ private final class JavaScriptValueBridge
             )))
         case .Geometry, .Material, .Image:
             return (value.toObject() as? JavaScriptOpaqueValueBoxing)?.boxedPortValue
+        case .Points, .Stream:
+            return nil
         case .NumericVirtual:
             return nil
         case .Virtual:
@@ -525,7 +530,7 @@ public struct JavaScriptSettings: NodeSettings
 public final class JavaScriptNode: Node
 {
     override public class var name: String { "JavaScript" }
-    override public class var nodeType: Node.NodeType { .Utility }
+    override public class var nodeType: Node.NodeType { .Parameter(parameterType: .Router) }
     override public class var nodeExecutionMode: Node.ExecutionMode { .Processor }
     override public class var nodeTimeMode: Node.TimeMode { .None }
     override public class var nodeDescription: String { "Live-editable QC-style JavaScript logic node with dynamic Fabric ports." }
@@ -562,7 +567,7 @@ public final class JavaScriptNode: Node
             // Sent with the lock given up, and not only to keep a frame off the
             // canvas's wake: a subscriber's first move is to read the statuses
             // back, and this lock is not recursive.
-            if changed { self.subtitleSubject.send() }
+            if changed { self.invalidatePresentation() }
         }
     }
 
@@ -675,6 +680,8 @@ public final class JavaScriptNode: Node
     {
         .Custom(size: CGSize(width: 980, height: 700))
     }
+
+    override public var settingsViewScrolls: Bool { false }
 
     @MainActor
     func updateScriptSource(_ source: String)

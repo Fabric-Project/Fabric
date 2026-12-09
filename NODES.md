@@ -15,6 +15,9 @@ A list of Nodes (planned and implemented) for Fabric.
 - [x] Depth (Visualize Depth)
 - [x] UV (Visual texture coordinates)
 - [x] Displace (Luminosity / RGB Based Displacement shader)
+- [x] MatCap (shading from a lit-sphere image, no lights)
+- Every material's Settings choose its Point Sprite: None (default, no sprite controls), Square, Disc (soft round points) or Image (an image on each point); Point Size appears beside the sprite controls when enabled; meshes of triangles are unaffected
+- Every material's Shadow Alpha input chooses how alpha shapes its shadow: Automatic (default: Hashed with Alpha blending, Cutoff for disc and image points, Opaque otherwise), Opaque, Cutoff (casts and draws only where alpha reaches Shadow Alpha Cutoff) or Hashed (casts with a chance equal to alpha, for soft, partial shadows); disc and image points cast shadows of their own shape
 
 # Geometry
 
@@ -29,11 +32,14 @@ A list of Nodes (planned and implemented) for Fabric.
 - [x] Circle
 - [x] Arc
 - [x] Cone
+- [x] Cylinder (capped, smooth sides; Satin's Cylinder geometry)
 - [x] Box
 - [x] Rounded Box
 - [ ] Squircle
 - [x] Capsule
 - [x] IcoSphere
+- [x] Platonic Solid (tetrahedron, cube, octahedron, dodecahedron, icosahedron, corners on a sphere of Radius; Flat Faces, or one vertex per corner so Geometry Decompose gives the corners and their faces)
+- [x] Prism (prism, antiprism, pyramid or bipyramid of 3 to 256 sides, Radius and Height; Flat Faces, or one vertex per corner)
 - [ ] Octasphere
 - [x] Sphere
 - [x] Tube
@@ -41,8 +47,69 @@ A list of Nodes (planned and implemented) for Fabric.
 - [x] Cyclorama
 - [x] Tesselated Text (2D)
 - [x] Extruded Text (3D)
+- [x] Stroke Geometry
+- [x] Points Compose (streams → published points without copying, with optional normals, colors, sizes, texture coordinates, scales, rotations and custom attributes; equal counts, a GPU count draws indirectly)
+- [x] Points Set Attribute (adds or replaces one attribute of published points with a stream, without copying: a canonical attribute takes its own stream type, a custom one a name and 1 to 4 components; one element per point)
+- [x] Geometry Compose (published points and optional Connectivity, a stream of point indices with its own count → geometry, as points, lines or triangles; -1 restarts a strip; indices a GPU pass wrote are packed and checked on the GPU)
+- [x] Geometry Decompose (geometry → published points with every per-vertex attribute by name, and Connectivity; geometry drawn in order gives 0, 1, 2…; no copy for published or uploaded attributes)
+- [x] Points Count (points → their Count and Capacity as Ints; a GPU-written count is read back in the same frame or the next, per its Execution Policy)
+- [x] Points Sort (points → their Order by distance or view depth from a camera, back to front or front to back, on the GPU, nothing copied; wire it into Geometry Compose's Connectivity or Splat Geometry's Order to draw in it)
+- [x] Points Gather (points + indices → points with every attribute moved into that order on the GPU, such as Points Sort's Order for Points to Line Geometry)
+- [x] Points Simplify (points → each stroke simplified by Douglas-Peucker within a 3D Tolerance on the GPU, every attribute kept with the kept points, closed strokes stay closed; plus Keep, a Bool per input point; Poly Line Simplify is the CPU 2D version)
+- [x] Points Compute (a Metal function writes points every frame on the GPU, reading stream inputs; count from Count or an input)
+- [x] Points on Geometry (random points spread evenly over a mesh's surface by area, with normals, texture coordinates and triangle indices; seeded)
+- [x] Points from Image (one point per pixel or step, colored by the image)
+- [x] Points Line (points along a line as one stroke, with normals; built on the CPU when an input changes; the positions Line Points gives as an array)
+- [x] Points Ring (points around a ring or arc as one stroke, with normals; Closed repeats the first point to close the loop; unturned, its X and Y make a sweep's profile)
+- [x] Points Grid (points on a grid, row by row, each row its own stroke, with normals)
+- [x] Points Transform (moves positions and normals on the GPU, shares the rest)
+- [x] Points to Line Geometry (points → ribbon geometry, GPU or CPU tessellator: joins, caps, trim, dashes, texture modes, layer depth, bent normals; pieces on the CPU)
+- [x] Points to Sweep Geometry (points + a 2D profile stream → tube geometry on the GPU: rings in transported frames, unpinched bends, flat caps, seamless closed strokes; branches overlap, nothing welded)
+- [x] Stream from Array (array → typed GPU stream; Int clamps to 32 bits)
+- [x] Stream Broadcast (one value repeated Count times as a stream of any stream type)
+- [x] Stream Index (a stream → each element's index 0, 1, 2… as an Int stream with the same count, GPU counts included; Connectivity in order; and a 0 to 1 Fraction as Points Index gives)
+- [x] Stream Pairwise Distance (one distance per element of A to B's at the same index on the GPU: Euclidean, Manhattan or Cosine; Float to Vector 4)
+- [x] Stream Vector Compose (Float streams per component → a Vector 2, 3 or 4 stream on the GPU; unwired is 0, single elements apply to all)
+- [x] Stream Vector Decompose (a Vector 2, 3 or 4 stream → one Float stream per component on the GPU)
+- [x] Stream Count (a stream → its Count and Capacity as Ints; a GPU-written count is read back in the same frame or the next, per its Execution Policy)
+- [x] Stream Sort (Float keys → an Index Stream of their order, ascending or descending, on the GPU by a stable radix sort; GPU counts sort the counted keys first; random keys shuffle)
+- [x] Stream Gather (Values + Indices → Values at those indices, any stream type, with the indices' count; out-of-range indices give zero)
+- [x] Stream Offset (each element becomes the one Offset places along, wrapping or clamping at the ends, any stream type)
+- [x] Stream Interleave (A and B of the same count → A0, B0, A1, B1… on the GPU, twice the count, GPU counts doubled; line starts and ends into one line list)
+- [x] Stream Deinterleave (one stream → A0, A1… and B0, B1… on the GPU, half the count each, GPU counts halved; undoes Stream Interleave)
+- [x] Stream Split (one stream → 2 to 16 streams of the same count on the GPU: Round Robin deals Block Size elements to each in turn, block-cyclic; Planar cuts one equal block per stream; leftover elements dropped with a warning)
+- [x] Stream Distance Matrix (every unique pair of a stream's elements on the GPU: the upper triangle of the distance matrix, n × (n − 1) / 2 distances with each pair's First and Second index; Euclidean, Manhattan or Cosine; Maximum Pairs in Settings, with the elements and GPU memory it allows; past it, the first elements it allows are measured, with a warning; GPU counts carried)
+- [x] Stream to Array (stream → array readback, Same Frame waits or Next Frame delivers later)
+- [x] Points Decompose (published points → streams without copying, scales and rotations included; a GPU count travels with every stream; spherical harmonics stay with the points)
+- [x] Points Index (published points → each point's index as an Int stream, as Stream Index gives, and its 0 to 1 fraction as a Float stream; a GPU count travels with both, and Fraction spans only the counted points)
+- [x] Points Get Attribute (one attribute of published points → a stream without copying, chosen like Points Set Attribute; a GPU count travels with it)
+- [x] Stream Compute (a Metal function writes typed streams from the streams it reads; count from Count or an input, GPU counts included)
+- [x] Stream from Image (an image's colors and texture coordinates as streams, every Step pixels)
+- [x] Stream Feedback (last frame's stream, to keep state such as particle positions; Initial on the first frame and on Reset)
+- [x] Stream Math (elementwise add, subtract, multiply, divide, power, min, max, modulo, multiply add, as Number Math does; dividing or Modulo by 0 gives 0; Operation a parameter; B and C each a value or a stream, chosen in Settings; C used only by Multiply Add)
+- [x] Stream Blend (Value Blend for streams: each element of Source toward Target by Blend Amount, extrapolating outside 0 to 1; Target and Blend Amount each a value or a stream, chosen in Settings)
+- [x] Stream Function (Number Function on every element: sine, cosine, tangent, their inverses, log, log10, exp, abs, with the same guards; the function a parameter)
+- [x] Stream Compare (each Float or Int element of A against B: less, less or equal, greater, greater or equal, equal, not equal, an Operation parameter, with Tolerance for Float equality; Bool stream out; B a value or a stream, chosen in Settings)
+- [x] Stream Logic (And, Or, Xor of Bool streams, Not of A, an Operation parameter; B a value or a stream, chosen in Settings)
+- [x] Stream Range (whether each Float or Int element lies between Minimum and Maximum; Include Minimum, Include Maximum and Invert parameters; Bool stream out; a Minimum above Maximum is empty, never swapped)
+- [x] Stream Remap (each element from an input interval to an output interval, component by component; intervals may run backwards; a Clamp parameter; a zero-width input gives Output Minimum)
+- [x] Stream Clamp (each element kept between Minimum and Maximum, component by component; bounds the wrong way round are swapped, with a warning when both are values; each bound a value or a stream)
+- [x] Stream Ramp (eases from Start to End by each element of a Fraction stream, every component by one curve, an Easing parameter of the tween nodes' curves; Fraction held between 0 and 1; Start and End each a value or a stream)
+- [x] Stream Transform (a Transform applied to each Vector3 or Vector4 element by a Mode parameter: Position, affine with no divide for Vector3 and homogeneous keeping w for Vector4, Direction, or Normal, inverse transpose and unit length; Transform a value or a stream, one element applying to all)
+- [x] Stream Interpolate (Source read at each fractional Position, 0 first and 1 last; Position a stream or one value giving a one-element Result, chosen in Settings; Nearest, Linear, Cubic through every element with Tension, or B-Spline near them; an Easing between elements; Clamp or Wrap; an empty Source gives zeros)
+- [x] Stream Reduce (a stream's Sum, Minimum, Maximum or Average as a one-element stream; Average for Float and vector streams; Int sums wrap at 32 bits; an empty stream sums to one zero and otherwise gives an empty stream; GPU counts carried)
+- [x] Stream Scan (Inclusive or Exclusive running sums, component by component; GPU counts carried)
+- [x] Stream Bounds (a Vector3 stream's Minimum, Maximum, Center and Size, each a one-element stream, in one pass; empty for an empty stream)
+- [x] Stream Select (A where a Bool condition stream is true, B elsewhere, such as respawning particles; A and B each a stream or a value, chosen in Settings)
+- [x] Stream Random (seeded random elements between Minimum and Maximum, optionally new each frame)
+- [x] Stream Noise (a noise or curl noise field of 1 to 4 components sampled at each position, at a Time you give)
+- [x] Stream Emit (appends new particles' streams after the current ones, up to Maximum Count; the count is written on the GPU)
+- [x] Stream Compact (keeps the elements whose Bool Keep is true, packed in order, across every stream, such as killing old particles; GPU count)
+- [x] Stream Attractor (a force toward a point, or away with a negative Strength, fading over a Radius)
+- [x] Stream Vortex (a force swirling around an axis, with Pull toward it, fading over a Radius)
+- [x] Stream Inside Geometry (Inside as a Bool, a 0–1 Weight fading over Softness, and signed distance: whether each position lies inside a mesh, by generalized winding number)
 - [x] Super Shape (3D Supershape formula)
-- [x] Geometry Compose (Pixel Array → Geometry)
+- [x] Geometry from Arrays (position, orientation and UV arrays → point geometry; replaced by Geometry Compose, to be migrated)
 - [x] Parametric Expression Geometry
 
 ### Parametric Surfaces
@@ -78,14 +145,15 @@ Text (with Pieces set) and cutting plugins such as Sunder make geometry with pie
 
 - [x] Mesh
 - [x] Instanced Mesh
-- [x] Model Mesh (3D Model Loader)
-- [x] Instanced Model Mesh
+- [x] Model Mesh (3D Model Loader; Center & Fit centres the model and scales its largest side to 1 unit; Merge Meshes joins still parts sharing a material and placement into fewer draws)
+- [x] Instanced Model Mesh (Center & Fit centres the model and scales its largest side to 1 unit, so each instance places it as a primitive; Merge Meshes joins still parts sharing a material and placement into fewer draws; still instance transforms encode no work)
 - [x] Image Mesh
 - [x] Orthographic Camera
 - [x] Perspective Camera
 - [x] Directional Light
 - [x] Point Light
 - [x] Spot Light
+- Every light's Settings choose its Shadow Resolution (512 to 4096 texels a side, 1024 by default; a point light draws six maps); Directional Light's Shadow Area input sets the world-unit width and height its shadow map covers
 
 # Macro Patches
 
@@ -369,8 +437,8 @@ HDR -> SDR conversion
 - [x] Timestamp
 - [x] Integrator (accrues every frame for now)
 - [ ] Derivator
-- [x] Single Operator Math
-- [x] Binary Operator Math
+- [x] Number Function (sine, cosine, tangent, their inverses, log, log10, exp, abs)
+- [x] Number Math (add, subtract, multiply, divide, power, min, max, modulo)
 - [x] Gradient Noise (FBM)
 - [x] Remap
 - [x] Tween / Easing
@@ -440,7 +508,7 @@ HDR -> SDR conversion
 - [x] Transform Array Compose
 - [x] Transform Array Decompose
 - [x] Transform Array Multiply
-- [x] Geometry to Transform Array
+- [x] Geometry to Transforms (geometry → transform or position, orientation and UV arrays; to be replaced by Geometry Decompose and Transform Streams)
 
 ### String
 
@@ -468,8 +536,8 @@ HDR -> SDR conversion
 
 - [x] Dictionary
 - [x] Typed Dictionary pass-through nodes
-- [x] Compose Dictionary
-- [x] Decompose Dictionary
+- [x] Dictionary Compose
+- [x] Dictionary Decompose
 - [x] Dictionary Set Value For Key
 - [x] Dictionary Value For Key
 - [x] Dictionary Count
@@ -518,6 +586,7 @@ Array nodes are type-agnostic and can work with any compatible Fabric port type 
 - [x] Audio Input Spectrum
 - [x] Keyboard
 - [x] Mouse / Touch / Cursor (macOS)
+- Cursor outputs its position in Pixels and in Units (−1 to 1 across, aspect-scaled up), placed in the output view wherever it is hosted, and Tap
 - [x] OSC Input (OSCKit)
 - [ ] OSC Output
 - [x] MIDI Input (MIDIKit, learn mode)
@@ -551,6 +620,10 @@ Array nodes are type-agnostic and can work with any compatible Fabric port type 
  
 
 
+### Count inputs
+
+A Count input (Repeat, Repeat Value, Ripple Repeat, the Array Resample and Interpolate nodes, Line, Ring and Grid Points, Points Line, Ring and Grid, Stream Broadcast, Stream Random) takes any count up to Int32's maximum, the same on every device, so a file keeps its count wherever it opens. When the node runs, it makes at most what one buffer on this device holds (`MTLDevice.maxBufferLength` over the element's size) and shows a warning when that is fewer than asked for. A grid gives up Rows first, then Columns when one row is already too many. Memory beyond that is the user's to judge: a large array built on the CPU can still exhaust the machine.
+
 ### Frame command buffers and image ownership
 
 The display renderer and `GraphRenderer.makeCommandBuffer()` provide an MPS-compatible command buffer. Offscreen hosts should use that factory when nodes may continue a frame across command-buffer segments. Caller-created MPS wrappers are rejected at graph entry because their internal continuations cannot participate in Fabric's image-lifetime tracking. Ordinary Metal command buffers remain usable for graph execution that does not require MPS continuation/readback.
@@ -563,7 +636,7 @@ Render to Image publishes distinct copies of reusable depth and MRT attachments 
 
 ### CPU results from GPU analysis
 
-Contour Path now exposes **Result Timing**, also available procedurally as `resultDeliveryMode: GPUResultDeliveryMode`. `.sync` (the default) completes the work so far through `GraphRenderer.waitForGPUResults(commandBuffer:)`, decodes the contour and publishes it before downstream execution. `.async` leaves submission to the frame owner and publishes a completed result on the next matching node/Iterator execution. Each iteration receives its own result. If the GPU is behind, delivery may take more than one frame; it never waits in this mode. Switching timing invalidates older deferred delivery and evaluates the current input again.
+Every node that reads results back from the GPU (Contour Path, Stream to Array, Stream Count, Points Count) adopts `NodeExecutionPolicy`: an **Execution Policy** input, also available procedurally as `executionPolicy: Node.ExecutionPolicy`. Stream to Array, Stream Count and Points Count start `.asynchronous`, so a new node never stalls the frame; Contour Path starts `.synchronous`. `.synchronous` completes the work so far through `GraphRenderer.waitForGPUResults(commandBuffer:)`, decodes the result and publishes it before downstream execution. `.asynchronous` leaves submission to the frame owner and publishes a completed result on the next matching node/Iterator execution. Each iteration receives its own result. If the GPU is behind, delivery may take more than one frame; it never waits in this mode. Switching policy invalidates older deferred delivery and evaluates the current input again. Graphs saved with the old Result Timing values (Sync, Async) open as Synchronous.
 
 Contour Path uses the scoped `commandBuffer.addCompletion` mechanism below for next-frame delivery. It captures independent readback buffers and invocation metadata, with no per-node ready-result polling. Abandoned requests are retried by graph scheduling in the affected execution context. `GPUResultReadback<Value>` remains available for compatibility with older single-stream callers; it does not provide Iterator-scoped delivery and is not used by Contour Path.
 

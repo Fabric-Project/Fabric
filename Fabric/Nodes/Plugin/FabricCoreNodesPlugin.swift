@@ -22,16 +22,16 @@ public final class FabricCoreNodesPlugin: NSObject, FabricPlugin
 
     public static func additionalNodeClasses() -> [Node.Type]
     {
-        cameraNodeClasses
-        + lightNodeClasses
+        graphNodeClasses
         + objectNodeClasses
         + geometryNodeClasses
+        + pointsNodeClasses
+        + streamsNodeClasses
         + materialNodeClasses
-        + textureNodeClasses
+        + imageNodeClasses
         + parameterNodeClasses
-        + ioNodeClasses
-        + macroNodeClasses
-        + utilityClasses
+        + debugNodeClasses
+        + graphUtilityNodeClasses
     }
 
     public static func dynamicNodeWrappers() -> [NodeClassWrapper]
@@ -106,48 +106,74 @@ public final class FabricCoreNodesPlugin: NSObject, FabricPlugin
         return nil
     }
 
-    private static let cameraNodeClasses: [Node.Type] = [
+    // Each list holds one node type family, in `Node.NodeType.allCases`
+    // order. Within a node type: the basic nodes, then compose and decompose,
+    // then the advanced ones.
+
+    private static let graphNodeClasses: [Node.Type] = [
+        // Graph
+        ClearNode.self,
+        EnvironmentSkyboxNode.self,
+        RenderInfoNode.self,
+        IteratorInfoNode.self,
+
+        // Sub Graph
+        SubgraphNode.self,
+        IteratorNode.self,
+        EnvironmentNode.self,
+        DeferredSubgraphNode.self,
+    ]
+
+    private static let objectNodeClasses: [Node.Type] = [
+        // Mesh
+        MeshNode.self,
+        ImageMeshNode.self,
+        ModelMeshNode.self,
+        InstancedMeshNode.self,
+        InstancedModelMeshNode.self,
+
+        // Light
+        DirectionalLightNode.self,
+        PointLightNode.self,
+        SpotLightNode.self,
+
+        // Camera
         PerspectiveCameraNode.self,
         OrthographicCameraNode.self,
     ]
 
-    private static let lightNodeClasses: [Node.Type] = [
-        DirectionalLightNode.self,
-        PointLightNode.self,
-        SpotLightNode.self,
-    ]
-
-    private static let objectNodeClasses: [Node.Type] = [
-        MeshNode.self,
-        ModelMeshNode.self,
-        InstancedMeshNode.self,
-        InstancedModelMeshNode.self,
-        EnvironmentSkyboxNode.self,
-        ImageMeshNode.self,
-    ]
-
     private static let geometryNodeClasses: [Node.Type] = [
-        PassThroughNode<Geometry>.self,
+        // Compose
+        GeometryComposeNode.self,
+        GeometryDecomposeNode.self,
+        
+        // Basic Planar Geometry
         PlaneGeometryNode.self,
-        PerspectiveQuadGeometryNode.self,
         RoundRectGeometryNode.self,
         TriangleGeometryNode.self,
         CircleGeometryNode.self,
         ArcGeometryNode.self,
-        ConeGeometryNode.self,
+        PerspectiveQuadGeometryNode.self,
+        TesselatedTextGeometryNode.self,
+
+        
+        // Basic 3D Geo
         BoxGeometryNode.self,
         RoundBoxGeometryNode.self,
+        ConeGeometryNode.self,
+        CylinderGeometryNode.self,
         SphereGeometryNode.self,
         IcoSphereGeometryNode.self,
+        PlatonicSolidGeometryNode.self,
+        PrismGeometryNode.self,
         CapsuleGeometryNode.self,
         TubeGeometryNode.self,
         TorusGeometryNode.self,
-        CycloramaGeometryNode.self,
-        TesselatedTextGeometryNode.self,
         ExtrudedTextGeometryNode.self,
-        TransformPiecesNode.self,
-        PieceInfoNode.self,
-        PixelArrayToGeometryNode.self,
+        
+        // Non Standard
+        CycloramaGeometryNode.self,
+//        StrokeGeometryNode.self,
         SuperShapeGeometryNode.self,
         MobiusStripGeometryNode.self,
         HelicoidGeometryNode.self,
@@ -163,14 +189,97 @@ public final class FabricCoreNodesPlugin: NSObject, FabricPlugin
         BourSurfaceGeometryNode.self,
         BreatherSurfaceGeometryNode.self,
         DiniSurfaceGeometryNode.self,
+
+        //
         MathExpressionParametricGeometryNode.self,
+        //PixelArrayToGeometryNode.self,
+        PointsToLineGeometryNode.self,
+        PointsToSweepGeometryNode.self,
+//        GeometryToTransformArrayNode.self,
+
+        // Pieces
+        PieceInfoNode.self,
+        TransformPiecesNode.self,
+    ]
+
+    private static let pointsNodeClasses: [Node.Type] = [
+        
+        ComposePointsNode.self,
+        DecomposePointsNode.self,
+
+        // Points
+        PointsCountNode.self,
+        PointIndexNode.self,
+        GetPointAttributeNode.self,
+        SetPointAttributeNode.self,
+        TransformPointsNode.self,
+        PointsSortNode.self,
+        PointsGatherNode.self,
+        PointsSimplifyNode.self,
+
+        PointsLineNode.self,
+        PointsRingNode.self,
+        PointsGridNode.self,
+        PointsFromImageNode.self,
+        PointsOnGeometryNode.self,
+        PointsComputeNode.self,
+    ]
+
+    private static let streamsNodeClasses: [Node.Type] = [
+        // Streams
+        StreamCountNode.self,
+        StreamIndexNode.self,
+        RandomStreamNode.self,
+        StreamNoiseNode.self,
+        StreamRampNode.self,
+        StreamMathNode.self,
+        StreamFunctionNode.self,
+        StreamBlendNode.self,
+        StreamCompareNode.self,
+        StreamLogicNode.self,
+        StreamRangeNode.self,
+        StreamRemapNode.self,
+        StreamClampNode.self,
+        StreamInterpolateNode.self,
+        StreamTransformNode.self,
+
+        ArrayToStreamNode.self,
+        StreamToArrayNode.self,
+        ImageToStreamNode.self,
+        StreamToImageNode.self,
+        StreamVectorComposeNode.self,
+        StreamVectorDecomposeNode.self,
+        StreamTransformComposeNode.self,
+        StreamTransformDecomposeNode.self,
+        StreamInterleaveNode.self,
+        StreamDeinterleaveNode.self,
+        StreamBroadcastNode.self,
+
+        StreamSortNode.self,
+        StreamGatherNode.self,
+        StreamOffsetNode.self,
+        StreamSplitNode.self,
+        StreamSelectNode.self,
+        StreamCompactNode.self,
+        StreamEmitNode.self,
+        StreamReduceNode.self,
+        StreamScanNode.self,
+        StreamBoundsNode.self,
+        StreamPairwiseDistanceNode.self,
+        StreamDistanceMatrixNode.self,
+        StreamFeedbackNode.self,
+        StreamAttractorNode.self,
+        StreamVortexNode.self,
+        InsideGeometryNode.self,
+        StreamComputeNode.self,
     ]
 
     private static let materialNodeClasses: [Node.Type] = [
-        PassThroughNode<Material>.self,
+        // Material
         BasicColorMaterialNode.self,
         UVMaterialNode.self,
         BasicTextureMaterialNode.self,
+        MatCapMaterialNode.self,
         BasicDiffuseMaterialNode.self,
         DepthMaterialNode.self,
         StandardMaterialNode.self,
@@ -178,14 +287,17 @@ public final class FabricCoreNodesPlugin: NSObject, FabricPlugin
         DisplacementMaterialNode.self,
     ]
 
-    private static var textureNodeClasses: [Node.Type]
+    private static var imageNodeClasses: [Node.Type]
     {
         var classes: [Node.Type] = [
-            PassThroughNode<FabricImage>.self,
+            // Image · Base Effect
+            ImageResampleNode.self,
+            LiveImageNode.self,
+
+            // Image · Loader
             MovieProviderNode.self,
             CameraProviderNode.self,
             ImageProviderNode.self,
-            TestCardProviderNode.self,
         ]
         #if os(macOS)
         classes.append(ScreenCaptureProviderNode.self)
@@ -197,115 +309,231 @@ public final class FabricCoreNodesPlugin: NSObject, FabricPlugin
         ])
         #endif
         classes.append(contentsOf: [
-            LiveImageNode.self,
-            DepthOfFieldNode.self,
+            // Image · Generator
+            TestCardProviderNode.self,
+
+            // Image · Color Adjust
+            LUTProcessorNode.self,
+
+            // Image · Mix
+            BlendNode.self,
+
+            // Image · Blur
             GaussianBlurNode.self,
             GaussianBlurChannelsNode.self,
+            ZoomBlurNode.self,
             MotionBlurNode.self,
             PostProcessMotionBlurNode.self,
-            ZoomBlurNode.self,
+            DepthOfFieldNode.self,
+
+            // Image · Distort
+            KeypointDistortNode.self,
+
+            // Image · Geometry
+            TextureCropNode.self,
+            MetalFXSpatialUpsample2xNode.self,
+
+            // Image · Mask
             ForegroundMaskNode.self,
             PersonSegmentationMaskNode.self,
+
+            // Image · Analysis
+            ImageDimensions.self,
+            PixelsToUnitsNode.self,
+            UnitsoPixelsNode.self,
+            ContourPathNode.self,
+            LucasKanadeOpticalFlowNode.self,
             FacePoseAnalysisNode.self,
             HandPoseAnalysisNode.self,
-            LucasKanadeOpticalFlowNode.self,
-            LocalVLMNode.self,
-            ContourPathNode.self,
-            MetalFXSpatialUpsample2xNode.self,
-            KeypointDistortNode.self,
-            LUTProcessorNode.self,
-            BlendNode.self,
-            TextureCropNode.self,
-            ImageResampleNode.self,
         ])
         return classes
     }
 
-    private static let macroNodeClasses: [Node.Type] = [
-        SubgraphNode.self,
-        DeferredSubgraphNode.self,
-        IteratorNode.self,
-        IteratorInfoNode.self,
-        EnvironmentNode.self,
+    private static var parameterNodeClasses: [Node.Type]
+    {
+        var classes: [Node.Type] = [
+            // Parameter · Time
+            CurrentTimeNode.self,
+            SystemTimeNode.self,
+            TimestampNode.self,
+            NumberSmoothNode.self,
+            NumberLFONode.self,
+            NumberPulseNode.self,
+            TimelineNode.self,
+
+            // Parameter · Router
+            SignalNode.self,
+            SwitchNode.self,
+            GateNode.self,
+            MatrixSwitchNode.self,
+            SampleAndHoldNode.self,
+            JavaScriptNode.self,
+
+            // Parameter · Numeric
+            ValueBlendNode.self,
+            DistanceNode.self,
+            EasingNode.self,
+            TweenNode.self,
+            RepeatNode.self,
+            RippleRepeatNode.self,
+            PairwiseDistanceArrayNode.self,
+            ArrayRangeInterpolateNode.self,
+            ArrayResampleTypeAgnosticNode.self,
+
+            // Parameter · Boolean
+            BooleanLogicNode.self,
+
+            // Parameter · Number
+            NumberUnaryOperator.self,
+            NumberBinaryOperator.self,
+            NumberLogicOperator.self,
+            NumberRoundNode.self,
+            NumberClampNode.self,
+            NumberRemapNode.self,
+            NumberIntegralNode.self,
+            NumberGeneratorNode.self,
+            NumberIndexGeneratorNode.self,
+            NumberTriggerNode.self,
+            GradientNoiseNode.self,
+            MathExpressionNode.self,
+
+            // Parameter · Vector
+            ComposeVectorNode.self,
+            DecomposeVectorNode.self,
+            ComposeVectorArrayNode.self,
+            DecomposeVectorArrayNode.self,
+
+            // Parameter · Quaternion
+            ComposeOrientationNode.self,
+            DecomposeOrientationNode.self,
+            ComposeOrientationArrayNode.self,
+            DecomposeOrientationArrayNode.self,
+
+            // Parameter · Transform
+            TranslateTransformNode.self,
+            RotateTransformNode.self,
+            ScaleTransformNode.self,
+            TransposeTransformNode.self,
+            InvertTransformNode.self,
+
+            ComposeTransformNode.self,
+            DecomposeTransformNode.self,
+            ComposeTransformArrayNode.self,
+            DecomposeTransformArrayNode.self,
+
+            TransformArrayMultiplyNode.self,
+
+            // Parameter · Color
+            MakeColorNode.self,
+
+            // Parameter · String
+            StringTrimNode.self,
+            StringLengthNode.self,
+            StringRangeNode.self,
+            StringWrapNode.self,
+            StringCaseNode.self,
+            StringComparisonNode.self,
+            StringJoinNode.self,
+            StringSplitNode.self,
+            StringDifferenceNode.self,
+            StringFormatterNode.self,
+            StringScannerNode.self,
+            TimestampFormatterNode.self,
+            TimecodeFormatterNode.self,
+
+            DirectoryScannerNode.self,
+            TextFileLoaderNode.self,
+            LocalLLMNode.self,
+            LocalVLMNode.self,
+
+            // Parameter · Array
+            ArrayCountNode.self,
+            ArrayFirstValueNode.self,
+            ArrayLastValueNode.self,
+            ArrayIndexValueNode.self,
+            ArrayAppendNode.self,
+            ArrayReplaceValueAtIndexNode.self,
+            ArraySplitAtIndexNode.self,
+            ArraySubarrayNode.self,
+            ArrayReverseNode.self,
+            ArrayShuffleNode.self,
+            ArrayQueueNode.self,
+
+//            LinePointsNode.self,
+//            RingPointsNode.self,
+//            GridPointsNode.self,
+//            PolyLineSimplifyNode.self,
+
+            // Parameter · Dictionary
+            DictionaryValueForKeyNode.self,
+            DictionarySetValueForKeyNode.self,
+            ComposeDictionaryNode.self,
+            DecomposeDictionaryNode.self,
+            DictionaryCountNode.self,
+            DictionaryHasKeyNode.self,
+            DictionaryRemoveKeyNode.self,
+            DictionaryMergeNode.self,
+
+            DictionaryFromJSONStringNode.self,
+
+            // Parameter · IO
+            CursorNode.self,
+        ]
+        #if os(macOS)
+        classes.append(contentsOf: [
+            KeyboardNode.self,
+            HIDNode.self,
+        ])
+        #endif
+        classes.append(contentsOf: [
+            GameControllerNode.self,
+            MIDIInputNode.self,
+            OSCReceiveNode.self,
+            AudioSpectrumNode.self,
+        ])
+        return classes
+    }
+
+    private static let debugNodeClasses: [Node.Type] = [
+        // Debug
+        LogNode.self,
+        VisualizeNode.self,
     ]
 
-    private static let parameterNodeClasses: [Node.Type] = [
-        DistanceNode.self,
-        EasingNode.self,
-        TweenNode.self,
-        ValueBlendNode.self,
-        RepeatNode.self,
-        RippleRepeatNode.self,
-        PairwiseDistanceArrayNode.self,
-        ArrayRangeInterpolateNode.self,
-        ArrayResampleTypeAgnosticNode.self,
+    private static let graphUtilityNodeClasses: [Node.Type] = [
+        // Graph Utility. Made from a port's context menu and by auto-layout
+        // (`PortType.parameterNodeClass`): every class it gives is registered,
+        // so a graph holding one saves and opens.
         PassThroughNode<Bool>.self,
-        BooleanLogicNode.self,
-        PassThroughNode<Float>.self,
         PassThroughNode<Int>.self,
-        CurrentTimeNode.self,
-        SystemTimeNode.self,
-        TimestampNode.self,
-        TimelineNode.self,
-        NumberUnaryOperator.self,
-        NumberBinaryOperator.self,
-        NumberLogicOperator.self,
-        NumberRoundNode.self,
-        NumberClampNode.self,
-        NumberRemapNode.self,
-        NumberIntegralNode.self,
-        NumberSmoothNode.self,
-        NumberLFONode.self,
-        NumberPulseNode.self,
-        NumberGeneratorNode.self,
-        NumberIndexGeneratorNode.self,
-        NumberTriggerNode.self,
-        MathExpressionNode.self,
-        GradientNoiseNode.self,
-        AudioSpectrumNode.self,
+        PassThroughNode<Float>.self,
+        PassThroughNode<String>.self,
         PassThroughNode<simd_float2>.self,
         PassThroughNode<simd_float3>.self,
         PassThroughNode<simd_float4>.self,
-        ComposeVectorNode.self,
-        DecomposeVectorNode.self,
-        ComposeVectorArrayNode.self,
-        DecomposeVectorArrayNode.self,
-        PassThroughNode<simd_quatf>.self,
-        ComposeOrientationNode.self,
-        DecomposeOrientationNode.self,
-        ComposeOrientationArrayNode.self,
-        DecomposeOrientationArrayNode.self,
-        PassThroughNode<simd_float4x4>.self,
-        ComposeTransformNode.self,
-        DecomposeTransformNode.self,
-        TranslateTransformNode.self,
-        RotateTransformNode.self,
-        ScaleTransformNode.self,
-        TransposeTransformNode.self,
-        InvertTransformNode.self,
-        ComposeTransformArrayNode.self,
-        DecomposeTransformArrayNode.self,
-        TransformArrayMultiplyNode.self,
-        GeometryToTransformArrayNode.self,
         ColorPassThroughNode.self,
-        MakeColorNode.self,
-        PassThroughNode<String>.self,
-        StringTrimNode.self,
-        StringLengthNode.self,
-        StringRangeNode.self,
-        StringWrapNode.self,
-        StringCaseNode.self,
-        StringComparisonNode.self,
-        StringFormatterNode.self,
-        StringScannerNode.self,
-        StringJoinNode.self,
-        StringSplitNode.self,
-        StringDifferenceNode.self,
-        TimestampFormatterNode.self,
-        TimecodeFormatterNode.self,
-        LocalLLMNode.self,
-        DirectoryScannerNode.self,
-        TextFileLoaderNode.self,
+        PassThroughNode<simd_quatf>.self,
+        PassThroughNode<simd_float4x4>.self,
+        PassThroughNode<Geometry>.self,
+        PassThroughNode<Material>.self,
+        PassThroughNode<FabricImage>.self,
+        PassThroughNode<Satin.Points>.self,
+
+        PassThroughNode<ContiguousArray<Bool>>.self,
+        PassThroughNode<ContiguousArray<Int>>.self,
+        PassThroughNode<ContiguousArray<Float>>.self,
+        PassThroughNode<ContiguousArray<String>>.self,
+        PassThroughNode<ContiguousArray<simd_float2>>.self,
+        PassThroughNode<ContiguousArray<simd_float3>>.self,
+        PassThroughNode<ContiguousArray<simd_float4>>.self,
+        PassThroughNode<ContiguousArray<simd_quatf>>.self,
+        PassThroughNode<ContiguousArray<simd_float4x4>>.self,
+        PassThroughNode<ContiguousArray<Geometry>>.self,
+        PassThroughNode<ContiguousArray<Material>>.self,
+        PassThroughNode<ContiguousArray<FabricImage>>.self,
+        PassThroughNode<ContiguousArray<Satin.Points>>.self,
+        PassThroughNode<ContiguousArray<PortValue>>.self,
+
         PassThroughNode<Dictionary<String, PortValue>>.self,
         PassThroughNode<Dictionary<String, Bool>>.self,
         PassThroughNode<Dictionary<String, Int>>.self,
@@ -319,70 +547,14 @@ public final class FabricCoreNodesPlugin: NSObject, FabricPlugin
         PassThroughNode<Dictionary<String, Geometry>>.self,
         PassThroughNode<Dictionary<String, Material>>.self,
         PassThroughNode<Dictionary<String, FabricImage>>.self,
-        ComposeDictionaryNode.self,
-        DecomposeDictionaryNode.self,
-        DictionarySetValueForKeyNode.self,
-        DictionaryValueForKeyNode.self,
-        DictionaryCountNode.self,
-        DictionaryHasKeyNode.self,
-        DictionaryRemoveKeyNode.self,
-        DictionaryMergeNode.self,
-        DictionaryFromJSONStringNode.self,
-        ArrayCountNode.self,
-        ArrayFirstValueNode.self,
-        ArrayLastValueNode.self,
-        ArrayIndexValueNode.self,
-        ArrayAppendNode.self,
-        ArrayReplaceValueAtIndexNode.self,
-        ArraySplitAtIndexNode.self,
-        ArraySubarrayNode.self,
-        ArrayQueueNode.self,
-        ArrayReverseNode.self,
-        ArrayShuffleNode.self,
-        LinePointsNode.self,
-        RingPointsNode.self,
-        GridPointsNode.self,
-        PolyLineSimplifyNode.self,
+        PassThroughNode<Dictionary<String, Satin.Points>>.self,
+
+        PassThroughNode<GPUStream<Bool>>.self,
+        PassThroughNode<GPUStream<Int>>.self,
+        PassThroughNode<GPUStream<Float>>.self,
+        PassThroughNode<GPUStream<simd_float2>>.self,
+        PassThroughNode<GPUStream<simd_float3>>.self,
+        PassThroughNode<GPUStream<simd_float4>>.self,
+        PassThroughNode<GPUStream<simd_float4x4>>.self,
     ]
-
-    private static var ioNodeClasses: [Node.Type]
-    {
-        var classes: [Node.Type] = [
-            OSCReceiveNode.self,
-        ]
-        #if os(macOS)
-        classes.append(HIDNode.self)
-        #endif
-        classes.append(contentsOf: [
-            GameControllerNode.self,
-            MIDIInputNode.self,
-        ])
-        return classes
-    }
-
-    private static var utilityClasses: [Node.Type]
-    {
-        var classes: [Node.Type] = [
-            ClearNode.self,
-            LogNode.self,
-            VisualizeNode.self,
-            JavaScriptNode.self,
-            CursorNode.self,
-        ]
-        #if os(macOS)
-        classes.append(KeyboardNode.self)
-        #endif
-        classes.append(contentsOf: [
-            RenderInfoNode.self,
-            ImageDimensions.self,
-            PixelsToUnitsNode.self,
-            UnitsoPixelsNode.self,
-            SignalNode.self,
-            SwitchNode.self,
-            GateNode.self,
-            MatrixSwitchNode.self,
-            SampleAndHoldNode.self,
-        ])
-        return classes
-    }
 }

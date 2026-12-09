@@ -107,6 +107,7 @@ import Satin
     public func providesSettingsView() -> Bool { node.providesSettingsView() }
     public func settingsView() -> AnyView      { node.settingsView() }
     public var settingsSize: Node.SettingsViewSize { node.settingsSize }
+    public var settingsViewScrolls: Bool { node.settingsViewScrolls }
 
     // MARK: - Init
 

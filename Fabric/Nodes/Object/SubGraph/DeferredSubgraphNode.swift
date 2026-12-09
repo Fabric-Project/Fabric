@@ -86,7 +86,7 @@ public class DeferredSubgraphNode: SubgraphNode
     ]
 
     public override class var name:String { "Render To Image and Depth" }
-    public override class var nodeType: Node.NodeType { .Subgraph }
+    public override class var nodeType:Node.NodeType { Node.NodeType.Graph(graphType: .SubGraph) }
     override public class var nodeExecutionMode: Node.ExecutionMode { .Consumer }
     override public class var nodeTimeMode: Node.TimeMode { .TimeBase }
     override public class var nodeDescription: String { "Renders a Sub Graph to an Color Image and Depth Image, suitable for post processing."}

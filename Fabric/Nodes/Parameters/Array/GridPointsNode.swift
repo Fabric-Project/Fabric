@@ -21,8 +21,8 @@ public class GridPointsNode : Node
 
         return ports +
         [
-            ("inputColumns", ParameterPort(parameter: IntParameter("Columns", 4, 0, 1024, .inputfield, "Number of columns"))),
-            ("inputRows", ParameterPort(parameter: IntParameter("Rows", 4, 0, 1024, .inputfield, "Number of rows"))),
+            ("inputColumns", ParameterPort(parameter: IntParameter("Columns", 4, 0, StreamElementCount.fieldMaximum, .inputfield, "Number of columns"))),
+            ("inputRows", ParameterPort(parameter: IntParameter("Rows", 4, 0, StreamElementCount.fieldMaximum, .inputfield, "Number of rows"))),
             ("inputColumnSpacing", ParameterPort(parameter: FloatParameter("Column Spacing", 1.0, 0.0, 1000.0, .inputfield, "Distance between adjacent columns"))),
             ("inputRowSpacing", ParameterPort(parameter: FloatParameter("Row Spacing", 1.0, 0.0, 1000.0, .inputfield, "Distance between adjacent rows"))),
             ("inputOrientation", ParameterPort(parameter: Float4Parameter("Up Orientation", simd_float4(0, 0, 0, 1), .inputfield, "Quaternion rotating the canonical frame (+X=cols, +Y=rows, +Z=normal) into world space. Same format as the Look At node's Up Orientation, so one source can drive both."))),
@@ -37,6 +37,10 @@ public class GridPointsNode : Node
     public var inputOrientation: ParameterPort<simd_float4> { port(named: "inputOrientation") }
     public var outputPositions: NodePort<ContiguousArray<simd_float3>> { port(named: "outputPositions") }
 
+    private var elementCount = StreamElementCount()
+
+    override public func deriveStatuses() -> [NodeStatus] { elementCount.status.map { [$0] } ?? [] }
+
     public override func execute(renderer: GraphRenderer,
                                  executionInfo: GraphExecutionInfo,
                                  renderPassDescriptor: MTLRenderPassDescriptor,
@@ -50,37 +54,20 @@ public class GridPointsNode : Node
             || self.inputOrientation.valueDidChange
         else { return }
 
-        let cols = max(0, self.inputColumns.value ?? 0)
-        let rows = max(0, self.inputRows.value ?? 0)
+        let (cols, rows) = elementCount.cappedGrid(columns: self.inputColumns.value ?? 0, rows: self.inputRows.value ?? 0,
+                                                       stride: MemoryLayout<simd_float3>.stride, device: context.device, node: self)
         let count = cols * rows
         guard count > 0 else {
             self.outputPositions.send(ContiguousArray<simd_float3>())
             return
         }
 
-        let colSpacing = max(0.0, self.inputColumnSpacing.value ?? 1.0)
+        let columnSpacing = max(0.0, self.inputColumnSpacing.value ?? 1.0)
         let rowSpacing = max(0.0, self.inputRowSpacing.value ?? 1.0)
         let orientation = simd_quatf(vector: self.inputOrientation.value ?? simd_float4(0, 0, 0, 1)).normalized
 
-        // The orientation is constant across all points, so resolve the grid's
-        // local X/Y axes into world space once; each point is x * xAxis plus a
-        // per-row y term hoisted out of the inner loop.
-        let basis = matrix_float3x3(orientation)
-        let xAxis = basis.columns.0
-        let yAxis = basis.columns.1
-
-        let xOrigin = -Float(cols - 1) * 0.5 * colSpacing
-        let yOrigin = -Float(rows - 1) * 0.5 * rowSpacing
-
-        var output = ContiguousArray<simd_float3>()
-        output.reserveCapacity(count)
-        for r in 0..<rows {
-            let yTerm = (yOrigin + Float(r) * rowSpacing) * yAxis
-            for c in 0..<cols {
-                let x = xOrigin + Float(c) * colSpacing
-                output.append(x * xAxis + yTerm)
-            }
-        }
-        self.outputPositions.send(output)
+        self.outputPositions.send(PointLayout.gridPositions(columns: cols, rows: rows,
+                                                            columnSpacing: columnSpacing, rowSpacing: rowSpacing,
+                                                            orientation: orientation))
     }
 }

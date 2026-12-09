@@ -18,22 +18,12 @@ public struct NodeClassWrapper: Identifiable
     public var fileURL:URL? = nil
     public var nodeName:String
     public var nodeDescription:String
-    public var pluginBundleID:String?
-
-
-    // Specify a overridden node type for say, nodeType image with specific image types (effects)
-    public init(nodeClass: Node.Type, nodeType:Node.NodeType? = nil, fileURL:URL? = nil, nodeName:String? = nil)
-    {
-        self.nodeClass = nodeClass
-        self.nodeType = nodeType ?? nodeClass.nodeType
-        self.fileURL = fileURL
-        self.nodeName = nodeName ?? nodeClass.name
-        self.nodeDescription = nodeClass.nodeDescription
-        self.pluginBundleID = nil
-    }
+    /// The plugin that registered the node: `FabricCoreNodesPlugin.pluginID`
+    /// for Fabric's built-in nodes, the bundle's identifier otherwise.
+    public var pluginBundleID:String
 
     /// Initialise with an explicit description (e.g. parsed from a shader file).
-    public init(nodeClass: Node.Type, nodeType:Node.NodeType? = nil, fileURL:URL? = nil, nodeName:String? = nil, nodeDescription:String, pluginBundleID:String? = nil)
+    public init(nodeClass: Node.Type, nodeType:Node.NodeType? = nil, fileURL:URL? = nil, nodeName:String? = nil, nodeDescription:String, pluginBundleID:String)
     {
         self.nodeClass = nodeClass
         self.nodeType = nodeType ?? nodeClass.nodeType
@@ -43,7 +33,7 @@ public struct NodeClassWrapper: Identifiable
         self.pluginBundleID = pluginBundleID
     }
 
-    public init(nodeClass: Node.Type, nodeType:Node.NodeType? = nil, fileURL:URL? = nil, nodeName:String? = nil, pluginBundleID:String?)
+    public init(nodeClass: Node.Type, nodeType:Node.NodeType? = nil, fileURL:URL? = nil, nodeName:String? = nil, pluginBundleID:String)
     {
         self.nodeClass = nodeClass
         self.nodeType = nodeType ?? nodeClass.nodeType
@@ -53,6 +43,12 @@ public struct NodeClassWrapper: Identifiable
         self.pluginBundleID = pluginBundleID
     }
     
+    /// True for nodes from a plugin bundle; false for Fabric's built-in nodes.
+    public var isThirdParty: Bool
+    {
+        self.pluginBundleID != PluginLoader.coreNodesPluginID
+    }
+
     /// The node class as a subgraph kind, if it is one.
     public var subgraphClass:SubgraphNode.Type?
     {
@@ -75,6 +71,13 @@ public struct NodeClassWrapper: Identifiable
 public struct NodeRegistryDragData: Codable, Transferable
 {
     public let wrapperID: UUID
+
+    // Spelled out: a memberwise initialiser is internal, and the editor
+    // builds these from outside the framework.
+    public init(wrapperID: UUID)
+    {
+        self.wrapperID = wrapperID
+    }
 
     public static var transferRepresentation: some TransferRepresentation {
         CodableRepresentation(contentType: .nodeRegistryItem)

@@ -176,6 +176,40 @@ struct ModelMeshNodeStatusTests
         #expect(meshes.allSatisfy { $0.localMatrix.columns.3 == simd_float4(5, 0, 0, 1) })
     }
 
+    @Test("Center & Fit centres a model on the origin with its largest side 1 unit, and puts it back", arguments: [false, true])
+    func centerAndFit(instanced: Bool) throws
+    {
+        guard let harness = GraphExecutionTestHarness() else { return }
+        let node = ModelMeshNode(context: harness.context)
+        node.inputFilePathParam.value = try files.file(named: "translated.usda", contents: translatedTriangleUSDA).path
+        let loader = ModelFileLoader(instanced: instanced)
+        guard case let .loaded(model, _) = loader.load(path: node.inputFilePathParam.value, mergesMeshes: true, for: node) else
+        {
+            Issue.record("The model didn't load")
+            return
+        }
+        let authored = try #require(model.worldBounds)
+
+        loader.setCenterAndFit(true)
+        let fitted = try #require(model.worldBounds)
+        let size = fitted.max - fitted.min
+        #expect(abs(simd_reduce_max(size) - 1) < 1e-5)
+        #expect(simd_length((fitted.min + fitted.max) / 2) < 1e-5)
+
+        loader.setCenterAndFit(false)
+        #expect(simd_distance(try #require(model.worldBounds).min, authored.min) < 1e-5)
+        #expect(simd_distance(try #require(model.worldBounds).max, authored.max) < 1e-5)
+    }
+
+    @Test("Center & Fit leaves empty bounds alone")
+    func centerAndFitEmpty()
+    {
+        #expect(ModelFileLoader.centerAndFitMatrix(for: Bounds(min: simd_float3(repeating: .infinity), max: simd_float3(repeating: -.infinity))) == matrix_identity_float4x4)
+        let matrix = ModelFileLoader.centerAndFitMatrix(for: Bounds(min: [1, 1, 1], max: [5, 3, 2]))
+        #expect(matrix * simd_float4(3, 2, 1.5, 1) == simd_float4(0, 0, 0, 1))
+        #expect(matrix * simd_float4(5, 2, 1.5, 1) == simd_float4(0.5, 0, 0, 1))
+    }
+
     @Test("Instanced Model Mesh keeps a mesh's material per submesh")
     func instancedModelKeepsSubmeshes() throws
     {
@@ -288,6 +322,14 @@ struct ModelMeshNodeStatusTests
     }
 }
 
+final class RecordingInstancedModel: InstancedModelMeshNode {
+    var applied: [(mesh: InstancedMesh, count: Int, coordinates: simd_float4x4)] = []
+    override func applyTransforms(to mesh: InstancedMesh, coordinateTransform: simd_float4x4 = matrix_identity_float4x4) {
+        applied.append((mesh, inputTransforms.value?.count.capacity ?? 0, coordinateTransform))
+        super.applyTransforms(to: mesh, coordinateTransform: coordinateTransform)
+    }
+}
+
 /// Whether a model loaded once the node's inlets have settled takes their
 /// values, as one loaded on the node's first frame does.
 @Suite("Model Mesh state")
@@ -330,14 +372,26 @@ struct ModelFileNodeStateTests
         #expect(meshes.allSatisfy { $0.cullMode == .front })
     }
 
+    @Test("An instanced model without a transform stream retains its single-copy preview")
+    func unconnectedInstancedModelShowsOneCopy() throws
+    {
+        let harness = try #require(GraphExecutionTestHarness())
+        let node = InstancedModelMeshNode(context: harness.context)
+        node.inputFilePathParam.value = try files.file(named: "preview.obj", contents: triangleOBJ).path
+        try runFrame(node, harness: harness)
+        let meshes = try #require(node.getObject()).getChildren(true).compactMap { $0 as? InstancedMesh }
+        #expect(!meshes.isEmpty)
+        #expect(meshes.allSatisfy { $0.instanceCount == 1 && $0.drawCount == 1 })
+    }
+
     @Test("An instanced model loaded after the first frame takes the settled transforms")
     func aLaterInstancedModelTakesSettledTransforms() throws
     {
         guard let harness = GraphExecutionTestHarness() else { return }
-        let node = InstancedModelMeshNode(context: harness.context)
+        let node = RecordingInstancedModel(context: harness.context)
         let transforms = ContiguousArray(repeating: matrix_identity_float4x4, count: 3)
 
-        node.inputTransforms.value = transforms
+        node.inputTransforms.value = try GPUStream(attribute: simd_float4x4.publishStream(transforms, allocator: harness.context.gpuAllocator).attribute, count: .known(transforms.count))
         node.inputFilePathParam.value = try files.file(named: "first.obj", contents: triangleOBJ).path
         try runFrame(node, harness: harness)
 
@@ -346,19 +400,20 @@ struct ModelFileNodeStateTests
 
         let meshes = try #require(node.getObject()).getChildren(true).compactMap { $0 as? InstancedMesh }
         #expect(meshes.isEmpty == false)
-        #expect(meshes.allSatisfy { $0.drawCount == transforms.count })
+        #expect(meshes.allSatisfy { mesh in node.applied.contains { $0.mesh === mesh && $0.count == transforms.count } })
     }
 
     @Test("An instance transform turns the whole model, its parts placed within it")
     func anInstanceTransformTurnsTheWholeModel() throws
     {
         guard let harness = GraphExecutionTestHarness() else { return }
-        let node = InstancedModelMeshNode(context: harness.context)
+        let node = RecordingInstancedModel(context: harness.context)
 
         // The file places its triangle 5 along x. A quarter turn about z carries
         // the model, and that placement with it, to 5 along y; applied within the
         // part instead, it would turn the triangle where it sits, 5 along x.
-        node.inputTransforms.value = [simd_float4x4(simd_quatf(angle: .pi / 2, axis: [0, 0, 1]))]
+        let transform = simd_float4x4(simd_quatf(angle: .pi / 2, axis: [0, 0, 1]))
+        node.inputTransforms.value = try GPUStream(attribute: simd_float4x4.publishStream([transform], allocator: harness.context.gpuAllocator).attribute, count: .known(1))
         node.inputFilePathParam.value = try files.file(named: "translated.usda", contents: translatedTriangleUSDA).path
         try runFrame(node, harness: harness)
 
@@ -367,7 +422,8 @@ struct ModelFileNodeStateTests
         for part in parts
         {
             part.update()
-            let origin = part.getWorldMatrixAt(index: 0).columns.3
+            let application = try #require(node.applied.last { $0.mesh === part })
+            let origin = (part.worldMatrix * application.coordinates.inverse * transform * application.coordinates).columns.3
             #expect(simd_distance(simd_make_float3(origin), [0, 5, 0]) < 1e-4)
         }
     }

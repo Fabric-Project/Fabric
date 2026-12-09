@@ -9,7 +9,7 @@ import Metal
 
 public final class DecomposeDictionaryNode: DictionaryTypeAgnosticNode
 {
-    public override class var name: String { "Decompose Dictionary" }
+    public override class var name: String { "Dictionary Decompose" }
     override public class var nodeDescription: String { "Outputs dictionary keys and values sorted by key. Choose value type in Settings." }
 
     public override func rebuildPorts(forStrategy strategy: (any NodeStrategyOption)?)

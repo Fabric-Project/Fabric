@@ -23,7 +23,7 @@ public class ArrayRangeInterpolationNode<Value: PortValueRepresentable & Lerpabl
         [
             ("inputFrom",   Value.makeDefaultParameterPort(name: "From",   description: "Start value of the interpolation range")),
             ("inputTo",     Value.makeDefaultParameterPort(name: "To",     description: "End value of the interpolation range")),
-            ("inputCount",  ParameterPort(parameter: IntParameter("Count", 6, 0, 1024, .inputfield, "Number of elements to generate"))),
+            ("inputCount",  ParameterPort(parameter: IntParameter("Count", 6, 0, StreamElementCount.fieldMaximum, .inputfield, "Number of elements to generate"))),
             ("inputEasing", ParameterPort(parameter: StringParameter("Easing", "Linear", TweenEasing.titles, .dropdown, "Easing function applied to the interpolation"))),
             ("outputArray", NodePort<ContiguousArray<Value>>(name: "Array", kind: .Outlet, description: "Array of eased \(Value.portType.rawValue) values from From to To")),
         ]
@@ -34,6 +34,10 @@ public class ArrayRangeInterpolationNode<Value: PortValueRepresentable & Lerpabl
     public var inputCount:  ParameterPort<Int>               { port(named: "inputCount") }
     public var inputEasing: ParameterPort<String>            { port(named: "inputEasing") }
     public var outputArray: NodePort<ContiguousArray<Value>> { port(named: "outputArray") }
+
+    private var elementCount = StreamElementCount()
+
+    override public func deriveStatuses() -> [NodeStatus] { elementCount.status.map { [$0] } ?? [] }
 
     override public func execute(renderer: GraphRenderer,
                                  executionInfo: GraphExecutionInfo,
@@ -49,11 +53,12 @@ public class ArrayRangeInterpolationNode<Value: PortValueRepresentable & Lerpabl
 
         guard let from   = self.inputFrom.value,
               let to     = self.inputTo.value,
-              let count  = self.inputCount.value,
+              let requestedCount = self.inputCount.value,
               let easingName = self.inputEasing.value,
               let easeFunc   = TweenEasing.map[easingName]
         else { return }
 
+        let count = elementCount.capped(requestedCount, stride: MemoryLayout<Value>.stride, device: context.device, node: self)
         if count == 0
         {
             self.outputArray.send(ContiguousArray<Value>())

@@ -7,7 +7,7 @@ import Satin
 private class LifecycleRecordingNode: Node
 {
     override class var name: String { "Lifecycle Recording" }
-    override class var nodeType: Node.NodeType { .Utility }
+    override class var nodeType: Node.NodeType { .Debug }
     override class var nodeExecutionMode: Node.ExecutionMode { .Processor }
     override class var nodeTimeMode: Node.TimeMode { .None }
     override class var nodeDescription: String { "Records lifecycle calls for tests" }

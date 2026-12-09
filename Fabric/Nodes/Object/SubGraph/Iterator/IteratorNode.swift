@@ -120,7 +120,8 @@ public class IteratorNode: SubgraphNode
         {
             deferredIterationIndex = iteration
             let iterationInfo = GraphIterationInfo(totalIterationCount: iterationCount,
-                                                   currentIteration: iteration)
+                                                   currentIteration: iteration,
+                                                   enclosing: enclosingIteration)
             executionInfo.iterationInfo = iterationInfo
 
             let needsSceneSync = subGraph.consumePendingConnectionSceneSync()

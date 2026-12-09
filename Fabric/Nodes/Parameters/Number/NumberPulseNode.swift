@@ -11,7 +11,7 @@ import Metal
 public class NumberPulseNode : Node
 {
     override public class var name: String { "Pulse" }
-    override public class var nodeType: Node.NodeType { .Parameter(parameterType: .Number) }
+    override public class var nodeType: Node.NodeType { .Parameter(parameterType: .Time) }
     override public class var nodeExecutionMode: Node.ExecutionMode { .Provider }
     override public class var nodeTimeMode: Node.TimeMode { .TimeBase }
     override public class var nodeDescription: String { "Emits a signal once every Period seconds. Phase staggers where in the cycle it fires, so Pulses sharing a Period fire out of step." }

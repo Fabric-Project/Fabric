@@ -13,6 +13,27 @@ public enum TweenEasing
 {
     public static let titles = Easing.allCases.map { $0.title() }
     public static let map = Dictionary(uniqueKeysWithValues: zip(titles, Easing.allCases))
+
+    /// Satin's easing curves in Metal, the same formulas the tween nodes run on the CPU; nil when the
+    /// file can't be read, so a kernel including it fails to compile and says so.
+    static let metalSource: String? = getPipelinesLibraryURL("Easing.metal").flatMap { try? MetalFileCompiler(watch: false).parse($0) }
+
+    /// A Metal function `name(uint easing, float t)` that eases `t` by the curve at index `easing`
+    /// of `titles`, so a kernel picks its curve from a uniform; Linear past the last. Needs `metalSource`.
+    static func metalSelector(named name: String) -> String
+    {
+        let cases = Easing.allCases.enumerated()
+            .map { "        case \($0.offset)u: return \($0.element.metalFunctionName)(t);" }
+            .joined(separator: "\n")
+        return """
+        inline float \(name)(uint easing, float t) {
+            switch (easing) {
+        \(cases)
+                default: return t;
+            }
+        }
+        """
+    }
 }
 
 /// Tracks tween timing state: start time, progress, and whether a tween is active.

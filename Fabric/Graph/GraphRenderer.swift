@@ -113,7 +113,20 @@ public class GraphRenderer : ViewRenderer
     // thread (the display link runs on the main run loop), so no locking.
     private func stageEventForNextExecution(_ event: NSEvent)
     {
-        self.pendingEventInfo = GraphEventInfo(event: event)
+        let location = self.locationInOutputView(of: event)
+        let viewSize = self.metalView.map { simd_float2(Float($0.bounds.width), Float($0.bounds.height)) }
+        self.pendingEventInfo = GraphEventInfo(event: event, location: location, viewSize: location == nil ? nil : viewSize)
+    }
+
+    /// A mouse event's place in the output view: its window coordinates converted into the view's
+    /// own, so the view need not fill its window, as it doesn't behind the editor's node canvas.
+    private func locationInOutputView(of event: NSEvent) -> simd_float2?
+    {
+        guard event.type != .keyDown, event.type != .keyUp, event.type != .flagsChanged,
+              let view = self.metalView, let window = view.window, event.window === window
+        else { return nil }
+        let point = view.convert(event.locationInWindow, from: nil)
+        return simd_float2(Float(point.x), Float(point.y))
     }
 
     override public func mouseMoved(with event: NSEvent) { self.stageEventForNextExecution(event) }

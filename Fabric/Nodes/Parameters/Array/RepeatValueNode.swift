@@ -22,7 +22,7 @@ public class RepeatValueNode<Value : PortValueRepresentable & ParameterValueType
         return ports +
         [
             ("inputValue", Value.makeDefaultParameterPort(name: "Value", description: "Value to place in every array element")),
-            ("inputCount", ParameterPort(parameter: IntParameter("Count", 6, 0, 1024, .inputfield, "Number of elements to fill"))),
+            ("inputCount", ParameterPort(parameter: IntParameter("Count", 6, 0, StreamElementCount.fieldMaximum, .inputfield, "Number of elements to fill"))),
             ("outputArray", NodePort<ContiguousArray<Value>>(name: "Array", kind: .Outlet, description: "Array of length Count containing Value in every slot")),
         ]
     }
@@ -33,6 +33,10 @@ public class RepeatValueNode<Value : PortValueRepresentable & ParameterValueType
     public var inputCount: ParameterPort<Int> { port(named: "inputCount") }
     public var outputArray: NodePort<ContiguousArray<Value>> { port(named: "outputArray") }
 
+    private var elementCount = StreamElementCount()
+
+    override public func deriveStatuses() -> [NodeStatus] { elementCount.status.map { [$0] } ?? [] }
+
     public override func execute(renderer: GraphRenderer,
                                  executionInfo: GraphExecutionInfo,
                                  renderPassDescriptor: MTLRenderPassDescriptor,
@@ -42,7 +46,7 @@ public class RepeatValueNode<Value : PortValueRepresentable & ParameterValueType
         guard self.inputValue.valueDidChange || self.inputCount.valueDidChange else { return }
         guard let value = self.inputValue.value, let rawCount = self.inputCount.value else { return }
 
-        let count = max(0, rawCount)
+        let count = elementCount.capped(rawCount, stride: MemoryLayout<Value>.stride, device: context.device, node: self)
         let output = ContiguousArray<Value>(repeating: value, count: count)
         self.outputArray.send(output)
     }

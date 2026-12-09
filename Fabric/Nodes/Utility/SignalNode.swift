@@ -13,7 +13,7 @@ import simd
 public class SignalNode : Node
 {
     public override class var name:String { "Signal" }
-    public override class var nodeType:Node.NodeType { Node.NodeType.Utility }
+    override public class var nodeType: Node.NodeType { .Parameter(parameterType: .Router) }
     override public class var nodeExecutionMode: Node.ExecutionMode { .Provider }
     override public class var nodeTimeMode: Node.TimeMode { .None }
     override public class var nodeDescription: String { "Boolean Signal if a value has updated"}

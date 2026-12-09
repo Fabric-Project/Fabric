@@ -221,7 +221,7 @@ open class StrategyNode: Node
         super.apply(settings)
         guard changed else { return }
         // `subtitle` is derived from `strategy`; notify so the title refreshes.
-        self.subtitleSubject.send()
+        self.invalidatePresentation()
         self.performOnMainAsync { [weak self] in self?._settingsModelStorage?.refreshFromNode() }
     }
 
@@ -319,36 +319,6 @@ open class StrategyNode: Node
     /// already uses. Called on creation, on every Settings-view strategy
     /// change, and once after decode.
     open func rebuildPorts(forStrategy strategy: (any NodeStrategyOption)?) { }
-
-    /// The rebuild step for one port: a port of the wanted type is left alone;
-    /// one of another type is replaced (see `Node.replacePort`) by a fresh port
-    /// of the wanted type on the same id; a missing port is added.
-    public func addOrReplaceDynamicPortPreservingIdentity(name registryName: String,
-                                                          displayName: String,
-                                                          portType: PortType,
-                                                          kind: PortKind,
-                                                          description: String)
-    {
-        if let existing: Port = findPort(named: registryName), existing.portType != portType
-        {
-            replacePort(existing, with: portType.makeFreshPort(name: displayName,
-                                                                kind: kind,
-                                                                description: description,
-                                                                id: existing.id))
-        }
-
-        if findPort(named: registryName) == nil
-        {
-            addDynamicPort(
-                portType.makeFreshPort(
-                    name: displayName,
-                    kind: kind,
-                    description: description
-                ),
-                name: registryName
-            )
-        }
-    }
 
     // MARK: - Settings Model
 

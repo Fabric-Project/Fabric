@@ -46,6 +46,10 @@ public class NodePort<Value : PortValueRepresentable>: Port
         }
     }
     
+    /// The content revision `value` had when assigned (`PortValueRepresentable.contentRevision(of:)`),
+    /// so sending the same value again reaches the inlets only if it changed in place since.
+    @ObservationIgnored private var heldContentRevision: UInt64?
+
     /// Final so reads in specialized code skip the vtable: an overridable getter runs
     /// unspecialized and looks up `Optional<Value>` metadata on every read.
     /// Subclasses react to assignments in `valueDidSet()` instead of overriding this.
@@ -58,6 +62,7 @@ public class NodePort<Value : PortValueRepresentable>: Port
             // 2 - send( .. ) support force
             // 3 - we need to be able to have force work!
             //   - it wont if we do an additional equality check here!
+            self.heldContentRevision = Value.contentRevision(of: self.value)
             self.valueDidChange = true
             self.node?.markDirty()
             self.onValueChanged?()
@@ -122,7 +127,7 @@ public class NodePort<Value : PortValueRepresentable>: Port
     public func send(_ v: Value?, force:Bool = false)
     {
         if deferredSendCapture?.stage(v, port: self, index: deferredOutputIndex, force: force) == true { return }
-        if self.value != v || force
+        if self.value != v || force || Value.contentRevision(of: v) != heldContentRevision
         {
             self.value = v
             
@@ -244,6 +249,16 @@ public class NodePort<Value : PortValueRepresentable>: Port
             return Color.nodeTexture
         }
 
+        else if forType == Satin.Points.self
+        {
+            return Color.nodePoints
+        }
+
+        else if forType is any GPUStreamValue.Type
+        {
+            return Color.nodeStream
+        }
+
         else if forType == Satin.Geometry.self || forType == Satin.SatinGeometry.self
         {
             return Color.nodeGeometry
@@ -298,7 +313,7 @@ extension NodePort
     func _send(_ v: Value?, to other: NodePort<Value>, force: Bool = false) {
         let v = Value.normalizePortValueForSend(v)
 
-        if other.value != v || force
+        if other.value != v || force || Value.contentRevision(of: v) != other.heldContentRevision
         {
             other.value = v
         }

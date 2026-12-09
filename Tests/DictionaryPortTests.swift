@@ -137,7 +137,7 @@ struct DictionaryPortTests
         #expect(node.outputError.value == "")
     }
 
-    @Test("Compose Dictionary creates typed dictionary")
+    @Test("Dictionary Compose creates typed dictionary")
     func composeDictionaryCreatesTypedDictionary() throws
     {
         guard let harness = GraphExecutionTestHarness() else { return }
@@ -161,7 +161,7 @@ struct DictionaryPortTests
         #expect(dictionary["y"] == PortValue.Float(20))
     }
 
-    @Test("Decompose Dictionary outputs sorted keys and values")
+    @Test("Dictionary Decompose outputs sorted keys and values")
     func decomposeDictionaryOutputsSortedKeysAndValues() throws
     {
         guard let harness = GraphExecutionTestHarness() else { return }

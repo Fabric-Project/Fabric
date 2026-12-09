@@ -29,7 +29,7 @@ struct IteratorParameterUpdateTests {
         let reopenedGeometry = try #require(reopenedIterator.subGraph.nodes.compactMap { $0 as? CircleGeometryNode }.first)
         let reopenedMaterial = try #require(reopenedIterator.subGraph.nodes.compactMap { $0 as? BasicColorMaterialNode }.first)
         let reopenedMesh = try #require(reopenedIterator.subGraph.nodes.compactMap { $0 as? InstancedMeshNode }.first)
-        reopenedMesh.inputTransforms.value = [matrix_identity_float4x4]
+        reopenedMesh.inputTransforms.value = try GPUStream(attribute: simd_float4x4.publishStream([matrix_identity_float4x4], allocator: harness.context.gpuAllocator).attribute)
         #expect(reopenedGeometry.inputSize.value == 0.005)
         let renderer = harness.graphRenderer(for: reopened)
         try renderer.startExecution()
@@ -59,7 +59,7 @@ struct IteratorParameterUpdateTests {
         iterator.subGraph.connect(geometry.outputGeometry, to: mesh.inputGeometry)
         iterator.subGraph.connect(material.outputMaterial, to: mesh.inputMaterial)
         iterator.inputIteratonCount.value = 2
-        mesh.inputTransforms.value = [matrix_identity_float4x4]
+        mesh.inputTransforms.value = try GPUStream(attribute: simd_float4x4.publishStream([matrix_identity_float4x4], allocator: harness.context.gpuAllocator).attribute)
         let renderer = harness.graphRenderer(for: graph)
         try renderer.startExecution()
         defer { try? renderer.stopExecution() }

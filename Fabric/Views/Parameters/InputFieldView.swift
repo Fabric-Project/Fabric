@@ -230,7 +230,7 @@ struct IntInputFieldView: View
     {
         self.vm = ParameterObservableModel(label: param.label,
                                            get: { param.value },
-                                           set: { param.value = $0 },
+                                           set: { param.value = ParameterFieldRange.clamped($0, for: param) },
                                            publisher:param.valuePublisher )
         self.step = ParameterFieldStep.step(for: param)
     }
@@ -252,7 +252,7 @@ struct Int2InputFieldView: View
     {
         self.vm = ParameterObservableModel(label: param.label,
                                            get: { param.value },
-                                           set: { param.value = $0 },
+                                           set: { param.value = ParameterFieldRange.clamped($0, for: param) },
                                            publisher:param.valuePublisher )
         self.steps = ParameterFieldStep.steps(for: param)
     }
@@ -276,7 +276,7 @@ struct Int3InputFieldView: View
     {
         self.vm = ParameterObservableModel(label: param.label,
                                            get: { param.value },
-                                           set: { param.value = $0 },
+                                           set: { param.value = ParameterFieldRange.clamped($0, for: param) },
                                            publisher:param.valuePublisher )
         self.steps = ParameterFieldStep.steps(for: param)
     }
@@ -301,7 +301,7 @@ struct Int4InputFieldView: View
     {
         self.vm = ParameterObservableModel(label: param.label,
                                            get: { param.value },
-                                           set: { param.value = $0 },
+                                           set: { param.value = ParameterFieldRange.clamped($0, for: param) },
                                            publisher:param.valuePublisher )
         self.steps = ParameterFieldStep.steps(for: param)
     }

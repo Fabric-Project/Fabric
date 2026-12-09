@@ -67,13 +67,11 @@ open class BaseGeometryNode : Node
 
         if shouldOutput
         {
-            // We force here, because
-            // 1 - SatinGeometry implements equality with reference === semantics
-            // 2 - our params may have changed (ie shouldOutput is true)
-            //   - but our instance is the same (!)
-            // 3 - We need to ensure other clients which need to get valueDidChange will in fact update
-            
-            self.outputGeometry.send(self.geometry, force:true)
+            // The same geometry goes out each time; its content revision tells the inlets whether it
+            // changed. A geometry built lazily, as shapes are, is built now rather than at its first
+            // draw, so its revision already counts what our parameters just changed.
+            self.geometry.prepareVertexData()
+            self.outputGeometry.send(self.geometry)
         }
     }
     

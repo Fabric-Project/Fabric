@@ -11,7 +11,7 @@ import Satin
 class EnvironmentSkyboxNode: BaseRenderableNode<Mesh>
 {
     override public class var name:String {  "Skybox" }
-    override public class var nodeType:Node.NodeType { .Object(objectType: .Mesh) }
+    public override class var nodeType:Node.NodeType { Node.NodeType.Graph(graphType: .Graph) }
     override public class var nodeExecutionMode: Node.ExecutionMode { .Consumer }
     override public class var nodeTimeMode: Node.TimeMode { .None }
     override public class var nodeDescription: String { "Add an Environment Background Texture to an Environment Renderer" }

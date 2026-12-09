@@ -13,7 +13,7 @@ import Metal
 public class ModelMeshNode : MeshNode
 {
     public override class var name:String { "Model Mesh" }
-    public override class var nodeType:Node.NodeType { .Object(objectType: .Loader) }
+    public override class var nodeType:Node.NodeType { .Object(objectType: .Mesh) }
     override public class var nodeExecutionMode: Node.ExecutionMode { .Consumer }
     override public class var nodeTimeMode: Node.TimeMode { .None }
     override public class var nodeDescription: String { "Load a 3D model file from disk, rendering it to the scene. An animated model (skeletons or moving parts) poses at Time."}
@@ -29,6 +29,8 @@ public class ModelMeshNode : MeshNode
         return ports +
         [
             ("inputFilePathParam", ParameterPort(parameter: StringParameter("File Path", "", .filepicker, "Path to the 3D model file to load"))),
+            ("inputMergeMeshes", ParameterPort(parameter: BoolParameter("Merge Meshes", true, .toggle, "Joins still parts that share a material and placement into one mesh each, so the model takes fewer draws with the same pixels. Changing it loads the file again"))),
+            ("inputCenterAndFit", ParameterPort(parameter: BoolParameter("Center & Fit", false, .toggle, "Centres the model on the origin and scales its largest side to 1 unit, as primitives are; off, it sits where the file puts it"))),
             ("inputTime", ParameterPort(parameter: FloatParameter("Time", 0.0, .inputfield, "Seconds from the start of the model's animation; held at the first or last pose outside it"))),
             ("outputDuration", NodePort<Float>(name: "Duration", kind: .Outlet, description: "Length of the model's animation in seconds; 0 when it doesn't move, no value without a model")),
         ]
@@ -36,6 +38,8 @@ public class ModelMeshNode : MeshNode
 
     public var inputFilePathParam:ParameterPort<String>  { port(named: "inputFilePathParam") }
     public var inputTime:ParameterPort<Float>  { port(named: "inputTime") }
+    public var inputCenterAndFit:ParameterPort<Bool>  { port(named: "inputCenterAndFit") }
+    public var inputMergeMeshes:ParameterPort<Bool>  { port(named: "inputMergeMeshes") }
     public var outputDuration:NodePort<Float>  { port(named: "outputDuration") }
     
     private let modelLoader = ModelFileLoader()
@@ -82,9 +86,15 @@ public class ModelMeshNode : MeshNode
     throws
     {
         
-        if self.inputFilePathParam.valueDidChange
+        if self.inputFilePathParam.valueDidChange || self.inputMergeMeshes.valueDidChange
         {
             try self.loadModelFromInputValue()
+        }
+
+        // After a load, which marks every inlet changed.
+        if self.inputCenterAndFit.valueDidChange
+        {
+            self.modelLoader.setCenterAndFit(self.inputCenterAndFit.value ?? false)
         }
 
         if self.inputTime.valueDidChange
@@ -102,11 +112,11 @@ public class ModelMeshNode : MeshNode
     {
         let statusBefore = self.status
 
-        let outcome = self.modelLoader.load(path: self.inputFilePathParam.value, for: self)
+        let outcome = self.modelLoader.load(path: self.inputFilePathParam.value, mergesMeshes: self.inputMergeMeshes.value ?? true, for: self)
 
         if self.status != statusBefore
         {
-            self.subtitleSubject.send()
+            self.invalidatePresentation()
         }
 
         switch outcome

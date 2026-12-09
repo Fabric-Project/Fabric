@@ -30,6 +30,11 @@ public protocol PortValueRepresentable : Equatable
     // But we might use this in the future to cull other types of bad values
     // ie infs in transforms or vectors?
     static func normalizePortValueForSend(_ value: Self?) -> Self?
+
+    /// What `==` can't see: how far a value has changed since a port last held it, for a reference
+    /// type that changes in place, such as a geometry's `contentRevision`. Nil for values compared
+    /// by `==` alone. A port sends the same value again when this differs from when it last held it.
+    static func contentRevision(of value: Self?) -> UInt64?
 }
 
 // This shuold be optimized out by the compiler as a no - op for all values save ones that opt in.
@@ -39,6 +44,12 @@ public extension PortValueRepresentable
     static func normalizePortValueForSend(_ value: Self?) -> Self?
     {
         value
+    }
+
+    @inlinable
+    static func contentRevision(of value: Self?) -> UInt64?
+    {
+        nil
     }
 }
 
@@ -58,6 +69,8 @@ public indirect enum PortValue : PortValueRepresentable
     case Geometry(Satin.Geometry)
     case Material(Satin.Material)
     case Image(FabricImage)
+    case Points(Satin.Points)
+    case Stream(AnyGPUStream)
     case Array(ContiguousArray<PortValue>)
     case Dictionary(Swift.Dictionary<Swift.String, PortValue>)
     
@@ -71,6 +84,13 @@ public indirect enum PortValue : PortValueRepresentable
         return self
     }
     
+    /// A boxed geometry's, as an unboxed one's: a virtual port holding one sees it change in place.
+    public static func contentRevision(of value: PortValue?) -> UInt64?
+    {
+        guard case let .Geometry(geometry) = value else { return nil }
+        return geometry.contentRevision
+    }
+
     public static func fromPortValue(_ value: PortValue) -> PortValue? {
         return value
     }
@@ -547,6 +567,12 @@ extension Satin.Geometry : PortValueRepresentable
     public static var portType: PortType { .Geometry }
     public var portType: PortType { .Geometry }
 
+    /// A geometry changes in place, keeping its identity, which is all `==` compares.
+    public static func contentRevision(of value: Satin.Geometry?) -> UInt64?
+    {
+        value?.contentRevision
+    }
+
     public func toPortValue() -> PortValue
     {
         .Geometry(self)
@@ -558,6 +584,39 @@ extension Satin.Geometry : PortValueRepresentable
         {
         case let .Geometry(v):
             return v as? Self
+        default:
+            return nil
+        }
+    }
+
+    public func canConvertTo(other:PortType) -> Bool
+    {
+        return false
+    }
+
+    public func convertTo(other:PortType) -> (any PortValueRepresentable)?
+    {
+        return nil
+    }
+}
+
+extension Satin.Points : PortValueRepresentable
+{
+    public static var defaultValue: Self? { nil }
+    public static var portType: PortType { .Points }
+    public var portType: PortType { .Points }
+
+    public func toPortValue() -> PortValue
+    {
+        .Points(self)
+    }
+
+    public static func fromPortValue(_ value: PortValue) -> Self?
+    {
+        switch value
+        {
+        case let .Points(v):
+            return v
         default:
             return nil
         }

@@ -13,9 +13,19 @@ extension Color {
         Color("NodeTextureColor", bundle: Bundle.module)
     }
 
-    /// Color for geometry nodes
+    /// Color for point nodes
     public static var nodeGeometry: Color {
         Color("NodeGeometryColor", bundle: Bundle.module)
+    }
+    
+    /// Color for geometry nodes
+    public static var nodePoints: Color {
+        Color("NodePointColor", bundle: Bundle.module)
+    }
+
+    /// Color for stream nodes and ports
+    public static var nodeStream: Color {
+        Color("NodeStreamColor", bundle: Bundle.module)
     }
 
     /// Color for camera nodes
@@ -36,11 +46,6 @@ extension Color {
     /// Color for render nodes
     public static var nodeRender: Color {
         Color("NodeRenderColor", bundle: Bundle.module)
-    }
-
-    /// Color for shader nodes
-    public static var nodeShader: Color {
-        Color("NodeShaderColor", bundle: Bundle.module)
     }
 
     /// Color for object nodes

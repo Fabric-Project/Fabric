@@ -33,7 +33,7 @@ public enum LFOWaveform: String, CaseIterable
 public class NumberLFONode : Node
 {
     override public class var name: String { "LFO" }
-    override public class var nodeType: Node.NodeType { .Parameter(parameterType: .Number) }
+    override public class var nodeType: Node.NodeType { .Parameter(parameterType: .Time) }
     override public class var nodeExecutionMode: Node.ExecutionMode { .Provider }
     override public class var nodeTimeMode: Node.TimeMode { .TimeBase }
     override public class var nodeDescription: String { "Low-frequency oscillator. Outputs a value in [0, 1] that cycles through the selected Waveform once every Period seconds. Phase is accumulated per frame, so changing Period live shifts the rate without jumping the output. Phase offsets the position within the cycle, letting several LFOs run in sync but staggered." }

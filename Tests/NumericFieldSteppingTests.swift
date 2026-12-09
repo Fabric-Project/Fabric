@@ -63,6 +63,8 @@ struct NumericFieldSteppingTests
         #expect(NumericFieldStepping.step(forRange: 5, max: 1, integral: false, fractionDigits: 2) == 0.01)
         #expect(NumericFieldStepping.step(forRange: 0, max: 1, integral: true, fractionDigits: 0) == 1)
         #expect(NumericFieldStepping.step(forRange: 0, max: 0, integral: true, fractionDigits: 0) == 1)
+        // An integer input field made without a range holds all of int32.
+        #expect(NumericFieldStepping.step(forRange: Double(Int32.min), max: Double(Int32.max), integral: true, fractionDigits: 0) == 1)
     }
 
     @Test("The movement that starts a drag counts, so out and back lands where it started")
@@ -125,6 +127,45 @@ struct ParameterFieldStepTests
 
         let ints = Int2Parameter("Grid", simd_int2(1, 1), .inputfield, "")
         #expect(ParameterFieldStep.steps(for: ints) == [1, 1])
+    }
+}
+
+/// What an integer parameter's field writes, held to the parameter's range.
+@Suite("Parameter field range")
+struct ParameterFieldRangeTests
+{
+    @Test("An integer input field made without a range holds all of int32, so nothing typed is held")
+    func unrangedIntegerHoldsInt32()
+    {
+        let count = IntParameter("Count", 1_000, .inputfield, "")
+        #expect(count.min == Int(Int32.min) && count.max == Int(Int32.max))
+        #expect(ParameterFieldRange.clamped(100_000, for: count) == 100_000)
+        #expect(ParameterFieldRange.clamped(-5, for: count) == -5)
+
+        let grid = Int2Parameter("Grid", simd_int2(1, 1), .inputfield, "")
+        #expect(ParameterFieldRange.clamped(simd_int2(-7, 9_000), for: grid) == simd_int2(-7, 9_000))
+    }
+
+    @Test("A declared range holds what is typed, read when it is written")
+    func declaredRangeHolds()
+    {
+        let step = IntParameter("Step", 1, 1, 65_536, .inputfield, "")
+        #expect(ParameterFieldRange.clamped(0, for: step) == 1)
+        #expect(ParameterFieldRange.clamped(1_000_000, for: step) == 65_536)
+
+        let index = IntParameter("Index", 0, 0, 1, .inputfield, "")
+        index.max = 3
+        #expect(ParameterFieldRange.clamped(3, for: index) == 3)
+
+        let size = Int2Parameter("Size", simd_int2(1, 1), simd_int2(1, 1), simd_int2(8, 8192), .inputfield, "")
+        #expect(ParameterFieldRange.clamped(simd_int2(0, 10_000), for: size) == simd_int2(1, 8192))
+    }
+
+    @Test("A minimum above its maximum holds nothing")
+    func invertedRangeHoldsNothing()
+    {
+        let inverted = IntParameter("Inverted", 0, 5, 1, .inputfield, "")
+        #expect(ParameterFieldRange.clamped(9, for: inverted) == 9)
     }
 }
 

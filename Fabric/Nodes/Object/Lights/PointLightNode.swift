@@ -11,7 +11,7 @@ import Satin
 import simd
 import Metal
 
-public class PointLightNode : ObjectNode<PointLight>
+public class PointLightNode : BaseLightNode<PointLight>
 {
     public override class var name:String { "Point Light" }
     public override class var nodeType:Node.NodeType { Node.NodeType.Object(objectType: .Light) }
@@ -61,7 +61,7 @@ public class PointLightNode : ObjectNode<PointLight>
         self.light.lookAt(target: .zero, up: Satin.worldUpDirection)
 
         self.light.castShadow = true
-        self.light.shadow.resolution = (1024, 1024)
+        self.applyShadowResolution()
         self.light.shadow.bias = 0.0005
         self.light.shadow.strength = 0.5
         self.light.shadow.radius = 2

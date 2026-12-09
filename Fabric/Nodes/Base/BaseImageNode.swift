@@ -136,7 +136,7 @@ open class BaseImageNode: Node, NodeFileLoadingProtocol
         self.url = url
         self.cachedFileURLName = cachedName
         self.updatePostProcessorLabel()
-        self.subtitleSubject.send()
+        self.invalidatePresentation()
 
         guard shouldUpdatePipeline else { return }
 

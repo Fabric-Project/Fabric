@@ -114,7 +114,7 @@ open class Node : Codable, Equatable, Identifiable, Hashable, Copyable, CustomDe
         didSet
         {
             if userName?.isEmpty == true { userName = nil }
-            subtitleSubject.send()
+            invalidatePresentation()
         }
     }
     
@@ -201,9 +201,17 @@ open class Node : Codable, Equatable, Identifiable, Hashable, Copyable, CustomDe
     /// Fires whenever the port list changes (addDynamicPort / removePort).
     internal let portsChangedSubject = PassthroughSubject<Void, Never>()
 
-    /// Fires whenever state feeding `title`, `subtitle` or `status` changes.
-    /// NodeViewModel subscribes and refreshes its observable title row mirrors.
+    /// Fires whenever state feeding `title`, `subtitle` or `status` changes. Sent only by
+    /// `invalidatePresentation()`; NodeViewModel subscribes and refreshes its observable title row mirrors.
     internal let subtitleSubject = PassthroughSubject<Void, Never>()
+
+    /// Call whenever state feeding `deriveTitle()`, `deriveSubtitle()` or `deriveStatuses()` changes,
+    /// from any thread, so the editor shows the new title row and statuses. Plugins and core nodes
+    /// alike; it does nothing until a view shows the node.
+    public final func invalidatePresentation()
+    {
+        subtitleSubject.send()
+    }
 
     // Dirty Handling
     private var inputsAreDirty = true
@@ -477,6 +485,37 @@ open class Node : Codable, Equatable, Identifiable, Hashable, Copyable, CustomDe
         }
     }
 
+    /// The rebuild step for one port: a port of the wanted type and name is left alone;
+    /// one of another type or name is replaced (see `Node.replacePort`) by a fresh port
+    /// of the wanted type on the same id, since a port's name can't change in place; a
+    /// missing port is added.
+    public func addOrReplaceDynamicPortPreservingIdentity(name registryName: String,
+                                                          displayName: String,
+                                                          portType: PortType,
+                                                          kind: PortKind,
+                                                          description: String)
+    {
+        if let existing: Port = findPort(named: registryName), existing.portType != portType || existing.name != displayName
+        {
+            replacePort(existing, with: portType.makeFreshPort(name: displayName,
+                                                                kind: kind,
+                                                                description: description,
+                                                                id: existing.id))
+        }
+
+        if findPort(named: registryName) == nil
+        {
+            addDynamicPort(
+                portType.makeFreshPort(
+                    name: displayName,
+                    kind: kind,
+                    description: description
+                ),
+                name: registryName
+            )
+        }
+    }
+
     internal func replaceParameterOfPort(_ port:Port, withParam param:(any Parameter))
     {
         // Remove existing param from group
@@ -705,6 +744,11 @@ open class Node : Codable, Equatable, Identifiable, Hashable, Copyable, CustomDe
     }
 
     open var settingsSize:SettingsViewSize { .Small }
+
+    /// Whether the settings panel scrolls the settings view when it outgrows the panel. Override
+    /// with false for a view that fills the panel or scrolls itself, such as a code editor: in a
+    /// scroller it would shrink to its natural height.
+    open var settingsViewScrolls: Bool { true }
 
     /// The node's settings, nil for a node without. See NodeSettings.
     open var settings: (any NodeSettings)? { nil }

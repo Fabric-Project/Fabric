@@ -60,7 +60,8 @@ struct ModelMeshAnimationTests
     {
         let harness = try #require(GraphExecutionTestHarness())
         let model = ModelMeshNode(context: harness.context)
-        let instanced = InstancedModelMeshNode(context: harness.context)
+        let instanced = RecordingInstancedModel(context: harness.context)
+        instanced.inputTransforms.value = try GPUStream(attribute: simd_float4x4.publishStream([matrix_identity_float4x4], allocator: harness.context.gpuAllocator).attribute, count: .known(1))
         for time: Float in [0, 0.5]
         {
             model.inputFilePathParam.value = Self.modelPath
@@ -78,7 +79,7 @@ struct ModelMeshAnimationTests
             let instances = (instanced.getObject()?.getChildren(true) ?? []).compactMap { $0 as? InstancedMesh }
                 .map { instancedMesh in
                     instancedMesh.update()
-                    return instancedMesh.getWorldMatrixAt(index: 0)
+                    return instancedMesh.worldMatrix
                 }
 
             #expect(instances.count == parts.count, "time \(time)")
@@ -97,11 +98,11 @@ struct ModelMeshAnimationTests
     {
         let harness = try #require(GraphExecutionTestHarness())
         let model = ModelMeshNode(context: harness.context)
-        let instanced = InstancedModelMeshNode(context: harness.context)
+        let instanced = RecordingInstancedModel(context: harness.context)
         model.inputFilePathParam.value = Self.modelPath
         instanced.inputFilePathParam.value = Self.modelPath
         let move = simd_float4x4(translation: [5, 0, 0])
-        instanced.inputTransforms.value = [move]
+        instanced.inputTransforms.value = try GPUStream(attribute: simd_float4x4.publishStream([move], allocator: harness.context.gpuAllocator).attribute, count: .known(1))
         try harness.execute(model)
         try harness.execute(instanced)
 
@@ -109,7 +110,8 @@ struct ModelMeshAnimationTests
         let instances = (instanced.getObject()?.getChildren(true) ?? []).compactMap { $0 as? InstancedMesh }
             .map { instancedMesh in
                 instancedMesh.update()
-                return instancedMesh.getWorldMatrixAt(index: 0)
+                let coordinates = instanced.applied.last { $0.mesh === instancedMesh }?.coordinates ?? matrix_identity_float4x4
+                return instancedMesh.worldMatrix * coordinates.inverse * move * coordinates
             }
 
         // Both models sit at the origin, so moving the model is moving each part in world space.

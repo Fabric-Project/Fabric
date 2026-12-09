@@ -58,7 +58,7 @@ public enum SmoothDirection: String, CaseIterable
 public class NumberSmoothNode : StrategyNode
 {
     override public class var name: String { "Smooth" }
-    override public class var nodeType: Node.NodeType { .Parameter(parameterType: .Number) }
+    override public class var nodeType: Node.NodeType { .Parameter(parameterType: .Time) }
     override public class var nodeExecutionMode: Node.ExecutionMode { .Provider }
     override public class var nodeTimeMode: Node.TimeMode { .TimeBase }
     override public class var nodeDescription: String { "Smooths a number over time. Filter Mode picks the algorithm (One Euro, Exponential, Slew, or Spring); Direction limits smoothing to rises, falls, or both." }

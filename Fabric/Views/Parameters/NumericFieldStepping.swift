@@ -56,12 +56,14 @@ enum NumericFieldStepping
     /// A step for a value with a known range: a hundredth of the span, rounded
     /// down to a power of ten, so 0…1 steps by hundredths and 0…1000 by tens.
     /// Without a span the step is the last displayed digit. An integer never
-    /// steps below one.
+    /// steps below one. An integer range holding all of int32 is Satin's input
+    /// field without a range, so it is no range.
     static func step(forRange min: Double, max: Double, integral: Bool, fractionDigits: Int) -> Double
     {
         let span = max - min
+        let isUnlimited = integral && min <= Double(Int32.min) && max >= Double(Int32.max)
         var step: Double
-        if span > 0, span.isFinite
+        if span > 0, span.isFinite, !isUnlimited
         {
             step = pow(10, floor(log10(span / 100)))
         }

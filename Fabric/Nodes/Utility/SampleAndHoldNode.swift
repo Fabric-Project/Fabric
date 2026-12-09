@@ -13,7 +13,7 @@ import simd
 public class SampleAndHoldNode: TypeAgnosticNode
 {
     public override class var name: String { "Sample and Hold" }
-    public override class var nodeType: Node.NodeType { .Utility }
+    override public class var nodeType: Node.NodeType { .Parameter(parameterType: .Router) }
     override public class var nodeExecutionMode: Node.ExecutionMode { .Processor }
     override public class var nodeTimeMode: Node.TimeMode { .None }
     override public class var nodeDescription: String { "Samples any value type when enabled and holds it until reset. Choose the value type in Settings." }

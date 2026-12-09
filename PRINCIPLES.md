@@ -57,12 +57,33 @@ Satin has opinions about its engine architecture, but it must support custom wor
 
 Fabric supports Iterator-style rendering (as in Quartz Composer): one subgraph drawn many times a frame. That needs care with Metal buffers and command submission, and Satin must support it.
 
-- Each iteration's values and GPU work stay independent and in order, for Satin objects (meshes, geometry, materials) and raw-Metal nodes alike.
+- What each iteration produces (its values, uniforms, buffers and draws) is recorded as it was at that iteration, in order; a later iteration never changes what an earlier one recorded. This holds for Satin objects (meshes, geometry, materials) and raw-Metal nodes alike.
+- A node keeps one state across iterations, as in Quartz Composer: a stateful node inside an Iterator (Sample and Hold, Queue, Stream Feedback) carries its state from one iteration to the next. State per iteration may come later as a node setting.
 - That holds when iterating inside Render to Image, and when rendering to an image inside an Iterator.
 - Ideally a node doesn't need to know it's inside an Iterator.
 
 ## 5. Results from the GPU can arrive now or later
 
-Some nodes read results back from the GPU. A node may need them in the same frame, keeping its output in step with that frame's data, or may take them a frame later so it never waits on the GPU. Which one can be a user's choice, and it can change while the graph is running.
+Some nodes submit GPU work or read results back from the GPU. A node may need those results in the same frame, keeping its output in step with that frame's data, or may take them a frame later so it never waits on the GPU. Which one can be a user's choice, and it can change while the graph is running.
 
-Designs must leave room for both, and for switching between them. This is a capability to keep in mind, not a fixed contract.
+Designs must leave room for both, and for switching between them. `NodeExecutionPolicy` is the one entry point for that choice: a node that can work either way adopts it, and its `executionPolicy` is `synchronous` (results are ready before downstream nodes run) or `asynchronous` (work starts now and results arrive in a later evaluation).
+
+## 6. Data types compose
+
+Fabric's data types are built from one another. A user can take any of them apart, change the parts, and put them back together, on the CPU or the GPU:
+
+- A Mesh is Geometry and a Material.
+- Geometry is Points and their connectivity, a Stream of indices.
+- Points are named Streams that share one count.
+- Streams convert to and from Parameters, values and arrays.
+- Streams convert to and from Images.
+
+Each conversion goes both ways where that means something, so users can build data up, exchange it between types and migrate it from one type to another. A new data type says how it composes with these.
+
+What keeps that composition sound:
+
+- **Each fact has one home.** A composed value refers to its parts' data rather than copying it. Data derived from another value is rebuilt from it, never kept alongside it as a second editable copy.
+- **Data stays where it is until asked to move.** A Stream lives in GPU memory, with a count only the GPU may know. Composing and decomposing on the GPU needs no readback. Moving data to the CPU, as an array or a parameter, is an explicit step, and it arrives now or later as §5 describes.
+- **CPU producers stay first-class.** Data built on the CPU is published without a GPU round trip.
+- **Connectivity is data.** A Stream of indices is an ordinary integer Stream, generated, edited and computed like any other, and geometry draws it directly as its index buffer with no conversion. The primitive type is how geometry reads points and indices, not part of either. Per-point data that shapes drawing, such as where a stroke breaks, is an ordinary attribute.
+- **Bad data is caught, not drawn.** An index or count that reaches past its data becomes a status or draws nothing; it never reads out of bounds. This holds for data the GPU wrote, and for plugins exactly as for Fabric's own nodes.

@@ -9,7 +9,7 @@ public class TextureCropNode: Node
     private final class PostMaterial: SourceMaterial {}
 
     public override class var name: String { "Texture Crop" }
-    public override class var nodeType: Node.NodeType { .Image(imageType: .BaseEffect) }
+    public override class var nodeType: Node.NodeType { .Image(imageType: .Geometry) }
     override public class var nodeExecutionMode: Node.ExecutionMode { .Processor }
     override public class var nodeTimeMode: Node.TimeMode { .None }
     override public class var nodeDescription: String { "Crops a rectangular region from a texture" }

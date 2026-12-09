@@ -12,7 +12,7 @@ struct PiecesNodeTests
     private static func makeTwoGenerationGeometry(context: Context) throws -> Geometry
     {
         let geometry = Geometry(context: context)
-        geometry.addAttribute(Float3BufferAttribute(defaultValue: .zero, data: Array(repeating: .zero, count: 12)), for: .Position)
+        try geometry.addAttribute(Float3BufferAttribute(defaultValue: .zero, data: Array(repeating: .zero, count: 12)), named: .position)
         try geometry.setPieces(GeometryPieces(parentIndices: [-1, 0, 0],
                                               centers: [SIMD3(1, 0, 0), SIMD3(0.5, 0, 0), SIMD3(1.5, 0, 0)],
                                               sizes: [3, 1, 2],
@@ -72,7 +72,7 @@ struct PiecesNodeTests
         guard let harness = GraphExecutionTestHarness() else { return }
 
         let geometry = Geometry(context: harness.context)
-        geometry.addAttribute(Float3BufferAttribute(defaultValue: .zero, data: Array(repeating: .zero, count: 6)), for: .Position)
+        try geometry.addAttribute(Float3BufferAttribute(defaultValue: .zero, data: Array(repeating: .zero, count: 6)), named: .position)
         try geometry.setPieces(GeometryPieces(parentIndices: [-1, -1], centers: [.zero, .zero], sizes: [2, 5],
                                               sizeMeasure: .area, vertexRanges: [0 ..< 3, 3 ..< 6]))
         let node = PieceInfoNode(context: harness.context)

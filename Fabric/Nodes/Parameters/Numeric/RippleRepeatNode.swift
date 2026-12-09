@@ -25,7 +25,7 @@ public final class RippleRepeatNode: NumericTypeAgnosticNode
     override public class func registerPorts(context: Context) -> [(name: String, port: Port)]
     {
         super.registerPorts(context: context) + [
-            ("inputCount", ParameterPort(parameter: IntParameter("Count", 6, 0, 1024, .inputfield, "Number of elements"))),
+            ("inputCount", ParameterPort(parameter: IntParameter("Count", 6, 0, StreamElementCount.fieldMaximum, .inputfield, "Number of elements"))),
             ("inputDelaySecs", ParameterPort(parameter: FloatParameter("Delay (secs)", 1.0, 0.0, 60.0, .inputfield, "Delay window in seconds")))
         ]
     }
@@ -55,6 +55,10 @@ public final class RippleRepeatNode: NumericTypeAgnosticNode
         try super.startExecution(renderer: renderer)
     }
 
+    private var elementCount = StreamElementCount()
+
+    override public func deriveStatuses() -> [NodeStatus] { elementCount.status.map { [$0] } ?? [] }
+
     override public func execute(renderer: GraphRenderer,
                                  executionInfo: GraphExecutionInfo,
                                  renderPassDescriptor: MTLRenderPassDescriptor,
@@ -75,7 +79,7 @@ public final class RippleRepeatNode: NumericTypeAgnosticNode
         lastTime = now
 
         let delay = TimeInterval(max(0, inputDelaySecs.value ?? 0))
-        let count = max(0, inputCount.value ?? 0)
+        let count = elementCount.capped(inputCount.value ?? 0, stride: StreamElementCount.largestNumericStride, device: context.device, node: self)
         guard count > 0 else {
             outputArray.sendBoxed(.Array([]))
             return

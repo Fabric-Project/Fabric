@@ -15,11 +15,11 @@ import Metal
 
 public class NumberUnaryOperator : Node
 {
-    override public class var name:String { "Number Unary Operator" }
+    override public class var name:String { "Number Function" }
     override public class var nodeType:Node.NodeType { .Parameter(parameterType: .Number) }
     override public class var nodeExecutionMode: Node.ExecutionMode { .Processor }
     override public class var nodeTimeMode: Node.TimeMode { .None }
-    override public class var nodeDescription: String { "Run an operation on an input Number and return the resulting Number"}
+    override public class var nodeDescription: String { "Applies a function to Number: Sine, Cosine, Tangent, their inverses, Log, Log10, Exp or Abs. Arcsine and Arccosine clamp Number to -1 to 1; Log and Log10 of 0 or less give 0. Stream Function does the same to every element of a stream."}
 
     // Ports
     override public class func registerPorts(context: Context) -> [(name: String, port: Port)] {

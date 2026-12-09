@@ -13,7 +13,7 @@ import Metal
 public class CurrentTimeNode : Node
 {
     override public class var name:String { "Graph Time" }
-    override public class var nodeType:Node.NodeType { .Parameter(parameterType: .Number) }
+    override public class var nodeType:Node.NodeType { .Parameter(parameterType: .Time) }
     override public class var nodeExecutionMode: Node.ExecutionMode { .Provider }
     override public class var nodeTimeMode: Node.TimeMode { .TimeBase }
     override public class var nodeDescription: String { "Elapsed time in seconds since graph execution started" }

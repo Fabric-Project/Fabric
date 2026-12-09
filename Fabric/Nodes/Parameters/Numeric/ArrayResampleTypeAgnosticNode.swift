@@ -18,7 +18,7 @@ public final class ArrayResampleTypeAgnosticNode: NumericTypeAgnosticNode
     override public class func registerPorts(context: Context) -> [(name: String, port: Port)]
     {
         super.registerPorts(context: context) + [
-            ("inputCount", ParameterPort(parameter: IntParameter("Count", 6, 0, 1024, .inputfield, "Desired output element count")))
+            ("inputCount", ParameterPort(parameter: IntParameter("Count", 6, 0, StreamElementCount.fieldMaximum, .inputfield, "Desired output element count")))
         ]
     }
 
@@ -33,6 +33,10 @@ public final class ArrayResampleTypeAgnosticNode: NumericTypeAgnosticNode
         reorderPorts(named: ["inputArray", "inputCount", "outputArray"])
     }
 
+    private var elementCount = StreamElementCount()
+
+    override public func deriveStatuses() -> [NodeStatus] { elementCount.status.map { [$0] } ?? [] }
+
     override public func execute(renderer: GraphRenderer,
                                  executionInfo: GraphExecutionInfo,
                                  renderPassDescriptor: MTLRenderPassDescriptor,
@@ -45,8 +49,10 @@ public final class ArrayResampleTypeAgnosticNode: NumericTypeAgnosticNode
               inputArray.valueDidChange || inputCount.valueDidChange,
               case .Array(let elementType) = selectedNumericPortType,
               let source = NumericValueOperations.arrayValues(from: inputArray.snapshotValue()),
-              let count = inputCount.value
+              let requestedCount = inputCount.value
         else { return }
+
+        let count = elementCount.capped(requestedCount, stride: StreamElementCount.largestNumericStride, device: context.device, node: self)
 
         outputArray.sendBoxed(.Array(NumericValueOperations.resampleArray(source, count: count, elementType: elementType)))
     }

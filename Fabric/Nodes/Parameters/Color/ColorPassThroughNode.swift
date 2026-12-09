@@ -13,8 +13,8 @@ import Metal
 /// Patching utility node for Color ports. Uses a color picker for the input.
 public class ColorPassThroughNode: Node
 {
-    override public class var name: String { "Color" }
-    override public class var nodeType: Node.NodeType { .Utility }
+    override public class var name: String { "Color Passthrough" }
+    override public class var nodeType: Node.NodeType { .GraphUtility }
     override public class var nodeExecutionMode: Node.ExecutionMode { .Provider }
     override public class var nodeTimeMode: Node.TimeMode { .None }
     override public class var nodeDescription: String { "Patching utility for Color." }

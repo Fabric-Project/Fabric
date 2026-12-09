@@ -13,7 +13,7 @@ import simd
 public final class ImageDimensions: Node
 {
     override public class var name: String { "Image Dimensions" }
-    override public class var nodeType: Node.NodeType { .Utility }
+    public override class var nodeType:Node.NodeType { Node.NodeType.Image(imageType: .Analysis) }
     override public class var nodeExecutionMode: Node.ExecutionMode { .Processor }
     override public class var nodeTimeMode: Node.TimeMode { .None }
     override public class var nodeDescription: String {

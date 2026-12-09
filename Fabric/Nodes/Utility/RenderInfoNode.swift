@@ -13,7 +13,7 @@ import simd
 public class RenderInfoNode : Node
 {
     public override class var name:String { "Rendering Info" }
-    public override class var nodeType:Node.NodeType { Node.NodeType.Utility }
+    public override class var nodeType:Node.NodeType { Node.NodeType.Graph(graphType: .Graph) }
     override public class var nodeExecutionMode: Node.ExecutionMode { .Provider }
     override public class var nodeTimeMode: Node.TimeMode { .None }
     override public class var nodeDescription: String { "Rendering Destination Info" }

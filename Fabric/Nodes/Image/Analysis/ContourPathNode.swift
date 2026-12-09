@@ -10,7 +10,7 @@ import Metal
 import Satin
 import simd
 
-public final class ContourPathNode: Node {
+public final class ContourPathNode: Node, NodeExecutionPolicy {
     // MARK: - UI & Type
     override public class var name: String { "Contour Path" }
     override public class var nodeType: Node.NodeType { .Image(imageType: .Analysis) }
@@ -33,10 +33,8 @@ public final class ContourPathNode: Node {
             ("inputMaxSegments", ParameterPort(parameter: IntParameter("Max Segments", Self.kMaxSegments, .inputfield, "Maximum number of contour segments to generate"))),
             ("inputJoinEpsilon", ParameterPort(parameter: FloatParameter("Join Epsilon (px)", 1.0, .inputfield, "Pixel tolerance for joining contour endpoints"))),
 
-            ("inputResultDelivery", ParameterPort(parameter: StringParameter(
-                "Result Timing", GPUResultDeliveryMode.sync.rawValue,
-                GPUResultDeliveryMode.allCases.map(\.rawValue), .dropdown,
-                "Same Frame waits for GPU results; Next Frame publishes completed results on a later matching execution"))),
+            ("inputResultDelivery", Node.ExecutionPolicy.parameterPort(
+                "Synchronous waits for the GPU in the same frame; Asynchronous sends the contour in a later frame, once the GPU is done", startingWith: .synchronous)),
 
             // Output (arbitrary payload for now)
             ("outputContour", NodePort<ContiguousArray<simd_float2>>(name: "Contour (points)", kind: .Outlet, description: "Ordered contour points in pixel coordinates")),
@@ -52,14 +50,14 @@ public final class ContourPathNode: Node {
     public var outputContour: NodePort<ContiguousArray<simd_float2>>  { port(named: "outputContour") }
 
     public var inputResultDelivery: ParameterPort<String> { port(named: "inputResultDelivery") }
-    public var resultDeliveryMode: GPUResultDeliveryMode {
-        get { GPUResultDeliveryMode(rawValue: inputResultDelivery.value ?? "") ?? .sync }
-        set { inputResultDelivery.value = newValue.rawValue }
+    public var executionPolicy: ExecutionPolicy {
+        get { ExecutionPolicy(label: inputResultDelivery.value) }
+        set { inputResultDelivery.value = newValue.label }
     }
 
     // MARK: - Satin Compute
     private var processor: TextureComputeProcessor?
-    private var previousDeliveryMode: GPUResultDeliveryMode?
+    private var previousDeliveryMode: ExecutionPolicy?
 
     // MARK: - Lifecycle
     required public init(context: Context) {
@@ -98,7 +96,7 @@ public final class ContourPathNode: Node {
     // MARK: - Execute
     public override func execute(renderer: GraphRenderer, executionInfo: GraphExecutionInfo,
                                  renderPassDescriptor: MTLRenderPassDescriptor, commandBuffer: MTLCommandBuffer) throws {
-        let mode = resultDeliveryMode
+        let mode = executionPolicy
         let modeChanged = previousDeliveryMode != mode
         if modeChanged {
             cancelPendingCompletions()
@@ -172,7 +170,7 @@ public final class ContourPathNode: Node {
             }
             output.send(Self.stitchSegments(values, snapPx: max(epsilon, 0.0001)))
         }
-        if mode == .sync {
+        if mode == .synchronous {
             try renderer.waitForGPUResults(commandBuffer: commandBuffer)
             deliver()
         } else {

@@ -31,7 +31,7 @@ public class ArrayFromRippledValueNode<Value : PortValueRepresentable & Paramete
         return ports +
         [
             ("inputValue", Value.makeDefaultParameterPort(name: "Value", description: "Animated value to stagger across the array")),
-            ("inputCount", ParameterPort(parameter: IntParameter("Count", 6, 0, 1024, .inputfield, "Number of elements in the output array"))),
+            ("inputCount", ParameterPort(parameter: IntParameter("Count", 6, 0, StreamElementCount.fieldMaximum, .inputfield, "Number of elements in the output array"))),
             ("inputDelaySecs", ParameterPort(parameter: FloatParameter("Delay (secs)", 1.0, 0.0, 60.0, .inputfield, "Window over which changes ripple from element 0 (oldest) to element N-1 (newest)"))),
             ("outputArray", NodePort<ContiguousArray<Value>>(name: "Array", kind: .Outlet, description: "Array of staggered past values")),
         ]
@@ -52,6 +52,10 @@ public class ArrayFromRippledValueNode<Value : PortValueRepresentable & Paramete
         try super.startExecution(renderer: renderer)
     }
 
+    private var elementCount = StreamElementCount()
+
+    override public func deriveStatuses() -> [NodeStatus] { elementCount.status.map { [$0] } ?? [] }
+
     public override func execute(renderer: GraphRenderer,
                                  executionInfo: GraphExecutionInfo,
                                  renderPassDescriptor: MTLRenderPassDescriptor,
@@ -70,7 +74,7 @@ public class ArrayFromRippledValueNode<Value : PortValueRepresentable & Paramete
         lastTime = now
 
         let delay = TimeInterval(max(0.0, self.inputDelaySecs.value ?? 0.0))
-        let count = max(0, self.inputCount.value ?? 0)
+        let count = elementCount.capped(self.inputCount.value ?? 0, stride: MemoryLayout<Value>.stride, device: context.device, node: self)
         guard count > 0 else { return }
 
         let latest: Value? = self.inputValue.value ?? history.last?.value ?? oldest?.value

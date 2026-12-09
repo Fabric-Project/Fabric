@@ -40,7 +40,17 @@ struct DisplacementMaterialNodeTests {
         #expect(transform.value == .textureVerticalFlip)
         #expect(node.material.parameters.params.count == 8)
         #expect(Set(node.material.parameters.params.map(\.label)).count == 8)
-        #expect(node.ports.count == 13)
+        #expect(node.ports.count == 14)
+        #expect(node.inputPointSize == nil)
+        node.setSettings(MaterialSettings(pointSprite: .disc))
+        let size = try #require(node.inputPointSize)
+        size.value = 3
+        _ = node.evaluate(material: node.material, atTime: 0)
+        #expect(node.material.get("Point Size", as: FloatParameter.self)?.value == 3)
+        #expect(node.ports.filter { $0.kind == .Inlet }.suffix(2).first === size)
+        node.setSettings(MaterialSettings(pointSprite: .none))
+        _ = node.evaluate(material: node.material, atTime: 0)
+        #expect(node.material.get("Point Size", as: FloatParameter.self)?.value == 1)
         #expect(!node.ports.contains { $0.portType == .Transform })
     }
 
@@ -67,6 +77,8 @@ struct DisplacementMaterialNodeTests {
         let restored = try #require(restoredGraph.nodes.first { $0.id == source.id } as? DisplacementMaterialNode)
         #expect(restoredGraph.droppedPortStateDiagnostics.isEmpty)
 
+        // The base material's ports set material properties, not shader uniforms.
+        let materialPropertyPortNames = Set(BaseMaterialNode.registerPorts(context: harness.context).map(\.port.name))
         for originalPort in source.ports {
             let restoredPort = try #require(restored.ports.first { $0.id == originalPort.id })
             #expect(restoredPort.published == originalPort.published)
@@ -76,7 +88,9 @@ struct DisplacementMaterialNodeTests {
                 #expect(restoredParameter.value == originalParameter.value)
                 #expect(restoredParameter.id == restoredPort.id)
                 // Keyed by the port's name: publishing relabels the parameter to its published name.
-                #expect(restored.material.get(restoredPort.name, as: FloatParameter.self) === restoredParameter)
+                if !materialPropertyPortNames.contains(restoredPort.name) {
+                    #expect(restored.material.get(restoredPort.name, as: FloatParameter.self) === restoredParameter)
+                }
             }
         }
 

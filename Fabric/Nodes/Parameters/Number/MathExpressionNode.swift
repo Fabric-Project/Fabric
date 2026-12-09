@@ -449,6 +449,8 @@ public class MathExpressionNode: Node
             ? .Custom(size: CGSize(width: 760, height: 540))
             : .Custom(size: CGSize(width: 480, height: 210))
     }
+    /// The code editor fills the panel; the single-line field scrolls like any form.
+    override public var settingsViewScrolls: Bool { !performOnMainSync { _settingsModel.showsCode } }
 
     // MARK: - Compilation & port sync
 
@@ -481,7 +483,7 @@ public class MathExpressionNode: Node
                      : errors.map(\.message).joined(separator: "\n"))
 
         self.performOnMainAsync { [weak self] in self?._settingsModelStorage?.refreshFromNode() }
-        self.subtitleSubject.send()
+        self.invalidatePresentation()
     }
 
     /// Diff the compiled interface against the current dynamic ports, adding,

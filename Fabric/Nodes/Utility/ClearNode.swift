@@ -10,7 +10,7 @@ import simd
 public final class ClearNode: Node
 {
     override public class var name: String { "Background Color" }
-    override public class var nodeType: Node.NodeType { .Utility }
+    public override class var nodeType:Node.NodeType { Node.NodeType.Graph(graphType: .Graph) }
     override public class var nodeExecutionMode: Node.ExecutionMode { .Consumer }
     override public class var nodeTimeMode: Node.TimeMode { .None }
     override public class var nodeDescription: String { "Sets the initial render target clear color and optionally clears depth and stencil. Clear happens before scene rendering and does not participate in Render Order." }

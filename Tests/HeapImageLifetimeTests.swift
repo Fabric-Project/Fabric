@@ -203,7 +203,7 @@ struct HeapImageLifetimeTests {
     }
     private final class ImportedImageConsumer: Node {
         override class var name: String { "Imported Image Consumer" }
-        override class var nodeType: Node.NodeType { .Utility }
+        override class var nodeType: Node.NodeType { .Debug }
         override class var nodeExecutionMode: Node.ExecutionMode { .Consumer }
         override class var nodeTimeMode: Node.TimeMode { .None }
         override class var nodeDescription: String { "Copies and relinquishes an imported image" }

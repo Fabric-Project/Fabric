@@ -31,7 +31,6 @@ public class InvertTransformNode : Node
     
     // Port Proxy
     public var inputTransform:NodePort<simd_float4x4> { port(named: "inputTransform") }
-    public var inputTranslation:NodePort<simd_float3> { port(named: "inputTranslation") }
     public var outputTransform:NodePort<simd_float4x4> { port(named: "outputTransform") }
     
     override public func execute(renderer:GraphRenderer,
@@ -40,7 +39,7 @@ public class InvertTransformNode : Node
                                  commandBuffer: MTLCommandBuffer)
     throws
     {
-        if self.inputTranslation.valueDidChange || self.inputTransform.valueDidChange,
+        if self.inputTransform.valueDidChange,
            let inputTransform = self.inputTransform.value
         {
             self.outputTransform.send( inputTransform.inverse )

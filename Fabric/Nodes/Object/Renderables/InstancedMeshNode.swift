@@ -14,7 +14,7 @@ public class InstancedMeshNode : BaseRenderableNode<InstancedMesh>
 {
     override public class var name:String { "Instanced Mesh" }
     override public class var nodeType:Node.NodeType  { Node.NodeType.Object(objectType: .Mesh) }
-    override public class var nodeDescription: String { "Provides optimized rendering of multiple copies of this Geometry and Material Mesh"}
+    override public class var nodeDescription: String { "Draws one copy of the Geometry and Material per transform in Transforms, a stream, made on the GPU with no readback: build it with Stream Transform Compose, Stream Compute, or Stream from Array from an array of transforms. A count the GPU wrote draws only that many copies. Its bounds are then unknown, so it is never culled."}
 
     // Ports
     override public class func registerPorts(context: Context) -> [(name: String, port: Port)] {
@@ -23,7 +23,7 @@ public class InstancedMeshNode : BaseRenderableNode<InstancedMesh>
         return [
             ("inputGeometry", NodePort<Geometry>(name: "Geometry", kind: .Inlet, description: "Geometry mesh to render")),
             ("inputMaterial", NodePort<Material>(name: "Material", kind: .Inlet, description: "Material to apply to the geometry")),
-            ("inputTransforms", NodePort<ContiguousArray<simd_float4x4>>(name: "Transforms", kind: .Inlet, description: "Array of transforms for each instance")),
+            ("inputTransforms", NodePort<GPUStream<simd_float4x4>>(name: "Transforms", kind: .Inlet, description: "One transform per instance")),
             ("inputCastsShadow", ParameterPort(parameter:BoolParameter("Enable Shadows", true, .button, "When enabled, the mesh casts and receives shadows"))),
             ("inputDoubleSided", ParameterPort(parameter:BoolParameter("Double Sided", false, .button, "When enabled, renders both front and back faces"))),
             ("inputCullingMode", ParameterPort(parameter:StringParameter("Culling Mode", "Back", ["Back", "Front", "None"], .dropdown, "Which faces to cull during rendering"))),
@@ -32,7 +32,7 @@ public class InstancedMeshNode : BaseRenderableNode<InstancedMesh>
     // Proxy Ports
     public var inputGeometry:NodePort<Geometry> { port(named: "inputGeometry") }
     public var inputMaterial:NodePort<Material> { port(named: "inputMaterial") }
-    public var inputTransforms:NodePort<ContiguousArray<simd_float4x4>> { port(named: "inputTransforms") }
+    public var inputTransforms:NodePort<GPUStream<simd_float4x4>> { port(named: "inputTransforms") }
     public var inputCastsShadow:ParameterPort<Bool> { port(named: "inputCastsShadow") }
     public var inputDoubleSided:ParameterPort<Bool> { port(named: "inputDoubleSided") }
     public var inputCullingMode:ParameterPort<String> { port(named: "inputCullingMode") }
@@ -48,6 +48,40 @@ public class InstancedMeshNode : BaseRenderableNode<InstancedMesh>
         return nil
     }
     
+    private let instanceTransforms = ComputeKernel()
+    /// Set when the instance kernel compiles or a mesh is made, so the next execution gives the
+    /// mesh its transforms even when they haven't changed.
+    var transformsNeedApplying = true
+    /// Why the last transforms weren't drawn, other than a kernel that didn't compile.
+    private var executionStatus: NodeStatus?
+
+    /// Compiles the instance kernel here, never in `execute`.
+    override public func enableExecution(renderer: GraphRenderer) throws
+    {
+        instanceTransforms.compile(source: GPUInstanceTransforms.source, functionNames: GPUInstanceTransforms.functionNames, device: context.device)
+        transformsNeedApplying = true
+        invalidatePresentation()
+        try super.enableExecution(renderer: renderer)
+    }
+
+    override public func disableExecution(renderer: GraphRenderer) throws
+    {
+        instanceTransforms.release()
+        try super.disableExecution(renderer: renderer)
+    }
+
+    override public func deriveStatuses() -> [NodeStatus]
+    {
+        super.deriveStatuses() + [instanceTransforms.failure.map { NodeStatus.error($0) }, executionStatus].compactMap { $0 }
+    }
+
+    private func setExecutionStatus(_ status: NodeStatus?)
+    {
+        guard status != executionStatus else { return }
+        executionStatus = status
+        invalidatePresentation()
+    }
+
     private var mesh: InstancedMesh? = nil
     {
         didSet
@@ -128,10 +162,11 @@ public class InstancedMeshNode : BaseRenderableNode<InstancedMesh>
                 }
                 else
                 {
-                    let mesh = InstancedMesh(context:self.context, geometry: geometery, material: material, count: self.inputTransforms.value?.count ?? 1)
+                    let mesh = InstancedMesh(context:self.context, geometry: geometery, material: material, count: 0)
                     self.applyCurrentMeshState(mesh)
 
                     self.mesh = mesh
+                    transformsNeedApplying = true
                 }
             }
             else
@@ -144,14 +179,44 @@ public class InstancedMeshNode : BaseRenderableNode<InstancedMesh>
         {
             let _ = self.evaluate(object: mesh, atTime: executionInfo.timing.time)
             
-            if self.inputTransforms.valueDidChange,
-                let transforms = self.inputTransforms.value
+            if self.inputTransforms.valueDidChange || transformsNeedApplying
             {
-                mesh.setInstanceMatrices(Array(transforms))
-                mesh.drawCount = transforms.count
+                transformsNeedApplying = false
+                applyTransforms(to: mesh)
             }
         }
      }
+
+    /// Gives `mesh` one instance per transform in the stream, drawn up to its count, a GPU-written
+    /// one included; no stream, or no compiled kernel, draws none.
+    func applyTransforms(to mesh: InstancedMesh, coordinateTransform: simd_float4x4 = matrix_identity_float4x4)
+    {
+        guard let transforms = inputTransforms.value,
+              let compiled = instanceTransforms.pipelines,
+              let pipelines = GPUInstanceTransforms.Pipelines(compiled)
+        else
+        {
+            setExecutionStatus(nil)
+            mesh.setInstanceMatrices([])
+            return
+        }
+        let liveCount: DrawArguments?
+        switch transforms.count
+        {
+        case .known: liveCount = nil
+        case let .gpu(arguments, _): liveCount = arguments
+        }
+        do
+        {
+            try mesh.setInstanceTransforms(transforms.attribute, capacity: transforms.count.capacity, liveCount: liveCount, pipelines: pipelines, coordinateTransform: coordinateTransform)
+            setExecutionStatus(nil)
+        }
+        catch
+        {
+            setExecutionStatus(.error("These transforms can't be drawn: they must be float32, one 4×4 matrix each"))
+            mesh.setInstanceMatrices([])
+        }
+    }
 
     private func applyCurrentMeshState(_ mesh: InstancedMesh)
     {

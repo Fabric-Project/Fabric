@@ -13,7 +13,7 @@ import Metal
 open class SubgraphNode: BaseObjectNode
 {
     override open class var name:String { "Sub Graph" }
-    override open class var nodeType:Node.NodeType { Node.NodeType.Subgraph }
+    public override class var nodeType:Node.NodeType { Node.NodeType.Graph(graphType: .SubGraph) }
     override open class var nodeExecutionMode: Node.ExecutionMode { .Consumer } // TODO: ??
     override open class var nodeTimeMode: Node.TimeMode { .TimeBase }
     override open class var nodeDescription: String { "A Sub Graph of Nodes, useful for organizing or encapsulation"}
@@ -87,6 +87,14 @@ open class SubgraphNode: BaseObjectNode
         case let p as NodePort<simd_float3>:                        return ProxyPort(wrapping: p)
         case let p as NodePort<simd_float4>:                        return ProxyPort(wrapping: p)
         case let p as NodePort<FabricImage>:                        return ProxyPort(wrapping: p)
+        case let p as NodePort<Satin.Points>:                        return ProxyPort(wrapping: p)
+        case let p as NodePort<GPUStream<Float>>:                   return ProxyPort(wrapping: p)
+        case let p as NodePort<GPUStream<Int>>:                     return ProxyPort(wrapping: p)
+        case let p as NodePort<GPUStream<simd_float2>>:             return ProxyPort(wrapping: p)
+        case let p as NodePort<GPUStream<simd_float3>>:             return ProxyPort(wrapping: p)
+        case let p as NodePort<GPUStream<simd_float4>>:             return ProxyPort(wrapping: p)
+        case let p as NodePort<GPUStream<simd_float4x4>>:           return ProxyPort(wrapping: p)
+        case let p as NodePort<GPUStream<Bool>>:                    return ProxyPort(wrapping: p)
         case let p as NodePort<Geometry>:                           return ProxyPort(wrapping: p)
         case let p as NodePort<Material>:                           return ProxyPort(wrapping: p)
         case let p as NodePort<PortValue>:                          return ProxyPort(wrapping: p)
@@ -104,6 +112,7 @@ open class SubgraphNode: BaseObjectNode
         case let p as NodePort<ContiguousArray<Geometry>>:          return ProxyPort(wrapping: p)
         case let p as NodePort<ContiguousArray<Material>>:          return ProxyPort(wrapping: p)
         case let p as NodePort<ContiguousArray<FabricImage>>:       return ProxyPort(wrapping: p)
+        case let p as NodePort<ContiguousArray<Satin.Points>>:       return ProxyPort(wrapping: p)
         case let p as NodePort<ContiguousArray<PortValue>>:         return ProxyPort(wrapping: p)
         case let p as NodePort<Dictionary<String, Float>>:          return ProxyPort(wrapping: p)
         case let p as NodePort<Dictionary<String, Int>>:            return ProxyPort(wrapping: p)
@@ -117,6 +126,7 @@ open class SubgraphNode: BaseObjectNode
         case let p as NodePort<Dictionary<String, Geometry>>:       return ProxyPort(wrapping: p)
         case let p as NodePort<Dictionary<String, Material>>:       return ProxyPort(wrapping: p)
         case let p as NodePort<Dictionary<String, FabricImage>>:    return ProxyPort(wrapping: p)
+        case let p as NodePort<Dictionary<String, Satin.Points>>:    return ProxyPort(wrapping: p)
         case let p as NodePort<Dictionary<String, ContiguousArray<Float>>>:         return ProxyPort(wrapping: p)
         case let p as NodePort<Dictionary<String, ContiguousArray<Int>>>:           return ProxyPort(wrapping: p)
         case let p as NodePort<Dictionary<String, ContiguousArray<Bool>>>:          return ProxyPort(wrapping: p)
@@ -129,6 +139,7 @@ open class SubgraphNode: BaseObjectNode
         case let p as NodePort<Dictionary<String, ContiguousArray<Geometry>>>:      return ProxyPort(wrapping: p)
         case let p as NodePort<Dictionary<String, ContiguousArray<Material>>>:      return ProxyPort(wrapping: p)
         case let p as NodePort<Dictionary<String, ContiguousArray<FabricImage>>>:   return ProxyPort(wrapping: p)
+        case let p as NodePort<Dictionary<String, ContiguousArray<Satin.Points>>>:   return ProxyPort(wrapping: p)
         case let p as NodePort<Dictionary<String, PortValue>>:       return ProxyPort(wrapping: p)
         default:
             print("ProxyPort: unsupported port type for \(port.name): \(type(of: port))")

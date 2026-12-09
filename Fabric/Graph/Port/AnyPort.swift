@@ -48,6 +48,9 @@ open class AnyPort: Codable {
             case .Geometry: self.base = try ProxyPort<Geometry>(from: portDecoder)
             case .Material: self.base = try ProxyPort<Material>(from: portDecoder)
             case .Image: self.base = try ProxyPort<FabricImage>(from: portDecoder)
+            case .Points: self.base = try ProxyPort<Satin.Points>(from: portDecoder)
+            case .Stream(elementType: let elementType):
+                self.base = try Self.decodeStreamProxy(elementType: elementType, from: portDecoder)
             case .NumericVirtual, .Virtual: self.base = try ProxyPort<PortValue>(from: portDecoder)
             case .Array(portType: let elementType):
                 switch elementType {
@@ -63,6 +66,7 @@ open class AnyPort: Codable {
                 case .Geometry:         self.base = try ProxyPort<ContiguousArray<Geometry>>(from: portDecoder)
                 case .Material:         self.base = try ProxyPort<ContiguousArray<Material>>(from: portDecoder)
                 case .Image:            self.base = try ProxyPort<ContiguousArray<FabricImage>>(from: portDecoder)
+                case .Points:           self.base = try ProxyPort<ContiguousArray<Satin.Points>>(from: portDecoder)
                 default:                self.base = try ProxyPort<ContiguousArray<PortValue>>(from: portDecoder)
                 }
             case .Dictionary(valueType: let valueType):
@@ -92,6 +96,23 @@ open class AnyPort: Codable {
         try self.base.encode(to: container.superEncoder(forKey: .base))
     }
 
+    private static func decodeStreamProxy(elementType: PortType, from decoder: Decoder) throws -> Port
+    {
+        switch elementType
+        {
+        case .Float:      return try ProxyPort<GPUStream<Float>>(from: decoder)
+        case .Int:        return try ProxyPort<GPUStream<Int>>(from: decoder)
+        case .Vector2:    return try ProxyPort<GPUStream<simd_float2>>(from: decoder)
+        case .Vector3:    return try ProxyPort<GPUStream<simd_float3>>(from: decoder)
+        case .Vector4:    return try ProxyPort<GPUStream<simd_float4>>(from: decoder)
+        case .Transform:  return try ProxyPort<GPUStream<simd_float4x4>>(from: decoder)
+        case .Bool:       return try ProxyPort<GPUStream<Bool>>(from: decoder)
+        default:
+            throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath,
+                                                    debugDescription: "A stream can't carry \(elementType.rawValue)"))
+        }
+    }
+
     private static func decodeDictionaryProxy(valueType: PortType, from decoder: Decoder) throws -> Port
     {
         switch valueType
@@ -109,6 +130,7 @@ open class AnyPort: Codable {
         case .Geometry:   return try ProxyPort<Dictionary<String, Geometry>>(from: decoder)
         case .Material:   return try ProxyPort<Dictionary<String, Material>>(from: decoder)
         case .Image:      return try ProxyPort<Dictionary<String, FabricImage>>(from: decoder)
+        case .Points:     return try ProxyPort<Dictionary<String, Satin.Points>>(from: decoder)
         case .Array(portType: let elementType):
             return try Self.decodeDictionaryOfArrayProxy(elementType: elementType, from: decoder)
         default:
@@ -133,6 +155,7 @@ open class AnyPort: Codable {
         case .Geometry:   return try ProxyPort<Dictionary<String, ContiguousArray<Geometry>>>(from: decoder)
         case .Material:   return try ProxyPort<Dictionary<String, ContiguousArray<Material>>>(from: decoder)
         case .Image:      return try ProxyPort<Dictionary<String, ContiguousArray<FabricImage>>>(from: decoder)
+        case .Points:     return try ProxyPort<Dictionary<String, ContiguousArray<Satin.Points>>>(from: decoder)
         default:          return try ProxyPort<Dictionary<String, PortValue>>(from: decoder)
         }
     }

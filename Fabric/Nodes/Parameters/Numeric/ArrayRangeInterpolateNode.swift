@@ -18,7 +18,7 @@ public final class ArrayRangeInterpolateNode: NumericTypeAgnosticNode
     override public class func registerPorts(context: Context) -> [(name: String, port: Port)]
     {
         super.registerPorts(context: context) + [
-            ("inputCount", ParameterPort(parameter: IntParameter("Count", 6, 0, 1024, .inputfield, "Number of elements to generate"))),
+            ("inputCount", ParameterPort(parameter: IntParameter("Count", 6, 0, StreamElementCount.fieldMaximum, .inputfield, "Number of elements to generate"))),
             ("inputEasing", ParameterPort(parameter: StringParameter("Easing", "Linear", TweenEasing.titles, .dropdown, "Easing function applied to the interpolation")))
         ]
     }
@@ -37,6 +37,10 @@ public final class ArrayRangeInterpolateNode: NumericTypeAgnosticNode
         reorderPorts(named: ["inputFrom", "inputTo", "inputCount", "inputEasing", "outputArray"])
     }
 
+    private var elementCount = StreamElementCount()
+
+    override public func deriveStatuses() -> [NodeStatus] { elementCount.status.map { [$0] } ?? [] }
+
     override public func execute(renderer: GraphRenderer,
                                  executionInfo: GraphExecutionInfo,
                                  renderPassDescriptor: MTLRenderPassDescriptor,
@@ -50,11 +54,12 @@ public final class ArrayRangeInterpolateNode: NumericTypeAgnosticNode
               inputFrom.valueDidChange || inputTo.valueDidChange || inputCount.valueDidChange || inputEasing.valueDidChange,
               let from = inputFrom.snapshotValue(),
               let to = inputTo.snapshotValue(),
-              let count = inputCount.value,
+              let requestedCount = inputCount.value,
               let easingName = inputEasing.value,
               let easing = TweenEasing.map[easingName]
         else { return }
 
+        let count = elementCount.capped(requestedCount, stride: StreamElementCount.largestNumericStride, device: context.device, node: self)
         guard count > 0 else {
             outputArray.sendBoxed(.Array([]))
             return

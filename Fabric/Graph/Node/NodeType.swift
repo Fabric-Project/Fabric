@@ -11,52 +11,13 @@ import Satin
 
 extension Node
 {
-    // Only really used in the UI
-    public enum NodeTypeGroups: String, CaseIterable
-    {
-        case All
-        case SceneGraph // Renderer, Object, Camera, Light, Mesh
-        case Mesh
-        case Image // Texture / Shader
-        case Parameter
-        case Utility
-
-        func nodeTypes() -> [Node.NodeType]
-        {
-            switch self
-            {
-            case .All: return Node.NodeType.allCases
-            case .SceneGraph: return Node.NodeType.ObjectType.nodeTypes() + [.Subgraph]
-            case .Mesh: return [.Geometery, .Material]
-            case .Image: return Node.NodeType.ImageType.nodeTypes()
-            case .Parameter: return Node.NodeType.ParameterType.nodeTypes()
-            case .Utility: return [Node.NodeType.Utility]
-            }
-        }
-
-        func imageName() -> String
-        {
-            switch self
-            {
-            case .All: return "circle.dotted.circle"
-            case .SceneGraph: return "scale.3d"
-            case .Mesh: return "cube.transparent"
-            case .Image: return "camera.filters"
-            case .Parameter: return "beziercurve"
-            case .Utility: return "gear"
-            }
-        }
-
-        func image() -> Image
-        {
-            return SwiftUI.Image(systemName: imageName())
-        }
-    }
-    
     public enum NodeType : CustomStringConvertible, CaseIterable, Equatable, Hashable
     {
         public enum ParameterType : String, CaseIterable, Equatable, Hashable
         {
+            case Time
+            case Router
+            
             case Numeric // This is for Nodes that can handle any numeric type
             case Boolean
             case Number
@@ -71,7 +32,7 @@ extension Node
             case Dictionary
             case IO
 
-            static func nodeTypes() -> [Node.NodeType] {
+            public static func nodeTypes() -> [Node.NodeType] {
                 return Self.allCases.map{ Node.NodeType.Parameter(parameterType:$0) }
             }
         }
@@ -102,54 +63,69 @@ extension Node
             case Mask
             case Analysis
 
-            static func nodeTypes() -> [Node.NodeType] {
+            public static func nodeTypes() -> [Node.NodeType] {
                 return Self.allCases.map{ Node.NodeType.Image(imageType:$0) }
             }
         }
         
         // Anything renderable in a Satin scene graph
+        public enum GraphType:String, CaseIterable, Equatable, Hashable
+        {
+            case Graph
+            case SubGraph
+            
+            public static func nodeTypes() -> [Node.NodeType] {
+                return Self.allCases.map{ Node.NodeType.Graph(graphType:$0) }
+            }
+
+        }
+        
+        // Anything renderable in a Satin scene graph
         public enum ObjectType:String, CaseIterable, Equatable, Hashable
         {
-            case Camera
+            case Mesh
             case Light
-            case Mesh // Renderable ?
-            case Loader
-//            case Scene
-            static func nodeTypes() -> [Node.NodeType] {
+            case Camera
+            public static func nodeTypes() -> [Node.NodeType] {
                 return Self.allCases.map{ Node.NodeType.Object(objectType:$0) }
             }
         }
         
-        case Renderer // Renders a scene graph
-        case Subgraph
-        case Object(objectType:ObjectType) // Scene graph, owns transforms
+        case Object(objectType:ObjectType)
+        case Graph(graphType:GraphType)
+        case Points
+        case Streams
         case Geometery
         case Material
         case Image(imageType:ImageType)
         case Parameter(parameterType:ParameterType)
-        case Utility
+        case GraphUtility
+        case Debug
+        
 
         public static var allCases: [Node.NodeType] { return
-            [.Renderer ]
-            + ObjectType.nodeTypes()
-            + [ .Subgraph, .Geometery, .Material, ]
+            ObjectType.nodeTypes()
+            + GraphType.nodeTypes()
+            + [ .Geometery, .Points, .Streams, .Material, ]
             + ImageType.nodeTypes()
             + ParameterType.nodeTypes()
-            + [ .Utility ]
+            + [ .GraphUtility, .Debug ]
         }
         
         public var description: String
         {
             switch self
             {
-            case .Subgraph: return "Sub Graph"
-            case .Renderer: return "Renderer"
-            case .Object(let objectType): return objectType.rawValue
+            case .Graph(let graphType): return graphType.rawValue.titleCase
+            case .Object(objectType: let objectType): return objectType.rawValue.titleCase
+            case .Points: return "Points"
+            case .Streams: return "Streams"
             case .Geometery: return "Geometery"
             case .Material: return "Material"
             case .Image(imageType: let imageType): return "Image \(imageType.rawValue.titleCase)"
             case .Parameter(let paramType): return "\(paramType.rawValue) Parameter"
-            case .Utility: return "Utility"
+            case .GraphUtility: return "Graph Utility"
+            case .Debug: return "Debug"
             }
         }
         
@@ -162,6 +138,12 @@ extension Node
             case .Image:
                 return Color.nodeTexture
 
+            case .Points:
+                return Color.nodePoints
+
+            case .Streams:
+                return Color.nodeStream
+                
             case .Geometery:
                 return Color.nodeGeometry
 
@@ -177,38 +159,28 @@ extension Node
                         
                     case .Mesh:
                         return Color.nodeMesh
-                        
-                    case .Loader:
-                        return Color.nodeMesh
-//
-//                    case .Scene:
-//                        return Color.nodeObject
                     }
                 
             
             case .Material:
                 return Color.nodeMaterial
 
-            case .Subgraph:
+            case .Graph:
                 return Color.nodeRender
            
-            case .Renderer:
-                return Color.nodeRender
+//            case .Renderer:
+//                return Color.nodeRender
 
-            case .Parameter(_):
-                return Color(hue: 0, saturation: 0, brightness: 0.9)
-        
-            case .Utility:
+            case .Parameter, .Debug, .GraphUtility:
                 return Color(hue: 0, saturation: 0, brightness: 0.9)
             }
-            
         }
         
         public func secondaryColor() -> Color
         {
             switch self
             {
-            case .Parameter, .Utility:
+            case .Parameter, .Debug, .GraphUtility:
                 return self.color( ).opacity(0.6)
                 
             default:
@@ -219,6 +191,151 @@ extension Node
         public func backgroundColor() -> Color
         {
             return self.color().opacity(0.6)
+        }
+        
+        
+        public func imageName() -> String
+        {
+            switch self
+            {
+            case .Image(let imageType):
+                switch imageType
+                {
+                case .BaseEffect:
+                    return "photo"
+                case .Loader: 
+                    return "photo"
+                case .Generator: 
+                    return "sparkles.rectangle.stack"
+                case .ShapeGenerator:
+                    return "sparkles.square.filled.on.square"
+                case .ShapeOperator:
+                    return "square.on.circle"
+                case .ColorAdjust:
+                    return "circle.lefthalf.filled"
+                case .ColorEffect: 
+                    return "bolt.circle"
+                case .ColorSpace: 
+                    return "circle.and.line.horizontal"
+                case .ColorToneMap: 
+                    return "swatchpalette"
+                case .Film: 
+                    return "film"
+                case .Lens: 
+                    return "camera.aperture"
+                case .Composite: 
+                    return "square.2.layers.3d.top.filled"
+                case .Mix: 
+                    return "swirl.circle.righthalf.filled"
+                case .Mixers: 
+                    return "swirl.circle.righthalf.filled"
+                case .Tile: 
+                    return "rectangle.grid.3x3"
+                case .Blur: 
+                    return "lightspectrum.horizontal"
+                case .Descimate: 
+                    return "circle.bottomrighthalf.pattern.checkered"
+                case .Distort: 
+                    return "skew"
+                case .Geometry: 
+                    return "perspective"
+                case .Morphology: 
+                    return "squareshape.controlhandles.on.squareshape.controlhandles"
+                case .Mask: 
+                    return "circle.dotted.and.circle"
+                case .Analysis:
+                    return "eyedropper"
+                default:
+                    return "photo"
+                }
+
+            case .Points:
+                return "aqi.medium"
+
+            case .Streams:
+                return "water.waves"
+                
+            case .Geometery:
+                return "squareshape.split.3x3"
+
+            case .Object(let objectType):
+                switch objectType
+                {
+                case .Camera:
+                    return "video"
+                    
+                case .Light:
+                    return "lightbulb"
+                    
+                case .Mesh:
+                    return "cube.transparent"
+                    
+                }
+                
+            case .Material:
+                return "scribble.variable"
+
+            case .Graph(let graphType):
+                switch graphType
+                {
+                case .Graph:
+                    return "rectangle.dashed"
+                case .SubGraph:
+                    return "capsule.on.rectangle"
+                }
+
+//            case .Renderer:
+//                return "sparkles.tv"
+
+            case .Parameter(let parmeterType):
+                switch parmeterType
+                {
+                case .Time:
+                    return "stopwatch"
+                    
+                case .Router:
+                    return "arrow.trianglehead.turn.up.right.diamond"
+                    
+                case .Numeric:
+                    return "function"
+                case .Boolean:
+                    return "circle.lefthalf.filled"
+                case .Number:
+                    return "number"
+                case .Vector:
+                    return "line.diagonal"
+                case .Quaternion:
+                    return "rotate.3d"
+                case .Transform:
+                    return "move.3d"
+                case .Color:
+                    return "paintpalette"
+
+                case .String:
+                    return "textformat.characters"
+                case .Array:
+                    return "square.grid.3x3"
+                case .Dictionary:
+                    return "square.2.layers.3d.top.filled"
+                case .IO:
+                    return "cable.coaxial"
+                    
+                default:
+                    return "button.programmable"
+                }
+                    
+            case .GraphUtility:
+                return "point.topleft.down.to.point.bottomright.curvepath.fill"
+                
+            case .Debug:
+                return "ladybug"
+                
+            }
+        }
+        
+        func image() -> Image
+        {
+            return SwiftUI.Image(systemName: imageName())
         }
     }
 }

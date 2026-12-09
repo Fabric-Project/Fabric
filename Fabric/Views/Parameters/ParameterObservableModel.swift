@@ -26,6 +26,10 @@ final class ParameterObservableModel<Value: Equatable>
                 applyingUI = true
                 setValue(uiValue)
                 applyingUI = false
+                // A setter may hold the value to a range, and an unchanged parameter publishes
+                // nothing, so show what the parameter holds rather than what was typed.
+                let held = getValue()
+                if held != uiValue { uiValue = held }
             }
         }
     }

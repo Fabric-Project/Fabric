@@ -9,7 +9,7 @@ import Metal
 
 public class TimestampNode: Node {
     override public class var name: String { "Timestamp" }
-    override public class var nodeType: Node.NodeType { .Parameter(parameterType: .Number) }
+    override public class var nodeType: Node.NodeType { .Parameter(parameterType: .Time) }
     override public class var nodeExecutionMode: Node.ExecutionMode { .Provider }
     override public class var nodeTimeMode: Node.TimeMode { .None }
     override public class var nodeDescription: String { "Wall-clock time as a Unix timestamp" }
