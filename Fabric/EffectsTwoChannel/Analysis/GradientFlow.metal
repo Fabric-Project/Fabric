@@ -4,7 +4,16 @@
 //
 //  Created by Anton Marini on 7/15/24.
 //
-// description: Computes optical flow gradient between two images
+// description: Computes gradient-based optical flow between two images as a signed-RG flow field.
+//
+// Inputs follow LucasKanadeOpticalFlowNode: tex0 is the current frame, tex1 the previous one.
+//
+// Output uses the same flow coordinate system as LucasKanadeOpticalFlowNode and Satin's velocity buffer:
+//   R = X displacement in UV space, positive = rightward
+//   G = Y displacement in UV space, positive = downward (texture-space convention)
+//   B = 0, A = 1
+// Displacement is current - previous, the direction content moved. Magnitude is the normalised
+// brightness response weighted by Scale, read directly as UV, so Scale sets how far a given change moves.
 
 #include <metal_stdlib>
 using namespace metal;
@@ -50,34 +59,25 @@ fragment half4 postFragment( VertexData in [[stage_in]],
     float2 tc0 = in.texcoord;
     float2 tc1 = in.texcoord;
 
-    half4 a = SAMPLER_FNC(tex0, fabricTextureCoordinate(imageTransforms[0], tc0));
-    half4 b = SAMPLER_FNC(tex1, fabricTextureCoordinate(imageTransforms[1], tc1));
+    // Flow is solved on luminance, so every colour channel contributes to one (x, y) pair.
+    half current  = luminance(SAMPLER_FNC(tex0, fabricTextureCoordinate(imageTransforms[0], tc0)));
+    half previous = luminance(SAMPLER_FNC(tex1, fabricTextureCoordinate(imageTransforms[1], tc1)));
 
-    // get the difference
-    half4 curdif = b - a;
+    // previous - current: by brightness constancy, this times the gradient points along current - previous motion.
+    half curdif = previous - current;
 
-    // calculate the gradient (per-channel), summing gradients from both frames
-    half4 gradx = SAMPLER_FNC(tex1, fabricTextureCoordinate(imageTransforms[1], tc1 + x1)) - SAMPLER_FNC(tex1, fabricTextureCoordinate(imageTransforms[1], tc1 - x1));
-    gradx +=       SAMPLER_FNC(tex0, fabricTextureCoordinate(imageTransforms[0], tc0 + x0)) - SAMPLER_FNC(tex0, fabricTextureCoordinate(imageTransforms[0], tc0 - x0));
+    // calculate the gradient, summing gradients from both frames
+    half gradx = luminance(SAMPLER_FNC(tex1, fabricTextureCoordinate(imageTransforms[1], tc1 + x1))) - luminance(SAMPLER_FNC(tex1, fabricTextureCoordinate(imageTransforms[1], tc1 - x1)));
+    gradx +=     luminance(SAMPLER_FNC(tex0, fabricTextureCoordinate(imageTransforms[0], tc0 + x0))) - luminance(SAMPLER_FNC(tex0, fabricTextureCoordinate(imageTransforms[0], tc0 - x0)));
 
-    half4 grady = SAMPLER_FNC(tex1, fabricTextureCoordinate(imageTransforms[1], tc1 + y1)) - SAMPLER_FNC(tex1, fabricTextureCoordinate(imageTransforms[1], tc1 - y1));
-    grady +=       SAMPLER_FNC(tex0, fabricTextureCoordinate(imageTransforms[0], tc0 + y0)) - SAMPLER_FNC(tex0, fabricTextureCoordinate(imageTransforms[0], tc0 - y0));
+    half grady = luminance(SAMPLER_FNC(tex1, fabricTextureCoordinate(imageTransforms[1], tc1 + y1))) - luminance(SAMPLER_FNC(tex1, fabricTextureCoordinate(imageTransforms[1], tc1 - y1)));
+    grady +=     luminance(SAMPLER_FNC(tex0, fabricTextureCoordinate(imageTransforms[0], tc0 + y0))) - luminance(SAMPLER_FNC(tex0, fabricTextureCoordinate(imageTransforms[0], tc0 - y0)));
 
-    half4 gradmag = sqrt((gradx * gradx) + (grady * grady) + half4(u.lambda));
+    // Floored so a flat region with Lambda at 0 gives zero flow rather than 0 / 0.
+    half gradmag = max(sqrt((gradx * gradx) + (grady * grady) + half(u.lambda)), 1e-4h);
 
-    half4 vx = curdif * (gradx / gradmag) * half(u.scale.x);
-//    half vxd = length_squared(vx);// .r; // assumes greyscale (preserved)
-//
-//    // format output for flowrepos, out(-x,+x,-y,+y)
-//    half2 xout = half2(max(vxd, 0.0h), fabs(min(vxd, 0.0h))) * half(u.scale.x);
+    half vx = curdif * (gradx / gradmag) * half(u.scale.x);
+    half vy = curdif * (grady / gradmag) * half(u.scale.y);
 
-    half4 vy = curdif * (grady / gradmag) * half(u.scale.y);
-//    half vyd = length_squared(vy);//.r; // assumes greyscale (preserved)
-//
-//    half2 yout = half2(max(vyd, 0.0h), fabs(min(vyd, 0.0h))) * half(u.scale.y);
-
-//    return half4(xout.x, xout.y, yout.x, yout.y);
-    return half4(vx.x, vx.y, vy.x, vy.y);
-
-//    return clamp(half4(xout.x, xout.y, yout.x, yout.y), 0.0f, 1.0f);
+    return half4(vx, vy, 0.0h, 1.0h);
 }
