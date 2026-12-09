@@ -66,13 +66,6 @@ struct RegistryNodeList: View
 
     private func selectionChanged(_ newSelection: Set<UUID>, listProxy: ScrollViewProxy)
     {
-        if let id = newSelection.first
-        {
-            withAnimation {
-                listProxy.scrollTo(id)
-            }
-        }
-
         self.nodeHelp.showRegistryEntry(self.viewModel.selectedNodes.first)
     }
 
