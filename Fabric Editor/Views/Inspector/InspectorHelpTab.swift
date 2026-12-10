@@ -11,11 +11,14 @@ import SwiftUI
 struct InspectorHelpTab: View
 {
     let nodeHelp: NodeHelpContext
+    let declaredPortsCache: DeclaredPortsCache
 
     var body: some View
     {
         if let topic = nodeHelp.topic
         {
+            let portLists = self.portLists(for: topic.ports)
+
             InspectorStack
             {
                 VStack(alignment: .leading)
@@ -25,6 +28,7 @@ struct InspectorHelpTab: View
                     if let subtitle = topic.subtitle
                     {
                         Text(subtitle)
+                            .font(.caption2)
                             .foregroundStyle(.secondary)
                     }
                 }
@@ -35,14 +39,14 @@ struct InspectorHelpTab: View
                     .textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
 
-                if !topic.inputs.isEmpty
+                if !portLists.inputs.isEmpty
                 {
-                    HelpPortList(title: "Inputs", ports: topic.inputs)
+                    HelpPortList(title: "Inputs", ports: portLists.inputs)
                 }
 
-                if !topic.outputs.isEmpty
+                if !portLists.outputs.isEmpty
                 {
-                    HelpPortList(title: "Outputs", ports: topic.outputs)
+                    HelpPortList(title: "Outputs", ports: portLists.outputs)
                 }
 
                 Spacer()
@@ -59,6 +63,20 @@ struct InspectorHelpTab: View
             ContentUnavailableView("No Selection",
                                    systemImage: "questionmark.circle",
                                    description: Text("Select a node in the sidebar or on the canvas."))
+        }
+    }
+
+    /// A canvas node's own ports, or the ports a registry entry's class
+    /// declares, read through the cache.
+    private func portLists(for ports: NodeHelpContext.Ports) -> DeclaredPortsCache.PortLists
+    {
+        switch ports
+        {
+        case let .instance(inputs, outputs):
+            return DeclaredPortsCache.PortLists(inputs: inputs, outputs: outputs)
+
+        case let .declared(nodeClass):
+            return self.declaredPortsCache.portLists(declaredBy: nodeClass)
         }
     }
 }

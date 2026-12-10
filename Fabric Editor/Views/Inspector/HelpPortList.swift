@@ -20,6 +20,11 @@ struct HelpPortList: View
             {
                 ForEach(ports) { port in
                     HelpPortRow(port: port)
+                    
+                    if (port.id != ports.last?.id)
+                    {
+                        Divider()
+                    }
                 }
             }
         }

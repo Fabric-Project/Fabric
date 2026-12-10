@@ -39,8 +39,7 @@ import Fabric
                                timeMode: nodeWrapper.nodeClass.nodeTimeMode,
                                source: Self.source(pluginID: nodeWrapper.pluginBundleID,
                                                    fileURL: nodeWrapper.fileURL),
-                               inputs: [],
-                               outputs: []))
+                               ports: .declared(by: nodeWrapper.nodeClass)))
     }
 
     /// The node selected on the canvas, or nil when none is.
@@ -66,8 +65,8 @@ import Fabric
                                timeMode: node.nodeTimeMode,
                                source: Self.source(pluginID: pluginID,
                                                    fileURL: registryEntry?.fileURL),
-                               inputs: node.inputPorts().map(PortSummary.init(port:)),
-                               outputs: node.outputPorts().map(PortSummary.init(port:))))
+                               ports: .instance(inputs: node.inputPorts().map(PortSummary.init(port:)),
+                                                outputs: node.outputPorts().map(PortSummary.init(port:)))))
     }
 
     private func updateTopic(_ newTopic: Topic?)

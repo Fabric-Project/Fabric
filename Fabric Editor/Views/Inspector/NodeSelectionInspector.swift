@@ -25,6 +25,9 @@ public struct NodeSelectionInspector: View
 
     @State private var selectedTab: InspectorTab = .parameters
 
+    /// Held here, not by the Help tab, so it outlives switching tabs.
+    @State private var declaredPortsCache = DeclaredPortsCache()
+
     public init(editingContext: GraphCanvasContext, nodeHelp: NodeHelpContext, focus: FocusState<FabricEditorFocusTarget?>.Binding)
     {
         self.editingContext = editingContext
@@ -61,7 +64,8 @@ public struct NodeSelectionInspector: View
                 InspectorParametersTab(currentGraph: currentGraph)
 
             case .help:
-                InspectorHelpTab(nodeHelp: self.nodeHelp)
+                InspectorHelpTab(nodeHelp: self.nodeHelp,
+                                 declaredPortsCache: self.declaredPortsCache)
                     .frame(maxHeight: .infinity)
             }
             
