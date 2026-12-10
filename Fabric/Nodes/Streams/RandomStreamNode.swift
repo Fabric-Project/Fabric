@@ -52,13 +52,31 @@ public final class RandomStreamNode: StrategyNode
         super.rebuildPorts(forStrategy: strategy)
         guard let elementType = strategy as? PortType else { return }
 
+        // A new Maximum starts at one, so a fresh node gives values in [0, 1).
+        let maximumDefault: PortValue
+        switch elementType
+        {
+        case .Vector2: maximumDefault = .Vector2(.one)
+        case .Vector3: maximumDefault = .Vector3(.one)
+        case .Vector4: maximumDefault = .Vector4(.one)
+        default: maximumDefault = .Float(1)
+        }
         let existingMaximum: Port? = findPort(named: "inputMaximum")
-        let keepsMaximum = existingMaximum?.portType == elementType
 
         addOrReplaceDynamicPortPreservingIdentity(name: "inputMinimum", displayName: "Minimum", portType: elementType,
                                                   kind: .Inlet, description: "The smallest each component can be")
-        addOrReplaceDynamicPortPreservingIdentity(name: "inputMaximum", displayName: "Maximum", portType: elementType,
-                                                  kind: .Inlet, description: "The largest each component can be")
+        if existingMaximum == nil
+        {
+            // Seeded before it's added, so a document's value, applied as it's added, wins.
+            let maximum = elementType.makeFreshPort(name: "Maximum", kind: .Inlet, description: "The largest each component can be")
+            maximum.restoreValue(from: maximumDefault)
+            addDynamicPort(maximum, name: "inputMaximum")
+        }
+        else
+        {
+            addOrReplaceDynamicPortPreservingIdentity(name: "inputMaximum", displayName: "Maximum", portType: elementType,
+                                                      kind: .Inlet, description: "The largest each component can be")
+        }
         addOrReplaceDynamicPortPreservingIdentity(name: "outputStream", displayName: "Random", portType: .Stream(elementType: elementType),
                                                   kind: .Outlet, description: "Count random elements")
 
@@ -71,16 +89,9 @@ public final class RandomStreamNode: StrategyNode
         resolvedMinimum = findPort(named: "inputMinimum")
         resolvedMaximum = findPort(named: "inputMaximum")
 
-        // A new Maximum starts at one, so a fresh node gives values in [0, 1).
-        if !keepsMaximum
+        if let existingMaximum, existingMaximum.portType != elementType
         {
-            switch elementType
-            {
-            case .Vector2: resolvedMaximum?.restoreValue(from: .Vector2(.one))
-            case .Vector3: resolvedMaximum?.restoreValue(from: .Vector3(.one))
-            case .Vector4: resolvedMaximum?.restoreValue(from: .Vector4(.one))
-            default: resolvedMaximum?.restoreValue(from: .Float(1))
-            }
+            resolvedMaximum?.restoreValue(from: maximumDefault)
         }
 
         if executionState != .disabled { compileKernel() }

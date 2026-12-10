@@ -233,18 +233,22 @@ open class StreamOperandNode: StrategyNode
             {
                 if let port: Port = findPort(named: streamName) { removePort(port) }
                 let existing: Port? = findPort(named: valueName)
-                let fresh = existing.map { $0.portType != operand.valueType || $0.name != operand.name } ?? true
-                addOrReplaceDynamicPortPreservingIdentity(name: valueName, displayName: operand.name, portType: operand.valueType,
-                                                          kind: .Inlet, description: operand.description)
-                if fresh, let port: Port = findPort(named: valueName)
+                let remembered = rememberedValues[operand.key].flatMap { Self.portType(of: $0) == operand.valueType ? $0 : nil }
+                let initialValue = remembered ?? operand.defaultValue
+                if existing == nil
                 {
-                    if let remembered = rememberedValues[operand.key], Self.portType(of: remembered) == operand.valueType
+                    // Seeded before it's added, so a document's value, applied as it's added, wins.
+                    let port = operand.valueType.makeFreshPort(name: operand.name, kind: .Inlet, description: operand.description)
+                    if let initialValue { port.restoreValue(from: initialValue) }
+                    addDynamicPort(port, name: valueName)
+                }
+                else if let existing, existing.portType != operand.valueType || existing.name != operand.name
+                {
+                    addOrReplaceDynamicPortPreservingIdentity(name: valueName, displayName: operand.name, portType: operand.valueType,
+                                                              kind: .Inlet, description: operand.description)
+                    if let initialValue, let port: Port = findPort(named: valueName)
                     {
-                        port.sendBoxed(remembered, force: true)
-                    }
-                    else if let defaultValue = operand.defaultValue
-                    {
-                        port.sendBoxed(defaultValue, force: true)
+                        port.sendBoxed(initialValue, force: true)
                     }
                 }
                 rememberedValues[operand.key] = nil

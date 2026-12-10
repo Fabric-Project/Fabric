@@ -256,6 +256,22 @@ struct StreamOperationTests
         #expect((reopened.findPort(named: "outputNoise") as Fabric.Port?)?.portType == .Stream(elementType: .Vector2))
     }
 
+    @Test("Random Stream's Maximum starts at one and keeps its value through a save")
+    func randomMaximumSavesAndOpens() throws
+    {
+        guard let harness = GraphExecutionTestHarness(renderWidth: 16, renderHeight: 16) else { return }
+        let random = RandomStreamNode(context: harness.context, strategy: PortType.Vector2)
+        let maximum = try #require(random.findPort(named: "inputMaximum") as NodePort<simd_float2>?)
+        #expect(maximum.value == simd_float2(1, 1))
+        maximum.value = simd_float2(3, 4)
+
+        let data = try JSONEncoder().encode(random)
+        let decoder = JSONDecoder()
+        decoder.context = DecoderContext(documentContext: harness.context)
+        let reopened = try decoder.decode(RandomStreamNode.self, from: data)
+        #expect((reopened.findPort(named: "inputMaximum") as NodePort<simd_float2>?)?.value == simd_float2(3, 4))
+    }
+
     @Test("Stream Noise is fixed at a Time and changes only when Time does")
     func noiseFollowsTime() throws
     {

@@ -174,6 +174,28 @@ struct StreamSelectionAggregateTests
         #expect(back?.value == 7)
     }
 
+    @Test("An operand with a default keeps its value through saving and opening")
+    func operandValueWithDefaultSavesAndOpens() throws
+    {
+        guard let harness = GraphExecutionTestHarness(renderWidth: 16, renderHeight: 16) else { return }
+        let remap = StreamRemapNode(context: harness.context, strategy: PortType.Float)
+        try setValue(remap, "inputInputMaximumValue", Float(4))
+        try setValue(remap, "inputOutputMaximumValue", Float(5))
+
+        let data = try JSONEncoder().encode(remap)
+        let decoder = JSONDecoder()
+        decoder.context = DecoderContext(documentContext: harness.context)
+        let opened = try decoder.decode(StreamRemapNode.self, from: data)
+        let inputMaximum: NodePort<Float>? = opened.findPort(named: "inputInputMaximumValue")
+        let outputMaximum: NodePort<Float>? = opened.findPort(named: "inputOutputMaximumValue")
+        #expect(inputMaximum?.value == 4)
+        #expect(outputMaximum?.value == 5)
+
+        let fresh = StreamRemapNode(context: harness.context, strategy: PortType.Float)
+        let defaultMaximum: NodePort<Float>? = fresh.findPort(named: "inputOutputMaximumValue")
+        #expect(defaultMaximum?.value == 1, "a new node still starts at its default")
+    }
+
     // MARK: Range, Remap, Transform
 
     @Test("Stream Range includes or excludes its bounds, inverts, and treats Minimum above Maximum as empty")
