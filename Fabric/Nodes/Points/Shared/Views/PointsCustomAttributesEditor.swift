@@ -23,10 +23,13 @@ struct PointsCustomAttributesEditor: View
         {
             Text("Custom Attributes")
                 .font(.headline)
-            ForEach(attributes.enumerated(), id: \.element.name)
-            { index, attribute in
+            // Not ForEach(attributes.enumerated()): EnumeratedSequence is a RandomAccessCollection
+            // only in the macOS 26 runtime, and the view's Body fails to resolve on macOS 15.
+            ForEach(attributes, id: \.name)
+            { attribute in
+                let attributesBefore = Array(attributes.prefix { $0.name != attribute.name })
                 PointsCustomAttributeRow(attribute: attribute,
-                                         problem: PointsCustomAttribute.problem(adding: attribute.name, to: Array(attributes.prefix(index)),
+                                         problem: PointsCustomAttribute.problem(adding: attribute.name, to: attributesBefore,
                                                                                 requiringIdentifiers: requiringIdentifiers))
                 {
                     attributes.removeAll { $0.name == attribute.name }
