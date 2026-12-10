@@ -16,11 +16,10 @@ struct HelpPortList: View
     {
         InspectorSection(title)
         {
-            VStack(alignment: .leading, spacing:10)
+            VStack(alignment: .leading, spacing:8)
             {
                 ForEach(ports) { port in
                     HelpPortRow(port: port)
-                 
                 }
             }
         }
@@ -34,7 +33,7 @@ struct HelpPortRow: View
 
     var body: some View
     {
-        VStack(alignment: .leading, spacing:5)
+        VStack(alignment: .leading, spacing:8)
         {
             HStack(alignment: .firstTextBaseline)
             {

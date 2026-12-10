@@ -45,6 +45,7 @@ public struct InspectorSection<Content: View, Accessory: View>: View
             GroupBox
             {
                 content
+                    .padding(4)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
