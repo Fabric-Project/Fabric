@@ -19,8 +19,8 @@ public class TestCardProviderNode: Node
     override public class var nodeTimeMode: Node.TimeMode { .None }
     override public class var nodeDescription: String { "Generate a test card with toggleable border, diagonals, circle, grey ramp, and grid" }
 
-    override public class func registerPorts(context: Context) -> [(name: String, port: Port)] {
-        let ports = super.registerPorts(context: context)
+    override public class func registerPorts() -> [(name: String, port: Port)] {
+        let ports = super.registerPorts()
 
         return ports + [
             ("inputWidth", ParameterPort(parameter: IntParameter("Width", 1920, 1, 8192, .inputfield, "Output image width in pixels"))),

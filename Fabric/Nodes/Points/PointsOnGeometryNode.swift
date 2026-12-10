@@ -22,9 +22,9 @@ public final class PointsOnGeometryNode: Node
         "Scatters Count random points evenly over a mesh's surface on the GPU, by area, with the surface's normal and texture coordinates at each and the triangle it lies on. The same Seed gives the same points."
     }
 
-    override public class func registerPorts(context: Context) -> [(name: String, port: Port)]
+    override public class func registerPorts() -> [(name: String, port: Port)]
     {
-        super.registerPorts(context: context) + [
+        super.registerPorts() + [
             ("inputGeometry", NodePort<Geometry>(name: "Geometry", kind: .Inlet, description: "The mesh to scatter over: triangles")),
             ("inputCount", ParameterPort(parameter: IntParameter("Count", 10_000, .inputfield, "How many points"))),
             ("inputSeed", ParameterPort(parameter: IntParameter("Seed", 0, .inputfield, "Picks which random points; the same seed gives the same points"))),

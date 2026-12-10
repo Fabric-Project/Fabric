@@ -16,8 +16,8 @@ public class RepeatValueNode<Value : PortValueRepresentable & ParameterValueType
     override public class var nodeTimeMode: Node.TimeMode { .None }
     override public class var nodeDescription: String { "Replicates a single \(Value.portType.rawValue) value into an array of the given count." }
 
-    override public class func registerPorts(context: Context) -> [(name: String, port: Port)] {
-        let ports = super.registerPorts(context: context)
+    override public class func registerPorts() -> [(name: String, port: Port)] {
+        let ports = super.registerPorts()
 
         return ports +
         [

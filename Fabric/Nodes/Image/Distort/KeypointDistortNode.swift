@@ -24,8 +24,8 @@ public class KeypointDistortNode: BaseImageNode {
     public override class var defaultImageInputCountHint: Int? { 1 }
     
     // MARK: - Ports (Registry)
-    override public class func registerPorts(context: Context) -> [(name: String, port: Port)] {
-        let ports = super.registerPorts(context: context)
+    override public class func registerPorts() -> [(name: String, port: Port)] {
+        let ports = super.registerPorts()
 
         return ports + [
             ("inputReferenceKeyPoints", NodePort<ContiguousArray<simd_float2>>(name: "Reference Key Points", kind: .Inlet)),

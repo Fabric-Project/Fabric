@@ -19,9 +19,9 @@ public final class StreamReduceNode: StrategyNode
 
     override public class var strategyOptions: [any NodeStrategyOption] { [PortType.Float, PortType.Int, PortType.Vector2, PortType.Vector3, PortType.Vector4] }
 
-    override public class func registerPorts(context: Context) -> [(name: String, port: Port)]
+    override public class func registerPorts() -> [(name: String, port: Port)]
     {
-        super.registerPorts(context: context) + [
+        super.registerPorts() + [
             ("inputOperation", ParameterPort(parameter: StringParameter("Operation", StreamReduceOperation.sum.rawValue,
                                                                         StreamReduceOperation.allCases.map(\.rawValue), .dropdown,
                                                                         "What to make of the elements"))),

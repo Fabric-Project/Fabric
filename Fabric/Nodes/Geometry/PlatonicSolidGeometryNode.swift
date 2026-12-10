@@ -35,8 +35,8 @@ public class PlatonicSolidGeometryNode : BaseGeometryNode
         }
     }
 
-    override public class func registerPorts(context: Context) -> [(name: String, port: Port)] {
-        let ports = super.registerPorts(context: context)
+    override public class func registerPorts() -> [(name: String, port: Port)] {
+        let ports = super.registerPorts()
 
         return [
             ("inputShape", ParameterPort(parameter: StringParameter("Shape", Solid.icosahedron.rawValue, Solid.allCases.map(\.rawValue), .dropdown, "Which Platonic solid"))),

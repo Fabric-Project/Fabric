@@ -14,8 +14,8 @@ public class CapsuleGeometryNode : BaseGeometryNode
     public override class var name:String { "Capsule Geometry" }
     public override class var nodeDescription: String { "Generates capsule geometry" }
 
-    override public class func registerPorts(context: Context) -> [(name: String, port: Port)] {
-        let ports = super.registerPorts(context: context)
+    override public class func registerPorts() -> [(name: String, port: Port)] {
+        let ports = super.registerPorts()
         
         return  [
         ("inputRadius",  ParameterPort(parameter:FloatParameter("Radius", 1.0, .inputfield, "Radius of the capsule cylinder and end caps in world units"))),

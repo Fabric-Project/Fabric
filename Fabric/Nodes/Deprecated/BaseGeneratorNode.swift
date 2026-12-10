@@ -32,8 +32,8 @@ class BaseGeneratorNode: Node, NodeFileLoadingProtocol
     let postProcessor:PostProcessor
     
     // Ports
-    override public class func registerPorts(context: Context) -> [(name: String, port: Port)] {
-        let ports = super.registerPorts(context: context)
+    override public class func registerPorts() -> [(name: String, port: Port)] {
+        let ports = super.registerPorts()
         
         return ports +
         [

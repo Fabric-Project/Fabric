@@ -14,8 +14,8 @@ public class ArcGeometryNode : BaseGeometryNode
     public override class var name:String { "Arc Geometry" }
     public override class var nodeDescription: String { "Generates arc geometry" }
 
-    override public class func registerPorts(context: Context) -> [(name: String, port: Port)] {
-        let ports = super.registerPorts(context: context)
+    override public class func registerPorts() -> [(name: String, port: Port)] {
+        let ports = super.registerPorts()
         
         return  [
             ("inputInnerRadius",  ParameterPort(parameter:FloatParameter("Inner Radius", 0.25, .inputfield, "Inner radius of the arc ring in world units"))),

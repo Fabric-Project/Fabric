@@ -31,8 +31,8 @@ public class GeometryToTransformArrayNode : StrategyNode
     // The Geometry and Transform inputs are constant across output formats, so
     // they live as static ports and never churn when the format changes — only
     // the outputs are rebuilt by the strategy.
-    override public class func registerPorts(context: Context) -> [(name: String, port: Port)] {
-        let ports = super.registerPorts(context: context)
+    override public class func registerPorts() -> [(name: String, port: Port)] {
+        let ports = super.registerPorts()
 
         return ports +
         [

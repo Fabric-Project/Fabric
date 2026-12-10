@@ -22,9 +22,9 @@ public final class RippleRepeatNode: NumericTypeAgnosticNode
     private var oldest: Record?
     private var lastTime: TimeInterval?
 
-    override public class func registerPorts(context: Context) -> [(name: String, port: Port)]
+    override public class func registerPorts() -> [(name: String, port: Port)]
     {
-        super.registerPorts(context: context) + [
+        super.registerPorts() + [
             ("inputCount", ParameterPort(parameter: IntParameter("Count", 6, 0, StreamElementCount.fieldMaximum, .inputfield, "Number of elements"))),
             ("inputDelaySecs", ParameterPort(parameter: FloatParameter("Delay (secs)", 1.0, 0.0, 60.0, .inputfield, "Delay window in seconds")))
         ]

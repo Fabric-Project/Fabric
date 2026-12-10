@@ -18,9 +18,9 @@ public final class PointsGridNode: Node
     override public class var nodeTimeMode: Node.TimeMode { .None }
     override public class var nodeDescription: String { "Makes Columns × Rows points on a grid centred on the origin, row by row, each row its own stroke, so Points to Line Geometry draws the rows as separate lines. Up Orientation turns the grid, columns along local +X and rows along +Y, into place; every point's normal is local +Z. Built on the CPU when an input changes. Grid Points gives the same positions as an array." }
 
-    override public class func registerPorts(context: Context) -> [(name: String, port: Port)]
+    override public class func registerPorts() -> [(name: String, port: Port)]
     {
-        super.registerPorts(context: context) + [
+        super.registerPorts() + [
             ("inputColumns", ParameterPort(parameter: IntParameter("Columns", 4, 0, StreamElementCount.fieldMaximum, .inputfield, "Number of columns"))),
             ("inputRows", ParameterPort(parameter: IntParameter("Rows", 4, 0, StreamElementCount.fieldMaximum, .inputfield, "Number of rows"))),
             ("inputColumnSpacing", ParameterPort(parameter: FloatParameter("Column Spacing", 1.0, 0.0, 1000.0, .inputfield, "Distance between neighbouring columns"))),

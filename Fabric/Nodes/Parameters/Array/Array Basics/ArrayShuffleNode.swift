@@ -18,9 +18,9 @@ public class ArrayShuffleNode: TypeAgnosticNode
 
     private static let dynamicPortNames: Set<String> = ["inputPort", "outputPort"]
 
-    override public class func registerPorts(context: Context) -> [(name: String, port: Port)]
+    override public class func registerPorts() -> [(name: String, port: Port)]
     {
-        super.registerPorts(context: context) + [
+        super.registerPorts() + [
             ("inputShuffle", ParameterPort(parameter: BoolParameter("Shuffle", false, .toggle, "When true, randomizes element order; when false, passes through unchanged"))),
         ]
     }

@@ -16,8 +16,8 @@ public class LinePointsNode : Node
     override public class var nodeTimeMode: Node.TimeMode { .None }
     override public class var nodeDescription: String { "Generates N points evenly spaced along a line of total length Spread, with the first and last points at the ends. A single point sits at the centre. The Orientation quaternion rotates a canonical local frame (line runs along local +X) into world space. Identity orientation places the line along the world +X axis." }
 
-    override public class func registerPorts(context: Context) -> [(name: String, port: Port)] {
-        let ports = super.registerPorts(context: context)
+    override public class func registerPorts() -> [(name: String, port: Port)] {
+        let ports = super.registerPorts()
 
         return ports +
         [

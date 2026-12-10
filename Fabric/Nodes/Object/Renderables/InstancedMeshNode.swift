@@ -17,8 +17,8 @@ public class InstancedMeshNode : BaseRenderableNode<InstancedMesh>
     override public class var nodeDescription: String { "Draws one copy of the Geometry and Material per transform in Transforms, a stream, made on the GPU with no readback: build it with Stream Transform Compose, Stream Compute, or Stream from Array from an array of transforms. A count the GPU wrote draws only that many copies. Its bounds are then unknown, so it is never culled."}
 
     // Ports
-    override public class func registerPorts(context: Context) -> [(name: String, port: Port)] {
-        let ports = super.registerPorts(context: context)
+    override public class func registerPorts() -> [(name: String, port: Port)] {
+        let ports = super.registerPorts()
         
         return [
             ("inputGeometry", NodePort<Geometry>(name: "Geometry", kind: .Inlet, description: "Geometry mesh to render")),

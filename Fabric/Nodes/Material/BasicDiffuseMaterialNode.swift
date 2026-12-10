@@ -15,8 +15,8 @@ public class BasicDiffuseMaterialNode : BasicColorMaterialNode
     public override class var name:String {  "Diffuse Material" }
     override public class var nodeDescription: String { "Provides basic color rendering, with simple lighting."}
 
-    override public class func registerPorts(context: Context) -> [(name: String, port: Port)] {
-        let ports = super.registerPorts(context: context)
+    override public class func registerPorts() -> [(name: String, port: Port)] {
+        let ports = super.registerPorts()
         
         return  [
                     ("inputHardness", ParameterPort(parameter:FloatParameter("Hardness", 1, 0, 1, .slider, "Controls diffuse falloff sharpness (0 = soft, 1 = hard)")) ),

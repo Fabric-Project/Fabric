@@ -16,8 +16,8 @@ public class TransformArrayMultiplyNode: Node
     override public class var nodeTimeMode: Node.TimeMode { .None }
     override public class var nodeDescription: String { "Multiplies two arrays of Transforms per element: A × B, which applies B first, then A. Use it to stack motions, such as a piece riding its parent's motion. Output length matches the longer input; the shorter input pads with identity." }
 
-    override public class func registerPorts(context: Context) -> [(name: String, port: Port)] {
-        super.registerPorts(context: context) +
+    override public class func registerPorts() -> [(name: String, port: Port)] {
+        super.registerPorts() +
         [
             ("inputA", NodePort<ContiguousArray<simd_float4x4>>(name: "A", kind: .Inlet, description: "Applied second, on top of B")),
             ("inputB", NodePort<ContiguousArray<simd_float4x4>>(name: "B", kind: .Inlet, description: "Applied first")),

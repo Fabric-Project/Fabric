@@ -19,9 +19,9 @@ public final class PointsSimplifyNode: Node
     override public class var nodeTimeMode: Node.TimeMode { .None }
     override public class var nodeDescription: String { "Simplifies each stroke on the GPU by Douglas-Peucker: keeps its first and last points, then the point furthest from the line between them while it is further than Tolerance, and again either side, so the kept points stay within Tolerance of the original stroke, in 3D. Every attribute of a kept point is kept with it, strokes still start where they did, and a closed stroke stays closed. Keep is true for each kept point, one per input point, for other streams to follow with Stream Compact. A stroke that needs more than 32 rounds of splitting also keeps every point still beyond Tolerance of its line. Poly Line Simplify does the same on the CPU for 2D arrays." }
 
-    override public class func registerPorts(context: Context) -> [(name: String, port: Port)]
+    override public class func registerPorts() -> [(name: String, port: Port)]
     {
-        super.registerPorts(context: context) + [
+        super.registerPorts() + [
             ("inputPoints", NodePort<Satin.Points>(name: "Points", kind: .Inlet, description: "The points to simplify, in strokes that break where a point's strokeStart is set")),
             ("inputTolerance", ParameterPort(parameter: FloatParameter("Tolerance", 0.01, 0.0, 1000.0, .inputfield, "How far, in world units, the simplified strokes may stray from the original. 0 drops only points exactly on the line between their neighbours"))),
             ("outputPoints", NodePort<Satin.Points>(name: "Points", kind: .Outlet, description: "The kept points, in order, every attribute kept with them")),

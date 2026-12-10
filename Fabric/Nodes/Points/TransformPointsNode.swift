@@ -22,9 +22,9 @@ public final class TransformPointsNode: BaseGPUPointsNode
     override public class var nodeTimeMode: Node.TimeMode { .None }
     override public class var nodeDescription: String { "Moves points by a transform on the GPU. Positions and previous positions move as points; normals use the inverse transpose; tangents and bitangents turn and keep unit length; rotations turn by the transform's rotation; scales multiply by its scale along each axis. Each is published new; every other attribute is shared with the input." }
 
-    override public class func registerPorts(context: Context) -> [(name: String, port: Port)]
+    override public class func registerPorts() -> [(name: String, port: Port)]
     {
-        super.registerPorts(context: context) + [
+        super.registerPorts() + [
             ("inputPoints", NodePort<Satin.Points>(name: "Points", kind: .Inlet, description: "The points to move")),
             ("inputTransform", PortType.Transform.makeFreshPort(name: "Transform", kind: .Inlet, description: "The transform applied to every point")),
             ("outputPoints", NodePort<Satin.Points>(name: "Points", kind: .Outlet, description: "The moved points")),

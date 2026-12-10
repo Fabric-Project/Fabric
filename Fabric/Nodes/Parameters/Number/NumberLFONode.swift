@@ -42,8 +42,8 @@ public class NumberLFONode : Node
     // live Period changes stay continuous (unlike time / period, which jumps).
     private var phase: Float = 0
 
-    override public class func registerPorts(context: Context) -> [(name: String, port: Port)] {
-        let ports = super.registerPorts(context: context)
+    override public class func registerPorts() -> [(name: String, port: Port)] {
+        let ports = super.registerPorts()
 
         return ports +
         [

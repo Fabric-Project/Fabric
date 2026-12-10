@@ -15,8 +15,8 @@ public class CircleGeometryNode : BaseGeometryNode
     public override class var name:String { "Circle Geometry" }
     public override class var nodeDescription: String { "Generates circle geometry" }
 
-    override public class func registerPorts(context: Context) -> [(name: String, port: Port)] {
-        let ports = super.registerPorts(context: context)
+    override public class func registerPorts() -> [(name: String, port: Port)] {
+        let ports = super.registerPorts()
         
         return  [
         ("inputSize",  ParameterPort(parameter:FloatParameter("Size", 1.0, .inputfield, "Radius of the circle in world units"))),

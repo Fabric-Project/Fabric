@@ -19,9 +19,9 @@ public final class StreamCompactNode: Node
     override public class var nodeTimeMode: Node.TimeMode { .None }
     override public class var nodeDescription: String { "Keeps the elements whose Keep is true, packed together in order, and drops the rest from every stream, on the GPU. To kill old particles, wire age through Stream Compare, Less Than a lifetime, into Keep. Unwired, Keep keeps everything. Choose the streams in Settings. Keep and every stream are read together: the longest sets the count, and a shorter one repeats its last element, so a one-element one applies to every element." }
 
-    override public class func registerPorts(context: Context) -> [(name: String, port: Port)]
+    override public class func registerPorts() -> [(name: String, port: Port)]
     {
-        super.registerPorts(context: context) + [
+        super.registerPorts() + [
             ("inputKeep", NodePort<GPUStream<Bool>>(name: "Keep", kind: .Inlet, description: "Whether to keep each element; a shorter Keep repeats its last element")),
         ]
     }

@@ -18,9 +18,9 @@ public class ArrayIndexValueNode: TypeAgnosticNode
 
     private static let dynamicPortNames: Set<String> = ["inputPort", "outputPort"]
 
-    override public class func registerPorts(context: Context) -> [(name: String, port: Port)]
+    override public class func registerPorts() -> [(name: String, port: Port)]
     {
-        super.registerPorts(context: context) + [
+        super.registerPorts() + [
             ("inputIndexParam", ParameterPort(parameter: IntParameter("Index", 0, .inputfield, "Array index to retrieve the value from"))),
         ]
     }

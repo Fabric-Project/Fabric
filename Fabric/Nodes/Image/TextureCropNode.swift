@@ -14,8 +14,8 @@ public class TextureCropNode: Node
     override public class var nodeTimeMode: Node.TimeMode { .None }
     override public class var nodeDescription: String { "Crops a rectangular region from a texture" }
 
-    override public class func registerPorts(context: Context) -> [(name: String, port: Port)] {
-        let ports = super.registerPorts(context: context)
+    override public class func registerPorts() -> [(name: String, port: Port)] {
+        let ports = super.registerPorts()
 
         return ports + [
             ("inputTexture", NodePort<FabricImage>(name: "Image", kind: .Inlet, description: "Source texture to crop")),

@@ -14,8 +14,8 @@ public class TubeGeometryNode : BaseGeometryNode
     public override class var name:String { "Tube Geometry" }
     public override class var nodeDescription: String { "Generates tube geometry" }
 
-    override public class func registerPorts(context: Context) -> [(name: String, port: Port)] {
-        let ports = super.registerPorts(context: context)
+    override public class func registerPorts() -> [(name: String, port: Port)] {
+        let ports = super.registerPorts()
         
         return  [
             ("inputRadius",  ParameterPort(parameter:FloatParameter("Radius", 0.25, .inputfield, "Radius of the tube in world units"))),

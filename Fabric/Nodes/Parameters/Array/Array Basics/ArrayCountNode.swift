@@ -18,9 +18,9 @@ public class ArrayCountNode: TypeAgnosticNode
 
     private static let dynamicPortNames: Set<String> = ["inputPort"]
 
-    override public class func registerPorts(context: Context) -> [(name: String, port: Port)]
+    override public class func registerPorts() -> [(name: String, port: Port)]
     {
-        super.registerPorts(context: context) + [
+        super.registerPorts() + [
             ("outputPort", NodePort<Int>(name: "Count", kind: .Outlet, description: "Number of elements in the array")),
         ]
     }

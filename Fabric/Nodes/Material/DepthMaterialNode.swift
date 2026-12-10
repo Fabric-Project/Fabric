@@ -16,8 +16,8 @@ public class DepthMaterialNode : BaseMaterialNode
     public override class var name:String {  "Depth Material" }
     override public class var nodeDescription: String { "Visualizes Geometry depth as seen by the active camera."}
 
-    override public class func registerPorts(context: Context) -> [(name: String, port: Port)] {
-        let ports = super.registerPorts(context: context)
+    override public class func registerPorts() -> [(name: String, port: Port)] {
+        let ports = super.registerPorts()
         
         return  [
                     ("inputNear", ParameterPort(parameter:FloatParameter("Near", 0.001, 0.0, 1000.0, .slider, "Near clipping distance for depth visualization")) ),

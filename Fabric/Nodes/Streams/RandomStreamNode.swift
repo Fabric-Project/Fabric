@@ -20,9 +20,9 @@ public final class RandomStreamNode: StrategyNode
 
     override public class var strategyOptions: [any NodeStrategyOption] { [PortType.Float, PortType.Vector2, PortType.Vector3, PortType.Vector4] }
 
-    override public class func registerPorts(context: Context) -> [(name: String, port: Port)]
+    override public class func registerPorts() -> [(name: String, port: Port)]
     {
-        super.registerPorts(context: context) + [
+        super.registerPorts() + [
             ("inputCount", ParameterPort(parameter: IntParameter("Count", 1_000, .inputfield, "How many elements"))),
             ("inputSeed", ParameterPort(parameter: IntParameter("Seed", 0, .inputfield, "Which random stream: the same seed gives the same one"))),
             ("inputEveryFrame", ParameterPort(parameter: BoolParameter("Every Frame", false, .button, "Makes a new stream each frame"))),

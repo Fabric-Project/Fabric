@@ -229,9 +229,9 @@ public class MathExpressionParametricGeometryNode: BaseGeometryNode
 
     // MARK: - Static Ports
 
-    override public class func registerPorts(context: Context) -> [(name: String, port: Port)]
+    override public class func registerPorts() -> [(name: String, port: Port)]
     {
-        let ports = super.registerPorts(context: context)
+        let ports = super.registerPorts()
         return [
             ("inputResolutionU", ParameterPort(parameter: IntParameter("Resolution U",  128,  .inputfield, "Mesh segments along the U direction"))),
             ("inputResolutionV", ParameterPort(parameter: IntParameter("Resolution V",  128,  .inputfield, "Mesh segments along the V direction"))),

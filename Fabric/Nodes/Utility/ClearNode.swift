@@ -15,9 +15,9 @@ public final class ClearNode: Node
     override public class var nodeTimeMode: Node.TimeMode { .None }
     override public class var nodeDescription: String { "Sets the initial render target clear color and optionally clears depth and stencil. Clear happens before scene rendering and does not participate in Render Order." }
 
-    override public class func registerPorts(context: Context) -> [(name: String, port: Port)]
+    override public class func registerPorts() -> [(name: String, port: Port)]
     {
-        let ports = super.registerPorts(context: context)
+        let ports = super.registerPorts()
 
         return ports + [
             ("inputClearColor", ParameterPort(parameter: Float4Parameter("Background Color Color", .zero, .colorpicker, "Color used for background clearing on the current color render target"))),

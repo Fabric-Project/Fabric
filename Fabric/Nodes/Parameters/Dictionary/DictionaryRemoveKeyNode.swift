@@ -12,9 +12,9 @@ public final class DictionaryRemoveKeyNode: DictionaryTypeAgnosticNode
     public override class var name: String { "Dictionary Remove Key" }
     override public class var nodeDescription: String { "Removes a string key from a dictionary. Choose value type in Settings." }
 
-    override public class func registerPorts(context: Context) -> [(name: String, port: Port)]
+    override public class func registerPorts() -> [(name: String, port: Port)]
     {
-        super.registerPorts(context: context) + [
+        super.registerPorts() + [
             ("inputKey", ParameterPort(parameter: StringParameter("Key", "", .inputfield, "Dictionary key to remove"))),
         ]
     }

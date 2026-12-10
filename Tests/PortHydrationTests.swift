@@ -887,9 +887,9 @@ private final class RecreatingPortNode: Node
 
     var value: NodePort<Float> { port(named: "value") }
 
-    override class func registerPorts(context: Context) -> [(name: String, port: Fabric.Port)]
+    override class func registerPorts() -> [(name: String, port: Fabric.Port)]
     {
-        super.registerPorts(context: context) + [
+        super.registerPorts() + [
             ("value", NodePort<Float>(name: "Value", kind: .Inlet)),
         ]
     }
@@ -918,9 +918,9 @@ private final class RenamedKeyPortNode: Node
 
     var input: NodePort<Float> { port(named: "input") }
 
-    override class func registerPorts(context: Context) -> [(name: String, port: Fabric.Port)]
+    override class func registerPorts() -> [(name: String, port: Fabric.Port)]
     {
-        super.registerPorts(context: context) + [
+        super.registerPorts() + [
             ("input", NodePort<Float>(name: "Input", kind: .Inlet)),
         ]
     }
@@ -938,9 +938,9 @@ private final class TransformParameterPortNode: Node
 
     var input: ParameterPort<simd_float4x4> { port(named: "inputTransform") }
 
-    override class func registerPorts(context: Context) -> [(name: String, port: Fabric.Port)]
+    override class func registerPorts() -> [(name: String, port: Fabric.Port)]
     {
-        super.registerPorts(context: context) + [
+        super.registerPorts() + [
             ("inputTransform", ParameterPort(parameter: Float4x4Parameter("Transform", matrix_identity_float4x4, .inputfield, "Transform"))),
             ("outputTransform", NodePort<simd_float4x4>(name: "Transform", kind: .Outlet)),
         ]

@@ -23,9 +23,9 @@ public final class StreamFeedbackNode: StrategyNode
 
     override public class var strategyOptions: [any NodeStrategyOption] { PortType.streamElementTypes }
 
-    override public class func registerPorts(context: Context) -> [(name: String, port: Port)]
+    override public class func registerPorts() -> [(name: String, port: Port)]
     {
-        super.registerPorts(context: context) + [
+        super.registerPorts() + [
             ("inputReset", ParameterPort(parameter: BoolParameter("Reset", false, .button, "Sends Initial instead of last frame's Stream"))),
         ]
     }

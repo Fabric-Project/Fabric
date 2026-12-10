@@ -13,8 +13,8 @@ public class CycloramaGeometryNode: BaseGeometryNode
     public override class var name: String { "Cyclorama Geometry" }
     public override class var nodeDescription: String { "Generates a cyclorama — a seamless sweep geometry with a flat floor, curved transition, and vertical back wall, like a photography studio infinity cove." }
 
-    override public class func registerPorts(context: Context) -> [(name: String, port: Port)] {
-        let ports = super.registerPorts(context: context)
+    override public class func registerPorts() -> [(name: String, port: Port)] {
+        let ports = super.registerPorts()
 
         return [
             ("inputWidth",             ParameterPort(parameter: FloatParameter("Width",           4.0, .inputfield, "Width of the cyclorama along the X axis in world units"))),

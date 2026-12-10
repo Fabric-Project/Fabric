@@ -111,8 +111,8 @@ public class PerspectiveQuadGeometryNode : BaseGeometryNode
     public override class var name: String { "Perspective Quad Geometry" }
     public override class var nodeDescription: String { "Generates a quad with perspective-correct corner placement" }
 
-    override public class func registerPorts(context: Context) -> [(name: String, port: Port)] {
-        let ports = super.registerPorts(context: context)
+    override public class func registerPorts() -> [(name: String, port: Port)] {
+        let ports = super.registerPorts()
 
         return [
             ("inputTopLeft",     ParameterPort(parameter: Float2Parameter("Top Left",     simd_float2(-0.5,  0.5), .inputfield, "Top-left corner position"))),

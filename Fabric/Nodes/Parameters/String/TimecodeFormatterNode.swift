@@ -15,8 +15,8 @@ public class TimecodeFormatterNode: Node {
     override public class var nodeDescription: String { "Convert a time value in seconds to a timecode formatted String" }
 
     // Ports
-    override public class func registerPorts(context: Context) -> [(name: String, port: Port)] {
-        let ports = super.registerPorts(context: context)
+    override public class func registerPorts() -> [(name: String, port: Port)] {
+        let ports = super.registerPorts()
 
         return ports + [
             ("inputTime", ParameterPort(parameter: FloatParameter("Seconds", 0.0, .inputfield, "Time value in seconds"))),

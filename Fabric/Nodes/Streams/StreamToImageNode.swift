@@ -20,9 +20,9 @@ public final class StreamToImageNode: StrategyNode
 
     override public class var strategyOptions: [any NodeStrategyOption] { [PortType.Float, PortType.Vector2, PortType.Vector3, PortType.Vector4] }
 
-    override public class func registerPorts(context: Context) -> [(name: String, port: Port)]
+    override public class func registerPorts() -> [(name: String, port: Port)]
     {
-        super.registerPorts(context: context) + [
+        super.registerPorts() + [
             ("inputWidth", ParameterPort(parameter: IntParameter("Width", 256, 1, 8192, .inputfield, "Image width in pixels"))),
             ("inputHeight", ParameterPort(parameter: IntParameter("Height", 256, 1, 8192, .inputfield, "Image height in pixels"))),
             ("outputImage", NodePort<FabricImage>(name: "Image", kind: .Outlet, description: "Stream's elements as pixels, in rows from the top left")),

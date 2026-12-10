@@ -18,9 +18,9 @@ public class ArraySplitAtIndexNode: TypeAgnosticNode
 
     private static let dynamicPortNames: Set<String> = ["inputPort", "outputBefore", "outputFrom"]
 
-    override public class func registerPorts(context: Context) -> [(name: String, port: Port)]
+    override public class func registerPorts() -> [(name: String, port: Port)]
     {
-        super.registerPorts(context: context) + [
+        super.registerPorts() + [
             ("inputIndex", ParameterPort(parameter: IntParameter("Index", 0, .inputfield, "Split position; elements before this index go to Before, elements from this index onward go to From"))),
         ]
     }

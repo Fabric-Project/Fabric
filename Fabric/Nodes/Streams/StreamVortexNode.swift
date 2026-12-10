@@ -18,9 +18,9 @@ public final class StreamVortexNode: Node
     override public class var nodeTimeMode: Node.TimeMode { .None }
     override public class var nodeDescription: String { "A force around the line through Center along Axis for each position on the GPU, Strength long, turning counterclockwise looking down Axis; negative turns the other way. Pull draws positions toward the axis. With a Radius it fades to nothing at that distance; 0 reaches everywhere. Add it to particles' velocities." }
 
-    override public class func registerPorts(context: Context) -> [(name: String, port: Port)]
+    override public class func registerPorts() -> [(name: String, port: Port)]
     {
-        super.registerPorts(context: context) + [
+        super.registerPorts() + [
             ("inputPositions", NodePort<GPUStream<simd_float3>>(name: "Positions", kind: .Inlet, description: "Where to compute the force")),
             ("inputCenter", ParameterPort(parameter: Float3Parameter("Center", .zero, .inputfield, "A point on the axis"))),
             ("inputAxis", ParameterPort(parameter: Float3Parameter("Axis", simd_float3(0, 1, 0), .inputfield, "The direction the vortex turns around"))),

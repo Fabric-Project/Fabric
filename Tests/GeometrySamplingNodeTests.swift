@@ -18,9 +18,9 @@ struct GeometrySamplingNodeTests
         override class var nodeExecutionMode: Node.ExecutionMode { .Consumer }
         override class var nodeTimeMode: Node.TimeMode { .None }
         override class var nodeDescription: String { "Pulls values for tests" }
-        override class func registerPorts(context: Context) -> [(name: String, port: Fabric.Port)]
+        override class func registerPorts() -> [(name: String, port: Fabric.Port)]
         {
-            super.registerPorts(context: context) + (0..<4).map { ("input\($0)", NodePort<PortValue>(name: "Value \($0)", kind: .Inlet)) }
+            super.registerPorts() + (0..<4).map { ("input\($0)", NodePort<PortValue>(name: "Value \($0)", kind: .Inlet)) }
         }
         func input(_ index: Int) -> NodePort<PortValue> { port(named: "input\(index)") }
         override func execute(renderer: GraphRenderer, executionInfo: GraphExecutionInfo,

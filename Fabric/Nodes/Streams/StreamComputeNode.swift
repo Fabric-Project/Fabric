@@ -19,9 +19,9 @@ public final class StreamComputeNode: Node
     override public class var nodeTimeMode: Node.TimeMode { .TimeBase }
     override public class var nodeDescription: String { "Writes streams on the GPU with a Metal function you write: streamCompute fills one element of each output from its index, the streams it reads, the time and Parameters. Set the inputs, outputs and count in Settings." }
 
-    override public class func registerPorts(context: Context) -> [(name: String, port: Port)]
+    override public class func registerPorts() -> [(name: String, port: Port)]
     {
-        super.registerPorts(context: context) + [
+        super.registerPorts() + [
             ("inputCount", ParameterPort(parameter: IntParameter("Count", 1_000, .inputfield, "How many elements to write, unless Settings count an input"))),
             ("inputParameters", ParameterPort(parameter: Float4Parameter("Parameters", .zero, .inputfield, "Four values the function reads as uniforms.parameters"))),
             ("inputEveryFrame", ParameterPort(parameter: BoolParameter("Every Frame", true, .button, "Runs every frame, for a function that reads the time; otherwise only when an input changes"))),

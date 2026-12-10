@@ -20,9 +20,9 @@ public final class ImageDimensions: Node
         "Returns an image's width and height in pixels."
     }
 
-    override public class func registerPorts(context: Context) -> [(name: String, port: Port)]
+    override public class func registerPorts() -> [(name: String, port: Port)]
     {
-        super.registerPorts(context: context) + [
+        super.registerPorts() + [
             (
                 "inputImage",
                 NodePort<FabricImage>(

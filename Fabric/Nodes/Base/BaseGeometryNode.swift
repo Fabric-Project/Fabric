@@ -24,8 +24,8 @@ open class BaseGeometryNode : Node
     override open class var nodeTimeMode: Node.TimeMode { .None }
     override open class var nodeDescription: String { "Provides \(Self.name)"}
 
-    override open class func registerPorts(context: Context) -> [(name: String, port: Port)] {
-        let ports = super.registerPorts(context: context)
+    override open class func registerPorts() -> [(name: String, port: Port)] {
+        let ports = super.registerPorts()
         
         return ports +
         [

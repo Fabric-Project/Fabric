@@ -21,9 +21,9 @@ public final class StreamGatherNode: StrategyNode
 
     override public class var strategyOptions: [any NodeStrategyOption] { PortType.streamElementTypes }
 
-    override public class func registerPorts(context: Context) -> [(name: String, port: Port)]
+    override public class func registerPorts() -> [(name: String, port: Port)]
     {
-        super.registerPorts(context: context) + [
+        super.registerPorts() + [
             ("inputIndices", NodePort<GPUStream<Int>>(name: "Indices", kind: .Inlet, description: "The place in Values each element comes from")),
         ]
     }

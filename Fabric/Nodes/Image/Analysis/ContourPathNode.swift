@@ -21,8 +21,8 @@ public final class ContourPathNode: Node, NodeExecutionPolicy {
     static let kMaxSegments: Int = 5_000_000
     
     // MARK: - Ports (Registry)
-    override public class func registerPorts(context: Context) -> [(name: String, port: Port)] {
-        let ports = super.registerPorts(context: context)
+    override public class func registerPorts() -> [(name: String, port: Port)] {
+        let ports = super.registerPorts()
 
         return ports + [
             // Inputs

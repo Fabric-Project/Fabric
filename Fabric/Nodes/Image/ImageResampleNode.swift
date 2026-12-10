@@ -47,9 +47,9 @@ public final class ImageResampleNode: Node
         "Resizes an image using nearest, bilinear, bicubic, Lanczos, or area filtering."
     }
 
-    override public class func registerPorts(context: Context) -> [(name: String, port: Port)]
+    override public class func registerPorts() -> [(name: String, port: Port)]
     {
-        super.registerPorts(context: context) + [
+        super.registerPorts() + [
             (
                 "inputImage",
                 NodePort<FabricImage>(

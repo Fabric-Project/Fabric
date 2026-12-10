@@ -23,8 +23,8 @@ public class SyphonClientNode : Node
     override public class var nodeDescription: String { "Connect to a Syphon Server, providing an stream of output Images"}
 
     // Ports
-    override public class func registerPorts(context: Context) -> [(name: String, port: Port)] {
-        let ports = super.registerPorts(context: context)
+    override public class func registerPorts() -> [(name: String, port: Port)] {
+        let ports = super.registerPorts()
 
         return ports +
         [

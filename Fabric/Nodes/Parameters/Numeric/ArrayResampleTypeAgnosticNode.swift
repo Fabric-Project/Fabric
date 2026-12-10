@@ -15,9 +15,9 @@ public final class ArrayResampleTypeAgnosticNode: NumericTypeAgnosticNode
     override public class var nodeDescription: String { "Resamples a numeric array to a new count using type-appropriate interpolation." }
     public override class var supportedPortTypes: [PortType] { interpolatableArrayTypes }
 
-    override public class func registerPorts(context: Context) -> [(name: String, port: Port)]
+    override public class func registerPorts() -> [(name: String, port: Port)]
     {
-        super.registerPorts(context: context) + [
+        super.registerPorts() + [
             ("inputCount", ParameterPort(parameter: IntParameter("Count", 6, 0, StreamElementCount.fieldMaximum, .inputfield, "Desired output element count")))
         ]
     }

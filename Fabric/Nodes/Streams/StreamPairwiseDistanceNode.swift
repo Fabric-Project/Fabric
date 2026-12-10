@@ -24,9 +24,9 @@ public final class StreamPairwiseDistanceNode: StrategyNode
 
     override public class var strategyOptions: [any NodeStrategyOption] { [PortType.Float, PortType.Vector2, PortType.Vector3, PortType.Vector4] }
 
-    override public class func registerPorts(context: Context) -> [(name: String, port: Port)]
+    override public class func registerPorts() -> [(name: String, port: Port)]
     {
-        super.registerPorts(context: context) + [
+        super.registerPorts() + [
             ("inputMetric", metricParameter("How to measure the distance")),
             ("outputDistances", NodePort<GPUStream<Float>>(name: "Distances", kind: .Outlet, description: "One distance per element")),
         ]

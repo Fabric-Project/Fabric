@@ -16,9 +16,9 @@ struct TransformStreamTests
         override class var nodeExecutionMode: Node.ExecutionMode { .Consumer }
         override class var nodeTimeMode: Node.TimeMode { .None }
         override class var nodeDescription: String { "Pulls values for tests" }
-        override class func registerPorts(context: Context) -> [(name: String, port: Fabric.Port)]
+        override class func registerPorts() -> [(name: String, port: Fabric.Port)]
         {
-            super.registerPorts(context: context) + [("input", NodePort<PortValue>(name: "Value", kind: .Inlet))]
+            super.registerPorts() + [("input", NodePort<PortValue>(name: "Value", kind: .Inlet))]
         }
         var input: NodePort<PortValue> { port(named: "input") }
     }

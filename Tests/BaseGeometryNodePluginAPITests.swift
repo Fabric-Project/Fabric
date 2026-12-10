@@ -8,7 +8,7 @@ private final class PluginGeometryNode: BaseGeometryNode
     override class var name: String { "Plugin Geometry" }
     override class var nodeTimeMode: Node.TimeMode { .TimeBase }
 
-    override class func registerPorts(context: Context) -> [(name: String, port: Fabric.Port)]
+    override class func registerPorts() -> [(name: String, port: Fabric.Port)]
     {
         [
             (
@@ -22,7 +22,7 @@ private final class PluginGeometryNode: BaseGeometryNode
                     )
                 )
             ),
-        ] + super.registerPorts(context: context)
+        ] + super.registerPorts()
     }
 
     override var geometry: Geometry { triangleGeometry }

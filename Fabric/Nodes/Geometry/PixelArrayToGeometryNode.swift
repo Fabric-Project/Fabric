@@ -23,10 +23,10 @@ public class PixelArrayToGeometryNode : BaseGeometryNode
     public override class var name:String { "Geometry from Arrays" }
     public override class var nodeDescription: String { "Builds a point geometry from per-vertex Positions, Orientations and UVs — the inverse of Geometry to Transforms. Orientation and UV are optional: normals default to +Z and UVs to a planar projection of the points." }
 
-    override public class func registerPorts(context: Context) -> [(name: String, port: Port)] {
+    override public class func registerPorts() -> [(name: String, port: Port)] {
         // Drop the base's Triangle-defaulted Primitive port; this node emits a
         // point cloud, so Point is the sensible default.
-        let ports = super.registerPorts(context: context).filter { $0.name != "inputPrimitiveType" }
+        let ports = super.registerPorts().filter { $0.name != "inputPrimitiveType" }
 
         return [
             ("inputPositions", NodePort<ContiguousArray<simd_float3>>(name: "Positions", kind: .Inlet, description: "Per-vertex position (XYZ). One vertex per element.")),

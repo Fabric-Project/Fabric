@@ -15,8 +15,8 @@ public class RoundRectGeometryNode : BaseGeometryNode
     public override class var name:String { "Round Rect Geometry" }
     public override class var nodeDescription: String { "Generates rounded rectangle geometry" }
 
-    override public class func registerPorts(context: Context) -> [(name: String, port: Port)] {
-        let ports = super.registerPorts(context: context)
+    override public class func registerPorts() -> [(name: String, port: Port)] {
+        let ports = super.registerPorts()
         
         return  [
         ("inputWidth", ParameterPort(parameter:FloatParameter("Width", 1.0, .inputfield, "Width of the rectangle in world units"))),

@@ -16,8 +16,8 @@ public class ArrayResampleNode<Value: PortValueRepresentable & Lerpable>: Node
     override public class var nodeTimeMode: Node.TimeMode { .None }
     override public class var nodeDescription: String { "Changes a \(Value.portType.rawValue) array's element count via index-domain linear interpolation. Handles both decimation (reducing count) and upsampling (increasing count) with the same code path." }
 
-    override public class func registerPorts(context: Context) -> [(name: String, port: Port)] {
-        let ports = super.registerPorts(context: context)
+    override public class func registerPorts() -> [(name: String, port: Port)] {
+        let ports = super.registerPorts()
 
         return ports +
         [

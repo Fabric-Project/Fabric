@@ -23,9 +23,9 @@ final class IterationPointsNode: Node
 
     var outputPoints: NodePort<Satin.Points> { port(named: "outputPoints") }
 
-    override class func registerPorts(context: Context) -> [(name: String, port: Fabric.Port)]
+    override class func registerPorts() -> [(name: String, port: Fabric.Port)]
     {
-        super.registerPorts(context: context) + [
+        super.registerPorts() + [
             ("outputPoints", NodePort<Satin.Points>(name: "Points", kind: .Outlet)),
         ]
     }
@@ -64,9 +64,9 @@ final class IndexStreamTestNode: Node
 
     var outputIndices: NodePort<GPUStream<Int>> { port(named: "outputIndices") }
 
-    override class func registerPorts(context: Context) -> [(name: String, port: Fabric.Port)]
+    override class func registerPorts() -> [(name: String, port: Fabric.Port)]
     {
-        super.registerPorts(context: context) + [
+        super.registerPorts() + [
             ("outputIndices", NodePort<GPUStream<Int>>(name: "Indices", kind: .Outlet)),
         ]
     }

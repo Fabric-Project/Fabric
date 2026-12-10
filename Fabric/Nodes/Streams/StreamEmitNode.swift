@@ -21,9 +21,9 @@ public final class StreamEmitNode: Node
     override public class var nodeTimeMode: Node.TimeMode { .None }
     override public class var nodeDescription: String { "Appends the New streams after the current ones on the GPU, up to Maximum Count; past it, the newest are dropped. Wire Stream Feedback's particles into the streams and new ones into New, for a particle emitter. Choose the streams in Settings. The current streams are read together, and so are the new ones: the longest sets the count, and a shorter one repeats its last element, so a one-element one applies to every element." }
 
-    override public class func registerPorts(context: Context) -> [(name: String, port: Port)]
+    override public class func registerPorts() -> [(name: String, port: Port)]
     {
-        super.registerPorts(context: context) + [
+        super.registerPorts() + [
             ("inputMaximum", ParameterPort(parameter: IntParameter("Maximum Count", 100_000, .inputfield, "The most elements the streams hold; new ones past it are dropped"))),
         ]
     }

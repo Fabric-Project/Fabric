@@ -16,8 +16,8 @@ public class ExtrudedTextGeometryNode : BaseGeometryNode
     public override class var nodeDescription: String { "Generates extruded 3D text geometry" }
 
     // Ports
-    override public class func registerPorts(context: Context) -> [(name: String, port: Port)] {
-        let ports = super.registerPorts(context: context)
+    override public class func registerPorts() -> [(name: String, port: Port)] {
+        let ports = super.registerPorts()
         
         return  [
         ("inputText", ParameterPort(parameter:StringParameter("Text", "Testing", .inputfield, "The text string to render as 3D extruded geometry"))),

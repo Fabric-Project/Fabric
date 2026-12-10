@@ -16,8 +16,8 @@ public class ArrayRangeInterpolationNode<Value: PortValueRepresentable & Lerpabl
     override public class var nodeTimeMode: Node.TimeMode { .None }
     override public class var nodeDescription: String { "Generates a \(Value.portType.rawValue) array of Count elements interpolated from From to To using the selected easing function." }
 
-    override public class func registerPorts(context: Context) -> [(name: String, port: Port)] {
-        let ports = super.registerPorts(context: context)
+    override public class func registerPorts() -> [(name: String, port: Port)] {
+        let ports = super.registerPorts()
 
         return ports +
         [

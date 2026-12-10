@@ -21,9 +21,9 @@ public final class PointsFromImageNode: BaseGPUPointsNode
     override public class var nodeTimeMode: Node.TimeMode { .None }
     override public class var nodeDescription: String { "Makes one point per pixel, or every Step pixels, on the GPU. Points lie across the image's aspect, 2 high, take its colors, and move toward the camera by brightness, from 0 to 1, times Depth." }
 
-    override public class func registerPorts(context: Context) -> [(name: String, port: Port)]
+    override public class func registerPorts() -> [(name: String, port: Port)]
     {
-        super.registerPorts(context: context) + [
+        super.registerPorts() + [
             ("inputImage", NodePort<FabricImage>(name: "Image", kind: .Inlet, description: "The image to sample")),
             ("inputStep", ParameterPort(parameter: ImageSamplingStep.parameter(defaultValue: 4, description: "Pixels between points, across and down"))),
             ("inputDepth", ParameterPort(parameter: FloatParameter("Depth", 0, .inputfield, "How far brightness moves each point toward the camera"))),

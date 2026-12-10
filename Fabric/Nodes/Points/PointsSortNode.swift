@@ -25,9 +25,9 @@ public final class PointsSortNode: Node
     static let backToFront = "Back to Front"
     static let frontToBack = "Front to Back"
 
-    override public class func registerPorts(context: Context) -> [(name: String, port: Port)]
+    override public class func registerPorts() -> [(name: String, port: Port)]
     {
-        super.registerPorts(context: context) + [
+        super.registerPorts() + [
             ("inputPoints", NodePort<Satin.Points>(name: "Points", kind: .Inlet, description: "The points to sort")),
             ("inputCameraPosition", ParameterPort(parameter: Float3Parameter("Camera Position", simd_float3(0, 0, 5), .inputfield, "The camera's position, in the points' space"))),
             ("inputCameraOrientation", ParameterPort(parameter: Float4Parameter("Camera Orientation", simd_float4(0, 0, 0, 1), .inputfield, "The camera's rotation as a quaternion x, y, z, w, in the points' space. View Depth only"))),

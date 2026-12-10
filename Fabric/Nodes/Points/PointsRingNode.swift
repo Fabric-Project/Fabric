@@ -19,9 +19,9 @@ public final class PointsRingNode: Node
     override public class var nodeTimeMode: Node.TimeMode { .None }
     override public class var nodeDescription: String { "Makes Count points around a ring or arc of Radius, as one stroke, for Points to Line Geometry or Points to Sweep Geometry to follow. Closed spaces the points evenly and repeats the first at the end, which those nodes read as a closed loop. Open puts the first and last points at the arc's ends. Up Orientation turns the ring, in local XY with 0° along +X, into place; every point's normal is local +Z. Unturned, its X and Y make a sweep's profile. Built on the CPU when an input changes. Ring Points gives the same positions as an array." }
 
-    override public class func registerPorts(context: Context) -> [(name: String, port: Port)]
+    override public class func registerPorts() -> [(name: String, port: Port)]
     {
-        super.registerPorts(context: context) + [
+        super.registerPorts() + [
             ("inputCount", ParameterPort(parameter: IntParameter("Count", 32, 0, StreamElementCount.fieldMaximum, .inputfield, "Number of points around the ring, not counting a closed ring's repeated first point"))),
             ("inputRadius", ParameterPort(parameter: FloatParameter("Radius", 1.0, 0.0, 1000.0, .inputfield, "Distance from the ring's centre"))),
             ("inputArcDegrees", ParameterPort(parameter: FloatParameter("Arc (degrees)", 360.0, 0.0, 360.0, .inputfield, "Angle the points span. 360 gives a full ring."))),

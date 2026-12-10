@@ -18,9 +18,9 @@ public final class StreamAttractorNode: Node
     override public class var nodeTimeMode: Node.TimeMode { .None }
     override public class var nodeDescription: String { "A force toward Center for each position on the GPU, Strength long; a negative Strength repels. With a Radius it fades to nothing at that distance; 0 reaches everywhere. Add it to particles' velocities." }
 
-    override public class func registerPorts(context: Context) -> [(name: String, port: Port)]
+    override public class func registerPorts() -> [(name: String, port: Port)]
     {
-        super.registerPorts(context: context) + [
+        super.registerPorts() + [
             ("inputPositions", NodePort<GPUStream<simd_float3>>(name: "Positions", kind: .Inlet, description: "Where to compute the force")),
             ("inputCenter", ParameterPort(parameter: Float3Parameter("Center", .zero, .inputfield, "The point that attracts"))),
             ("inputStrength", ParameterPort(parameter: FloatParameter("Strength", 1, .inputfield, "How strong the pull is; negative pushes away"))),

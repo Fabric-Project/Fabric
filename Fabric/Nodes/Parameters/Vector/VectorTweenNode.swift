@@ -19,8 +19,8 @@ public class VectorTweenNode<Value> : Node where Value: PortValueRepresentable &
     override public class var nodeTimeMode: Node.TimeMode { .TimeBase }
     override public class var nodeDescription: String { "Tween toward a target \(Value.portType.rawValue) over a duration using linear interpolation and an easing curve" }
 
-    override public class func registerPorts(context: Context) -> [(name: String, port: Port)] {
-        let ports = super.registerPorts(context: context)
+    override public class func registerPorts() -> [(name: String, port: Port)] {
+        let ports = super.registerPorts()
 
         return ports +
         [

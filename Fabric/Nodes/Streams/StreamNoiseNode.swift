@@ -24,9 +24,9 @@ public final class StreamNoiseNode: StrategyNode
     override public class var strategyOptions: [any NodeStrategyOption] { [PortType.Float, PortType.Vector2, PortType.Vector3, PortType.Vector4] }
     override public class var defaultStrategy: (any NodeStrategyOption)? { PortType.Vector3 }
 
-    override public class func registerPorts(context: Context) -> [(name: String, port: Port)]
+    override public class func registerPorts() -> [(name: String, port: Port)]
     {
-        super.registerPorts(context: context) + [
+        super.registerPorts() + [
             ("inputFrequency", ParameterPort(parameter: FloatParameter("Frequency", 1, .inputfield, "How many features per unit: higher is finer"))),
             ("inputAmplitude", ParameterPort(parameter: FloatParameter("Amplitude", 1, .inputfield, "How strong the field is"))),
             ("inputTime", ParameterPort(parameter: FloatParameter("Time", 0, .inputfield, "Where in the field's motion to sample: the same Time gives the same field"))),

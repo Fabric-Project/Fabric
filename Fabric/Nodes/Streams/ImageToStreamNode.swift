@@ -19,9 +19,9 @@ public final class ImageToStreamNode: Node
     override public class var nodeTimeMode: Node.TimeMode { .None }
     override public class var nodeDescription: String { "Samples an image every Step pixels on the GPU into streams: its colors, and each sample's texture coordinate, in rows from the top left. Count is how many samples there are." }
 
-    override public class func registerPorts(context: Context) -> [(name: String, port: Port)]
+    override public class func registerPorts() -> [(name: String, port: Port)]
     {
-        super.registerPorts(context: context) + [
+        super.registerPorts() + [
             ("inputImage", NodePort<FabricImage>(name: "Image", kind: .Inlet, description: "The image to sample")),
             ("inputStep", ParameterPort(parameter: ImageSamplingStep.parameter(defaultValue: 1, description: "Pixels between samples, across and down"))),
             ("outputColors", NodePort<GPUStream<simd_float4>>(name: "Colors", kind: .Outlet, description: "One color per sample")),

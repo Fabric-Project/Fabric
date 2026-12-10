@@ -30,12 +30,12 @@ public class OrthographicCameraNode : ObjectNode<OrthographicCamera>
     public static let defaultOrientation = simd_float4(0, 0, 0, 1)
 
     // Ports
-    override public class func registerPorts(context: Context) -> [(name: String, port: Port)] {
+    override public class func registerPorts() -> [(name: String, port: Port)] {
         // Position, scale and orientation carry the camera's own defaults and
         // wording: an object's position default would put the camera on its
         // subject, and its scale and orientation describe an object in a
         // scene rather than the view of one.
-        let ports = super.registerPorts(context: context).filter { !["inputPosition", "inputScale", "inputOrientation"].contains($0.name) }
+        let ports = super.registerPorts().filter { !["inputPosition", "inputScale", "inputOrientation"].contains($0.name) }
 
         return  [
                     ("inputOrientation", ParameterPort(parameter:Float4Parameter("Orientation", defaultOrientation, .inputfield, "Which way the camera faces, as a quaternion (X, Y, Z, W). Identity looks along -Z")) ),

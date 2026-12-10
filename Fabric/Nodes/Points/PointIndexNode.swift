@@ -19,9 +19,9 @@ public final class PointIndexNode: Node
     override public class var nodeTimeMode: Node.TimeMode { .None }
     override public class var nodeDescription: String { "Each point's index as a stream, one element per point: Index counts 0, 1, 2… as Ints, the same as Stream Index gives, and Fraction runs from 0 at the first point to 1 at the last. Feed them to Stream Math, Stream Noise or Points Set Attribute, to color or size points by where they are in order." }
 
-    override public class func registerPorts(context: Context) -> [(name: String, port: Port)]
+    override public class func registerPorts() -> [(name: String, port: Port)]
     {
-        super.registerPorts(context: context) + [
+        super.registerPorts() + [
             ("inputPoints", NodePort<Satin.Points>(name: "Points", kind: .Inlet, description: "The points to number")),
             ("outputIndex", NodePort<GPUStream<Int>>(name: "Index", kind: .Outlet, description: "Each point's index: 0, 1, 2…")),
             ("outputFraction", NodePort<GPUStream<Float>>(name: "Fraction", kind: .Outlet, description: "Each point's place from 0 at the first to 1 at the last")),

@@ -18,8 +18,8 @@ class ImageMeshNode: BaseRenderableNode<Mesh>
     override public class var nodeTimeMode: Node.TimeMode { .None }
     override public class var nodeDescription: String { "Renders an image on a plane with automatic aspect-ratio sizing" }
 
-    override public class func registerPorts(context: Context) -> [(name: String, port: Port)] {
-        let ports = super.registerPorts(context: context)
+    override public class func registerPorts() -> [(name: String, port: Port)] {
+        let ports = super.registerPorts()
 
         let visible = ports.filter { $0.name == "inputVisible" }
         let rest = ports.filter { $0.name != "inputVisible" }

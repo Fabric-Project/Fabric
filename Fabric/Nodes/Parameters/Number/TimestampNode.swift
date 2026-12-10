@@ -15,8 +15,8 @@ public class TimestampNode: Node {
     override public class var nodeDescription: String { "Wall-clock time as a Unix timestamp" }
 
     // Ports
-    override public class func registerPorts(context: Context) -> [(name: String, port: Port)] {
-        let ports = super.registerPorts(context: context)
+    override public class func registerPorts() -> [(name: String, port: Port)] {
+        let ports = super.registerPorts()
 
         return ports + [
             ("outputSeconds", NodePort<Int>(name: "Seconds", kind: .Outlet, description: "Unix timestamp whole seconds since 1970-01-01")),

@@ -21,8 +21,8 @@ public class FacePoseAnalysisNode: Node
     override public class var nodeDescription: String { "Detect Face Poses in an Image and outputs in Units" }
 
     // Ports
-    override public class func registerPorts(context: Context) -> [(name: String, port: Port)] {
-        let ports = super.registerPorts(context: context)
+    override public class func registerPorts() -> [(name: String, port: Port)] {
+        let ports = super.registerPorts()
         
         return ports +
         [

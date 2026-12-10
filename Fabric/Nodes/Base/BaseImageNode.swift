@@ -53,8 +53,8 @@ open class BaseImageNode: Node, NodeFileLoadingProtocol
     }
 
     // Ports
-    override public class func registerPorts(context: Context) -> [(name: String, port: Port)] {
-        let ports = super.registerPorts(context: context)
+    override public class func registerPorts() -> [(name: String, port: Port)] {
+        let ports = super.registerPorts()
 
         return ports + [
             ("outputImage0", NodePort<FabricImage>(name: "Image", kind: .Outlet, description: "Output image")),
@@ -489,7 +489,7 @@ open class BaseImageNode: Node, NodeFileLoadingProtocol
     private var materialSyncedLabelsInitialized: Bool = false
 
     private func offLimitsLabels() -> Set<String> {
-        let declared = Self.registerPorts(context: self.context).compactMap { $0.port.parameter?.label }
+        let declared = Self.registerPorts().compactMap { $0.port.parameter?.label }
         let baseManaged = Self.generatorResolutionPorts.map { $0.label }
         return Set(declared).union(baseManaged)
     }

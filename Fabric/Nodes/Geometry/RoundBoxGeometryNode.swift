@@ -16,8 +16,8 @@ public class RoundBoxGeometryNode : BaseGeometryNode
     public override class var nodeDescription: String { "Generates rounded box geometry" }
 
 
-    override public class func registerPorts(context: Context) -> [(name: String, port: Port)] {
-        let ports = super.registerPorts(context: context)
+    override public class func registerPorts() -> [(name: String, port: Port)] {
+        let ports = super.registerPorts()
         
         return  [
         ("inputSize", ParameterPort(parameter:Float3Parameter("Size", .zero, .inputfield, "Dimensions of the box (width, height, depth) in world units"))),

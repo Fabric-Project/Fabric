@@ -14,8 +14,8 @@ public class IcoSphereGeometryNode : BaseGeometryNode
     public override class var name:String { "IcoSphere Geometry" }
     public override class var nodeDescription: String { "Generates icosphere geometry" }
 
-    override public class func registerPorts(context: Context) -> [(name: String, port: Port)] {
-        let ports = super.registerPorts(context: context)
+    override public class func registerPorts() -> [(name: String, port: Port)] {
+        let ports = super.registerPorts()
         
         return  [
         ("inputRadius",  ParameterPort(parameter:FloatParameter("Radius", 1.0, .inputfield, "Radius of the icosphere in world units"))),

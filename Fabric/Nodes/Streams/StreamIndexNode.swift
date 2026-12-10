@@ -22,9 +22,9 @@ public final class StreamIndexNode: StrategyNode
 
     override public class var strategyOptions: [any NodeStrategyOption] { PortType.streamElementTypes }
 
-    override public class func registerPorts(context: Context) -> [(name: String, port: Port)]
+    override public class func registerPorts() -> [(name: String, port: Port)]
     {
-        super.registerPorts(context: context) + [
+        super.registerPorts() + [
             ("outputIndex", NodePort<GPUStream<Int>>(name: "Index", kind: .Outlet, description: "Each element's index, with the stream's count")),
             ("outputFraction", NodePort<GPUStream<Float>>(name: "Fraction", kind: .Outlet, description: "Each element's place from 0 at the first to 1 at the last")),
         ]

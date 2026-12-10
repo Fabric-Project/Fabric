@@ -19,9 +19,9 @@ public final class DecomposePointsNode: Node
     override public class var nodeTimeMode: Node.TimeMode { .None }
     override public class var nodeDescription: String { "Splits points into streams without copying them: positions, and the normals, colors, sizes, texture coordinates, scales, rotations, stroke starts and custom attributes its settings add. An attribute the points don't carry outputs nothing. Spherical harmonics can't be a stream, so they stay with the points. Inverse of Points Compose." }
 
-    override public class func registerPorts(context: Context) -> [(name: String, port: Port)]
+    override public class func registerPorts() -> [(name: String, port: Port)]
     {
-        super.registerPorts(context: context) + [
+        super.registerPorts() + [
             ("inputPoints", NodePort<Satin.Points>(name: "Points", kind: .Inlet, description: "The points to split")),
             ("outputPositions", NodePort<GPUStream<simd_float3>>(name: "Positions", kind: .Outlet, description: "One position per point")),
         ]

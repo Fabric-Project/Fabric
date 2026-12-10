@@ -19,8 +19,8 @@ public class PointLightNode : BaseLightNode<PointLight>
     override public class var nodeTimeMode: Node.TimeMode { .None }
     override public class var nodeDescription: String { "Adds a Point Light to the scene."}
 
-    override public class func registerPorts(context: Context) -> [(name: String, port: Port)] {
-        let ports = super.registerPorts(context: context)
+    override public class func registerPorts() -> [(name: String, port: Port)] {
+        let ports = super.registerPorts()
         
         return  [
             ("inputLookAt", ParameterPort(parameter:Float3Parameter("Look At", simd_float3(repeating:0), .inputfield, "Target position the light points toward")) ),

@@ -118,9 +118,9 @@ open class StreamOperandNode: StrategyNode
 
     // MARK: Init and settings
 
-    override open class func registerPorts(context: Context) -> [(name: String, port: Port)]
+    override open class func registerPorts() -> [(name: String, port: Port)]
     {
-        var ports = super.registerPorts(context: context)
+        var ports = super.registerPorts()
         if let first = operations.first
         {
             ports.append((operationPortName, ParameterPort(parameter: StringParameter(operationLabel, first, operations, .dropdown, operationDescription))))

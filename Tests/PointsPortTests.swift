@@ -24,9 +24,9 @@ private final class PublishingPointsProviderNode: Node
     var output: NodePort<Satin.Points> { port(named: "output") }
     private(set) var published: [Satin.Points] = []
 
-    override class func registerPorts(context: Context) -> [(name: String, port: Fabric.Port)]
+    override class func registerPorts() -> [(name: String, port: Fabric.Port)]
     {
-        super.registerPorts(context: context) + [
+        super.registerPorts() + [
             ("output", NodePort<Satin.Points>(name: "Points", kind: .Outlet)),
         ]
     }

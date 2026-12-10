@@ -21,9 +21,9 @@ public final class StreamInterpolateNode: StrategyNode
 
     override public class var strategyOptions: [any NodeStrategyOption] { [PortType.Float, PortType.Vector2, PortType.Vector3, PortType.Vector4] }
 
-    override public class func registerPorts(context: Context) -> [(name: String, port: Port)]
+    override public class func registerPorts() -> [(name: String, port: Port)]
     {
-        super.registerPorts(context: context) + [
+        super.registerPorts() + [
             ("inputInterpolation", ParameterPort(parameter: StringParameter("Interpolation", StreamInterpolation.linear.rawValue,
                                                                             StreamInterpolation.allCases.map(\.rawValue), .dropdown,
                                                                             "Nearest takes the closest element; Linear blends the two around the position; Cubic curves smoothly through every element; B-Spline curves more smoothly, near the elements"))),

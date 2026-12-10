@@ -27,9 +27,9 @@ public final class InsideGeometryNode: Node
         "Tests positions against a mesh on the GPU: Inside, whether each lies inside it, for Stream Compact's Keep; Weight, 1 inside and 0 outside, fading over Softness across the surface; and the signed distance to it, negative inside. Works on meshes with holes; each point tests every triangle."
     }
 
-    override public class func registerPorts(context: Context) -> [(name: String, port: Port)]
+    override public class func registerPorts() -> [(name: String, port: Port)]
     {
-        super.registerPorts(context: context) + [
+        super.registerPorts() + [
             ("inputPositions", NodePort<GPUStream<simd_float3>>(name: "Positions", kind: .Inlet, description: "The positions to test")),
             ("inputGeometry", NodePort<Geometry>(name: "Geometry", kind: .Inlet, description: "The mesh: triangles, ideally closed")),
             ("inputTransform", PortType.Transform.makeFreshPort(name: "Transform", kind: .Inlet, description: "Places the mesh among the positions, as a Mesh's transform does; none leaves it in its own space")),

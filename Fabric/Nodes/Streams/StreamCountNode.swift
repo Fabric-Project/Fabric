@@ -20,9 +20,9 @@ public final class StreamCountNode: StrategyNode, NodeExecutionPolicy
 
     override public class var strategyOptions: [any NodeStrategyOption] { PortType.streamElementTypes }
 
-    override public class func registerPorts(context: Context) -> [(name: String, port: Port)]
+    override public class func registerPorts() -> [(name: String, port: Port)]
     {
-        super.registerPorts(context: context) + [
+        super.registerPorts() + [
             ("inputResultDelivery", Node.ExecutionPolicy.parameterPort(
                 "For a count the GPU wrote: Synchronous waits for the GPU in the same frame; Asynchronous sends it in a later frame, once the GPU is done", startingWith: .asynchronous)),
             ("outputCount", NodePort<Int>(name: "Count", kind: .Outlet, description: "How many elements are valid")),

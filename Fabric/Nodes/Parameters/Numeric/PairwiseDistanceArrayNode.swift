@@ -15,9 +15,9 @@ public final class PairwiseDistanceArrayNode: NumericTypeAgnosticNode
     override public class var nodeDescription: String { "Computes one distance per pair of elements from two numeric arrays using zip-shortest." }
     public override class var supportedPortTypes: [PortType] { singleNumericTypes.map { .Array(portType: $0) } }
 
-    override public class func registerPorts(context: Context) -> [(name: String, port: Port)]
+    override public class func registerPorts() -> [(name: String, port: Port)]
     {
-        super.registerPorts(context: context) + [
+        super.registerPorts() + [
             ("inputMetric", metricParameter("Distance calculation method")),
             ("outputDistances", NodePort<ContiguousArray<Float>>(name: "Distances", kind: .Outlet, description: "Per-element distances"))
         ]

@@ -19,10 +19,10 @@ public class ModelMeshNode : MeshNode
     override public class var nodeDescription: String { "Load a 3D model file from disk, rendering it to the scene. An animated model (skeletons or moving parts) poses at Time."}
 
     // Ports
-    override public class func registerPorts(context: Context) -> [(name: String, port: Port)] {
+    override public class func registerPorts() -> [(name: String, port: Port)] {
         
         // We prune Geom and Material since we dont really let you fuck with them for now
-        let ports = super.registerPorts(context: context).filter({ (name: String, port: Port) in
+        let ports = super.registerPorts().filter({ (name: String, port: Port) in
             !(port.name == "Geometry" || port.name == "Material")
         })
 

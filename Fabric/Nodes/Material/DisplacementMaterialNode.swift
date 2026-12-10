@@ -18,8 +18,8 @@ public class DisplacementMaterialNode: BaseMaterialNode
     override public class var nodeDescription: String { "Displace Geometry using an Images luminance or rgb values."}
 
     // Ports
-    override public class func registerPorts(context: Context) -> [(name: String, port: Port)] {
-        let ports = super.registerPorts(context: context)
+    override public class func registerPorts() -> [(name: String, port: Port)] {
+        let ports = super.registerPorts()
         
         return [
             ("inputTexture", NodePort<FabricImage>(name: "Image", kind: .Inlet, description: "Color texture to apply to displaced geometry")),

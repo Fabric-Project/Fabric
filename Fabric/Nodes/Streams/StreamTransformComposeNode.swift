@@ -18,9 +18,9 @@ public final class StreamTransformComposeNode: Node
     override public class var nodeTimeMode: Node.TimeMode { .None }
     override public class var nodeDescription: String { "Builds one transform per element on the GPU from Positions, Rotations (unit quaternions x y z w, as Vector 4 streams) and Scales: each scales, then rotates, then moves. An unwired input is none: no move, no rotation, a scale of 1. The longest input sets the count: a shorter one repeats its last element, a one-element one applies to every element, and an empty one gives its default, as an unwired one does. Inverse of Stream Transform Decompose." }
 
-    override public class func registerPorts(context: Context) -> [(name: String, port: Port)]
+    override public class func registerPorts() -> [(name: String, port: Port)]
     {
-        super.registerPorts(context: context) + [
+        super.registerPorts() + [
             ("inputPositions", NodePort<GPUStream<simd_float3>>(name: "Positions", kind: .Inlet, description: "Where each transform moves to")),
             ("inputRotations", NodePort<GPUStream<simd_float4>>(name: "Rotations", kind: .Inlet, description: "Each transform's rotation, a unit quaternion x y z w")),
             ("inputScales", NodePort<GPUStream<simd_float3>>(name: "Scales", kind: .Inlet, description: "Each transform's scale along each axis")),

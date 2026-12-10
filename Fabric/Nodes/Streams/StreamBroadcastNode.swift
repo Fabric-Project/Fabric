@@ -20,9 +20,9 @@ public final class StreamBroadcastNode: StrategyNode
 
     override public class var strategyOptions: [any NodeStrategyOption] { PortType.streamElementTypes }
 
-    override public class func registerPorts(context: Context) -> [(name: String, port: Port)]
+    override public class func registerPorts() -> [(name: String, port: Port)]
     {
-        super.registerPorts(context: context) + [
+        super.registerPorts() + [
             ("inputCount", ParameterPort(parameter: IntParameter("Count", 1, .inputfield, "How many elements the stream has"))),
         ]
     }

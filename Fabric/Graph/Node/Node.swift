@@ -145,7 +145,7 @@ open class Node : Codable, Equatable, Identifiable, Hashable, Copyable, CustomDe
     public internal(set) weak var graph:Graph?
 
     // Method to register ports
-    open class func registerPorts(context: Context) -> [(name: String, port: Port)] { [] }
+    open class func registerPorts() -> [(name: String, port: Port)] { [] }
     // All port serilization, adding, removing and key value access goes through the port registry
     private let registry = PortRegistry()
 
@@ -266,7 +266,7 @@ open class Node : Codable, Equatable, Identifiable, Hashable, Copyable, CustomDe
         let snaps = try container.decodeIfPresent([PortRegistry.Snapshot].self, forKey: .ports) ?? []
         self.portHydrationSession = PortHydrationSession(snapshots: snaps)
 
-        let declared = Self.registerPorts(context: context)
+        let declared = Self.registerPorts()
 
         for d in declared
         {
@@ -305,7 +305,7 @@ open class Node : Codable, Equatable, Identifiable, Hashable, Copyable, CustomDe
         self.id = UUID()
         self.context = context
 
-        let declared = Self.registerPorts(context: context)
+        let declared = Self.registerPorts()
         for (name, p) in declared {
             self.registry.register(p, name: name, owner: self)
         }

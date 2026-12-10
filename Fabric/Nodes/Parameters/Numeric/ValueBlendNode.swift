@@ -18,9 +18,9 @@ public final class ValueBlendNode: NumericTypeAgnosticNode
     override public class var nodeDescription: String { "Blends Source toward Target by Blend Amount: 0 is Source, 1 is Target, and values outside 0-1 extrapolate. Orientations slerp and Transforms blend as translation, rotation and scale. Arrays blend per element, as long as the shorter input. Choose the value type in Settings." }
     public override class var supportedPortTypes: [PortType] { interpolatableSingleTypes + interpolatableArrayTypes }
 
-    override public class func registerPorts(context: Context) -> [(name: String, port: Port)]
+    override public class func registerPorts() -> [(name: String, port: Port)]
     {
-        super.registerPorts(context: context) + [
+        super.registerPorts() + [
             ("inputBlendAmount", ParameterPort(parameter: FloatParameter("Blend Amount", 0.5, .inputfield, "0 is Source, 1 is Target; not clamped")))
         ]
     }

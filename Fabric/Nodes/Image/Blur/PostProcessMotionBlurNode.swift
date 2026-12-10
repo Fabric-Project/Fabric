@@ -10,8 +10,8 @@ public final class PostProcessMotionBlurNode: Node
     public override class var nodeTimeMode: Node.TimeMode { .None }
     public override class var nodeDescription: String { "Applies Satin's velocity-buffer motion blur to an input image." }
 
-    public override class func registerPorts(context: Context) -> [(name: String, port: Port)] {
-        super.registerPorts(context: context) + [
+    public override class func registerPorts() -> [(name: String, port: Port)] {
+        super.registerPorts() + [
             ("inputImage", NodePort<FabricImage>(name: "Image", kind: .Inlet, description: "Input color image to blur")),
             ("inputVelocityImage", NodePort<FabricImage>(name: "Velocity Image", kind: .Inlet, description: "Input motion-vector image used to drive blur direction and length")),
             ("inputDepthImage", NodePort<FabricImage>(name: "Depth Image", kind: .Inlet, description: "Optional input depth image for neighborhood rejection")),

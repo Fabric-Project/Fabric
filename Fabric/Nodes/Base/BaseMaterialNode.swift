@@ -60,8 +60,8 @@ open class BaseMaterialNode : Node
     override open class var nodeDescription: String { "Base class for material nodes" }
 
     // Port Registration
-    override open class func registerPorts(context: Context) -> [(name: String, port: Port)] {
-        let ports = super.registerPorts(context: context)
+    override open class func registerPorts() -> [(name: String, port: Port)] {
+        let ports = super.registerPorts()
         
         return ports +
         [

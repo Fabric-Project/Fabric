@@ -12,9 +12,9 @@ public final class DictionarySetValueForKeyNode: DictionaryTypeAgnosticNode
     public override class var name: String { "Dictionary Set Value For Key" }
     override public class var nodeDescription: String { "Sets a value for a string key. Choose value type in Settings." }
 
-    override public class func registerPorts(context: Context) -> [(name: String, port: Port)]
+    override public class func registerPorts() -> [(name: String, port: Port)]
     {
-        super.registerPorts(context: context) + [
+        super.registerPorts() + [
             ("inputKey", ParameterPort(parameter: StringParameter("Key", "", .inputfield, "Dictionary key to set"))),
         ]
     }

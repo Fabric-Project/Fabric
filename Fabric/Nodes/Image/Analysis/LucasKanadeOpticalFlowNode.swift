@@ -31,8 +31,8 @@ public class LucasKanadeOpticalFlowNode: Node
         "Dense GPU optical flow via pyramidal Lucas-Kanade. Outputs RG16Float (R=dX, G=dY) in UV space [-1,1]. Connect inputPrevImage to a delayed/feedback copy of the input for motion estimation."
     }
 
-    override public class func registerPorts(context: Context) -> [(name: String, port: Port)] {
-        let ports = super.registerPorts(context: context)
+    override public class func registerPorts() -> [(name: String, port: Port)] {
+        let ports = super.registerPorts()
         return ports + [
             ("inputImage",
              NodePort<FabricImage>(name: "Image", kind: .Inlet,

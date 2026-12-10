@@ -17,8 +17,8 @@ public class IteratorNode: SubgraphNode
     override public class var nodeDescription: String { "Execute a Sub Graph n number of times"}
 
     // Ports
-    override public class func registerPorts(context: Context) -> [(name: String, port: Port)] {
-        let ports = super.registerPorts(context: context)
+    override public class func registerPorts() -> [(name: String, port: Port)] {
+        let ports = super.registerPorts()
         
         return ports +
         [

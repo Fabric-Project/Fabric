@@ -18,8 +18,8 @@ public class PieceInfoNode: Node
     override public class var nodeTimeMode: Node.TimeMode { .None }
     override public class var nodeDescription: String { "Outputs a geometry's per-piece data as arrays in piece order, parents first, in its local rest coordinates: rest centers, true volumes, each piece's parent and its generation (how many parents it has above it). Feed Centers (and Volumes) to an animator, or build your own Transforms from them for Transform Pieces." }
 
-    override public class func registerPorts(context: Context) -> [(name: String, port: Port)] {
-        super.registerPorts(context: context) +
+    override public class func registerPorts() -> [(name: String, port: Port)] {
+        super.registerPorts() +
         [
             ("inputGeometry", NodePort<Geometry>(name: "Geometry", kind: .Inlet, description: "Geometry with pieces, or a Transform Pieces output (its rest pieces are used)")),
             ("outputPieceCount", NodePort<Int>(name: "Piece Count", kind: .Outlet, description: "Number of pieces of every generation: the length of a Transforms array for Transform Pieces")),

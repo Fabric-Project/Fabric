@@ -220,9 +220,9 @@ public class RoutingNode: RoutingNodeBase
         updateIndexRange()
     }
 
-    override public class func registerPorts(context: Context) -> [(name: String, port: Port)]
+    override public class func registerPorts() -> [(name: String, port: Port)]
     {
-        super.registerPorts(context: context) + [
+        super.registerPorts() + [
             ("inputIndex", ParameterPort(parameter: IntParameter("Index",
                                                                  0,
                                                                  0,

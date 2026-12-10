@@ -18,9 +18,9 @@ public final class PointsComputeNode: BaseGPUPointsNode
     override public class var nodeTimeMode: Node.TimeMode { .TimeBase }
     override public class var nodeDescription: String { "Writes points every frame on the GPU with a Metal function you write: pointsCompute fills one point's position and the attributes the settings turn on, from its index, the streams it reads, the time and Parameters. Bounds are unknown, so the points are never culled." }
 
-    override public class func registerPorts(context: Context) -> [(name: String, port: Port)]
+    override public class func registerPorts() -> [(name: String, port: Port)]
     {
-        super.registerPorts(context: context) + [
+        super.registerPorts() + [
             ("inputCount", ParameterPort(parameter: IntParameter("Count", 100_000, .inputfield, "How many points to write"))),
             ("inputParameters", ParameterPort(parameter: Float4Parameter("Parameters", .zero, .inputfield, "Four values the function reads as uniforms.parameters"))),
             ("outputPoints", NodePort<Satin.Points>(name: "Points", kind: .Outlet, description: "The points the function wrote this frame")),

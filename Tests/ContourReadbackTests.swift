@@ -12,8 +12,8 @@ struct ContourReadbackTests {
         override class var nodeExecutionMode: Node.ExecutionMode { .Consumer }
         override class var nodeTimeMode: Node.TimeMode { .None }
         override class var nodeDescription: String { "Consumes contour results for tests" }
-        override class func registerPorts(context: Context) -> [(name: String, port: Fabric.Port)] {
-            super.registerPorts(context: context) + [
+        override class func registerPorts() -> [(name: String, port: Fabric.Port)] {
+            super.registerPorts() + [
                 ("input", NodePort<ContiguousArray<SIMD2<Float>>>(name: "Contour", kind: .Inlet))
             ]
         }
@@ -37,8 +37,8 @@ struct ContourReadbackTests {
         override class var nodeExecutionMode: Node.ExecutionMode { .Provider }
         override class var nodeTimeMode: Node.TimeMode { .None }
         override class var nodeDescription: String { "Supplies a distinct mask for each iteration" }
-        override class func registerPorts(context: Context) -> [(name: String, port: Fabric.Port)] {
-            super.registerPorts(context: context) + [("output", NodePort<FabricImage>(name: "Mask", kind: .Outlet))]
+        override class func registerPorts() -> [(name: String, port: Fabric.Port)] {
+            super.registerPorts() + [("output", NodePort<FabricImage>(name: "Mask", kind: .Outlet))]
         }
         var output: NodePort<FabricImage> { port(named: "output") }
         var masks: [FabricImage] = []

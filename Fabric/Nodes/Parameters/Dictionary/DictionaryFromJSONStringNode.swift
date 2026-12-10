@@ -15,9 +15,9 @@ public final class DictionaryFromJSONStringNode: Node
     override public class var nodeTimeMode: Node.TimeMode { .None }
     override public class var nodeDescription: String { "Parses a JSON object string into a boxed dictionary." }
 
-    override public class func registerPorts(context: Context) -> [(name: String, port: Port)]
+    override public class func registerPorts() -> [(name: String, port: Port)]
     {
-        super.registerPorts(context: context) + [
+        super.registerPorts() + [
             ("inputJSONString", ParameterPort(parameter: StringParameter("JSON", "", .inputfield, "JSON object string to parse"))),
             ("outputDictionary", PortType.Dictionary(valueType: .Virtual).makeFreshPort(name: "Dictionary", kind: .Outlet, description: "Parsed dictionary")),
             ("outputValid", NodePort<Bool>(name: "Valid", kind: .Outlet, description: "Whether parsing succeeded")),

@@ -42,9 +42,9 @@ public final class MatrixSwitchNode: RoutingNodeBase
 
     public var inputMap: NodePort<[String: Int]> { port(named: Self.indexMapPortName) }
 
-    override public class func registerPorts(context: Context) -> [(name: String, port: Port)]
+    override public class func registerPorts() -> [(name: String, port: Port)]
     {
-        super.registerPorts(context: context) + [
+        super.registerPorts() + [
             (Self.indexMapPortName, NodePort<[String: Int]>(name: "Index Map",
                                                             kind: .Inlet,
                                                             description: "Input index → output index. Omit a key to leave that input unrouted.")),

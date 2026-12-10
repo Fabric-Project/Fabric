@@ -13,8 +13,8 @@ public class CylinderGeometryNode : BaseGeometryNode
     public override class var name:String { "Cylinder Geometry" }
     public override class var nodeDescription: String { "Generates a capped cylinder along y, with smooth sides. For flat sides, use Prism Geometry." }
 
-    override public class func registerPorts(context: Context) -> [(name: String, port: Port)] {
-        let ports = super.registerPorts(context: context)
+    override public class func registerPorts() -> [(name: String, port: Port)] {
+        let ports = super.registerPorts()
 
         return [
             ("inputRadius", ParameterPort(parameter: FloatParameter("Radius", 1.0, .inputfield, "Radius of the cylinder in world units"))),

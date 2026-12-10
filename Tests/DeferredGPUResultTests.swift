@@ -78,7 +78,7 @@ private class DeferredProbeNode: Node {
     override class var nodeExecutionMode: Node.ExecutionMode { .Consumer }
     override class var nodeTimeMode: Node.TimeMode { .None }
     override class var nodeDescription: String { "Deferred output test" }
-    override class func registerPorts(context: Context) -> [(name: String, port: Fabric.Port)] {
+    override class func registerPorts() -> [(name: String, port: Fabric.Port)] {
         [("output", NodePort<Int>(name: "Output", kind: .Outlet))]
     }
     var output: NodePort<Int> { port(named: "output") }

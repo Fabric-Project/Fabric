@@ -17,9 +17,9 @@ public final class StreamBoundsNode: Node
     override public class var nodeTimeMode: Node.TimeMode { .None }
     override public class var nodeDescription: String { "The axis-aligned box around a Vector3 stream's elements on the GPU: its Minimum and Maximum corners, Center and Size, each a one-element stream. An empty stream has no bounds, and each output is an empty stream." }
 
-    override public class func registerPorts(context: Context) -> [(name: String, port: Port)]
+    override public class func registerPorts() -> [(name: String, port: Port)]
     {
-        super.registerPorts(context: context) + [
+        super.registerPorts() + [
             ("inputPositions", NodePort<GPUStream<simd_float3>>(name: "Positions", kind: .Inlet, description: "The positions to bound")),
             ("outputMinimum", NodePort<GPUStream<simd_float3>>(name: "Minimum", kind: .Outlet, description: "The box's lowest corner, the least of each component")),
             ("outputMaximum", NodePort<GPUStream<simd_float3>>(name: "Maximum", kind: .Outlet, description: "The box's highest corner, the greatest of each component")),

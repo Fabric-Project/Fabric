@@ -24,8 +24,8 @@ open class BaseObjectNode : Node
 
 open class ObjectNode<ObjectType : Satin.Object> : BaseObjectNode
 {
-    override open class func registerPorts(context: Context) -> [(name: String, port: Port)] {
-        let ports = super.registerPorts(context: context)
+    override open class func registerPorts() -> [(name: String, port: Port)] {
+        let ports = super.registerPorts()
         
         return [
             ("inputVisible", ParameterPort(parameter:BoolParameter("Visible", true, .button, "When enabled, the object is rendered in the scene") ) ),

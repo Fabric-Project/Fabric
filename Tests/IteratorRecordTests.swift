@@ -17,8 +17,8 @@ struct IteratorRecordTests
         override class var nodeDescription: String { "Collects each iteration's image for tests" }
         var images: [FabricImage] = []
         var inputImage: NodePort<FabricImage> { port(named: "inputImage") }
-        override class func registerPorts(context: Context) -> [(name: String, port: Fabric.Port)] {
-            super.registerPorts(context: context) + [
+        override class func registerPorts() -> [(name: String, port: Fabric.Port)] {
+            super.registerPorts() + [
                 ("inputImage", NodePort<FabricImage>(name: "Image", kind: .Inlet))
             ]
         }
@@ -99,8 +99,8 @@ struct IteratorRecordTests
         override class var nodeExecutionMode: Node.ExecutionMode { .Provider }
         override class var nodeTimeMode: Node.TimeMode { .None }
         override class var nodeDescription: String { "Produces an occurrence-specific colour image" }
-        override class func registerPorts(context: Context) -> [(name: String, port: Fabric.Port)] {
-            super.registerPorts(context: context) + [
+        override class func registerPorts() -> [(name: String, port: Fabric.Port)] {
+            super.registerPorts() + [
                 ("outputImage", NodePort<FabricImage>(name: "Image", kind: .Outlet))
             ]
         }

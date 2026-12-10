@@ -23,9 +23,9 @@ public final class SetPointAttributeNode: Node
 
     private static let streamPortName = "inputStream"
 
-    override public class func registerPorts(context: Context) -> [(name: String, port: Port)]
+    override public class func registerPorts() -> [(name: String, port: Port)]
     {
-        super.registerPorts(context: context) + [
+        super.registerPorts() + [
             ("inputPoints", NodePort<Satin.Points>(name: "Points", kind: .Inlet, description: "The points to change")),
             ("outputPoints", NodePort<Satin.Points>(name: "Points", kind: .Outlet, description: "The points with the attribute set")),
         ]

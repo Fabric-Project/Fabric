@@ -19,8 +19,8 @@ public class NumberBinaryOperator : Node
     override public class var nodeDescription: String { "Combines Number A and Number B: Add, Subtract, Multiply, Divide, Power, Minimum, Maximum or Modulo. Dividing or taking Modulo by 0 gives 0. Stream Math does the same to every element of a stream."}
 
     // Ports
-    override public class func registerPorts(context: Context) -> [(name: String, port: Port)] {
-        let ports = super.registerPorts(context: context)
+    override public class func registerPorts() -> [(name: String, port: Port)] {
+        let ports = super.registerPorts()
         
         return ports +
         [

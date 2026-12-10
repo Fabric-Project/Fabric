@@ -20,8 +20,8 @@ public class StringLengthNode : Node
     override public class var nodeDescription: String { "Returns the Length of a String as an Integer"}
 
     // Ports
-    override public class func registerPorts(context: Context) -> [(name: String, port: Port)] {
-        let ports = super.registerPorts(context: context)
+    override public class func registerPorts() -> [(name: String, port: Port)] {
+        let ports = super.registerPorts()
         
         return ports +
         [

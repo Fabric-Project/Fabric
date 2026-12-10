@@ -15,8 +15,8 @@ public class TimestampFormatterNode: Node {
     override public class var nodeDescription: String { "Format a Unix timestamp as a date String" }
 
     // Ports
-    override public class func registerPorts(context: Context) -> [(name: String, port: Port)] {
-        let ports = super.registerPorts(context: context)
+    override public class func registerPorts() -> [(name: String, port: Port)] {
+        let ports = super.registerPorts()
 
         return ports + [
             ("inputSeconds", ParameterPort(parameter: IntParameter("Seconds", 0, .inputfield, "Unix timestamp whole seconds (e.g. from Clock Time)"))),

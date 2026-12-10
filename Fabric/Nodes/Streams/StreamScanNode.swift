@@ -20,9 +20,9 @@ public final class StreamScanNode: StrategyNode
 
     override public class var strategyOptions: [any NodeStrategyOption] { [PortType.Float, PortType.Int, PortType.Vector2, PortType.Vector3, PortType.Vector4] }
 
-    override public class func registerPorts(context: Context) -> [(name: String, port: Port)]
+    override public class func registerPorts() -> [(name: String, port: Port)]
     {
-        super.registerPorts(context: context) + [
+        super.registerPorts() + [
             ("inputMode", ParameterPort(parameter: StringParameter("Mode", StreamScanMode.inclusive.rawValue,
                                                                    StreamScanMode.allCases.map(\.rawValue), .dropdown,
                                                                    "Inclusive sums each element with those before it; Exclusive only those before it"))),

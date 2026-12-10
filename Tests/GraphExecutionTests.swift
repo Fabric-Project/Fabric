@@ -43,8 +43,8 @@ private final class RecursiveArrayDictionaryPortNode: Node {
 
     static let recursivePortType: PortType = .Array(portType: .Dictionary(valueType: .Array(portType: .Float)))
 
-    override class func registerPorts(context: Context) -> [(name: String, port: Fabric.Port)] {
-        super.registerPorts(context: context) + [
+    override class func registerPorts() -> [(name: String, port: Fabric.Port)] {
+        super.registerPorts() + [
             ("output", recursivePortType.makeFreshPort(name: "Recursive", kind: .Outlet)),
         ]
     }

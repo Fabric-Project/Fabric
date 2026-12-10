@@ -18,9 +18,9 @@ public final class ComposePointsNode: Node
     override public class var nodeTimeMode: Node.TimeMode { .None }
     override public class var nodeDescription: String { "Builds points from streams without copying them: positions, and the normals, colors, sizes, texture coordinates, scales, rotations, stroke starts and custom attributes its settings add. Inverse of Points Decompose. Every stream must have the same count; an unwired attribute is left out. Turn arrays into streams with Stream from Array. Draw the points with Geometry Compose. Track Motion gives each point last frame's position by index, for velocity and motion blur; for points whose order changes, such as packed particles, or points built inside an Iterator, wire Previous Positions instead." }
 
-    override public class func registerPorts(context: Context) -> [(name: String, port: Port)]
+    override public class func registerPorts() -> [(name: String, port: Port)]
     {
-        super.registerPorts(context: context) + [
+        super.registerPorts() + [
             ("inputPositions", NodePort<GPUStream<simd_float3>>(name: "Positions", kind: .Inlet, description: "One position per point")),
             ("outputPoints", NodePort<Satin.Points>(name: "Points", kind: .Outlet, description: "The published points")),
         ]

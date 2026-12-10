@@ -37,8 +37,8 @@ public final class StrokeGeometryNode: BaseGeometryNode
     static let textureEachPiece = "Each Piece"
     static let textureWholePath = "Whole Path"
 
-    override public class func registerPorts(context: Context) -> [(name: String, port: Port)] {
-        let ports = super.registerPorts(context: context)
+    override public class func registerPorts() -> [(name: String, port: Port)] {
+        let ports = super.registerPorts()
 
         return [
             ("inputPositions", NodePort<ContiguousArray<simd_float3>>(name: "Positions", kind: .Inlet, description: "Every point, one stroke after another")),

@@ -14,8 +14,8 @@ public class BoxGeometryNode : BaseGeometryNode
     public override class var name:String { "Box Geometry" }
     public override class var nodeDescription: String { "Generates box geometry" }
 
-    override public class func registerPorts(context: Context) -> [(name: String, port: Port)] {
-        let ports = super.registerPorts(context: context)
+    override public class func registerPorts() -> [(name: String, port: Port)] {
+        let ports = super.registerPorts()
         
         return [
             ("inputWidthParam", ParameterPort(parameter:FloatParameter("Width", 1.0, .inputfield, "Width of the box along the X axis in world units")) ),

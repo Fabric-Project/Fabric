@@ -15,9 +15,9 @@ public final class DistanceNode: NumericTypeAgnosticNode
     override public class var nodeDescription: String { "Computes a domain-aware distance between two numeric values. Choose the value type in Settings." }
     public override class var supportedPortTypes: [PortType] { singleNumericTypes }
 
-    override public class func registerPorts(context: Context) -> [(name: String, port: Port)]
+    override public class func registerPorts() -> [(name: String, port: Port)]
     {
-        super.registerPorts(context: context) + [
+        super.registerPorts() + [
             ("inputMetric", metricParameter("Distance calculation method")),
             ("outputDistance", NodePort<Float>(name: "Distance", kind: .Outlet, description: "Calculated distance"))
         ]

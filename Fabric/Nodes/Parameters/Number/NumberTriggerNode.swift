@@ -26,8 +26,8 @@ public class NumberTriggerNode : Node
     private var triggerTime: TimeInterval = 0
     private var hasEmitted: Bool = false
 
-    override public class func registerPorts(context: Context) -> [(name: String, port: Port)] {
-        let ports = super.registerPorts(context: context)
+    override public class func registerPorts() -> [(name: String, port: Port)] {
+        let ports = super.registerPorts()
 
         return ports +
         [

@@ -17,9 +17,9 @@ public class MeshNode : BaseRenderableNode<Mesh>
     override public class var nodeType:Node.NodeType { .Object(objectType: .Mesh) }
 
     // Register ports, in order of appearance
-    override public class func registerPorts(context: Context) -> [(name: String, port: Port)] {
+    override public class func registerPorts() -> [(name: String, port: Port)] {
         
-        let ports = super.registerPorts(context: context)
+        let ports = super.registerPorts()
         
         return ports + [
             ("inputGeometry",  NodePort<Geometry>(name: "Geometry", kind: .Inlet, description: "Geometry mesh to render")),

@@ -24,9 +24,9 @@ public final class StreamOffsetNode: StrategyNode
 
     override public class var strategyOptions: [any NodeStrategyOption] { PortType.streamElementTypes }
 
-    override public class func registerPorts(context: Context) -> [(name: String, port: Port)]
+    override public class func registerPorts() -> [(name: String, port: Port)]
     {
-        super.registerPorts(context: context) + [
+        super.registerPorts() + [
             ("inputOffset", ParameterPort(parameter: IntParameter("Offset", 1, .inputfield, "How many places along each element comes from; negative goes back"))),
             ("inputEnds", ParameterPort(parameter: StringParameter("Ends", Self.wrap, [Self.wrap, Self.clamp], .dropdown,
                                                                    "Wrap goes around the ends; Clamp holds the first or last element"))),

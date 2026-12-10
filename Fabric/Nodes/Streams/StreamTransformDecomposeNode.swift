@@ -20,9 +20,9 @@ public final class StreamTransformDecomposeNode: Node
     override public class var nodeTimeMode: Node.TimeMode { .None }
     override public class var nodeDescription: String { "Takes each transform apart on the GPU into its Position, its Rotation (a unit quaternion x y z w, as a Vector 4 stream) and its Scale along each axis, each a stream with the transforms' count. Transforms made by Stream Transform Compose come back as they were made; shear and negative scales have no exact parts, and come back as the nearest. Inverse of Stream Transform Compose." }
 
-    override public class func registerPorts(context: Context) -> [(name: String, port: Port)]
+    override public class func registerPorts() -> [(name: String, port: Port)]
     {
-        super.registerPorts(context: context) + [
+        super.registerPorts() + [
             ("inputTransforms", NodePort<GPUStream<simd_float4x4>>(name: "Transforms", kind: .Inlet, description: "The transforms to take apart")),
             ("outputPositions", NodePort<GPUStream<simd_float3>>(name: "Positions", kind: .Outlet, description: "Where each transform moves to")),
             ("outputRotations", NodePort<GPUStream<simd_float4>>(name: "Rotations", kind: .Outlet, description: "Each transform's rotation, a unit quaternion x y z w")),

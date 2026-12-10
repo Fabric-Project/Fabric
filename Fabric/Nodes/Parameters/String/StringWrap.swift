@@ -15,8 +15,8 @@ public class StringWrapNode: Node {
     override public class var nodeDescription: String { "Wrap at word boundaries using: Characters – line length in characters; Words – number of words per line; Aspect – overall aspect ratio (characters across vs. lines down" }
 
     // Ports
-    override public class func registerPorts(context: Context) -> [(name: String, port: Port)] {
-        let ports = super.registerPorts(context: context)
+    override public class func registerPorts() -> [(name: String, port: Port)] {
+        let ports = super.registerPorts()
 
         return ports + [
             ("inputPort", ParameterPort(parameter: StringParameter("String", "", .inputfield, "Input string to wrap"))),

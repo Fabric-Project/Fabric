@@ -16,8 +16,8 @@ public class StandardMaterialNode : BaseMaterialNode
     override public class var nodeDescription: String { "Provides a Physically Based Rendering Material supporting basic PBR rendering like Diffuse, Normal, Specular, Metallic, and Emissive Images and properties."}
 
     // Ports
-    override public class func registerPorts(context: Context) -> [(name: String, port: Port)] {
-        let ports = super.registerPorts(context: context)
+    override public class func registerPorts() -> [(name: String, port: Port)] {
+        let ports = super.registerPorts()
         
         return [
             ("inputDiffuseTexture",  NodePort<FabricImage>(name: "Diffuse Texture", kind: .Inlet, description: "Base color/albedo texture map")),

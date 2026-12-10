@@ -19,9 +19,9 @@ public final class PointsGatherNode: Node
     override public class var nodeTimeMode: Node.TimeMode { .None }
     override public class var nodeDescription: String { "Makes points on the GPU whose every attribute is the original points' at the places Indices names, with the indices' count: sort points by Points Sort's order, shuffle, reverse, repeat or pick them out, each keeping its own color, size and the rest. An index that names no point, -1 included, gives zeros. For drawing in an order, wiring the indices into Geometry Compose's Connectivity copies nothing." }
 
-    override public class func registerPorts(context: Context) -> [(name: String, port: Port)]
+    override public class func registerPorts() -> [(name: String, port: Port)]
     {
-        super.registerPorts(context: context) + [
+        super.registerPorts() + [
             ("inputPoints", NodePort<Satin.Points>(name: "Points", kind: .Inlet, description: "The points to gather from")),
             ("inputIndices", NodePort<GPUStream<Int>>(name: "Indices", kind: .Inlet, description: "The point each output point comes from")),
             ("outputPoints", NodePort<Satin.Points>(name: "Points", kind: .Outlet, description: "One point per index, every attribute moved along")),

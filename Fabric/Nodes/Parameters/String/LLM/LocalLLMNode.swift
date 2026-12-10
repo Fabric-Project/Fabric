@@ -42,8 +42,8 @@ struct LocalLLMNodeSettingsView: View {
     override public class var nodeTimeMode: Node.TimeMode { .None }
     override public class var nodeDescription: String { "Provide a string prompt to a local LLM for evaluation via MLX-Swift-LM" }
 
-    override public class func registerPorts(context: Context) -> [(name: String, port: Port)] {
-        super.registerPorts(context: context) + [
+    override public class func registerPorts() -> [(name: String, port: Port)] {
+        super.registerPorts() + [
             ("inputPrompt", ParameterPort(parameter: StringParameter("Prompt", "What color is the sky?", [], .inputfield))),
             ("inputGenerate", ParameterPort(parameter: BoolParameter("Generate", false, .button))),
             ("outputPort", NodePort<String>(name: "Output", kind: .Outlet)),

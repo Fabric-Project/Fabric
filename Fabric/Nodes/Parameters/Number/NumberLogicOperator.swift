@@ -19,8 +19,8 @@ public class NumberLogicOperator : Node
     override public class var nodeDescription: String { "Run an comparison on 2 inputs Number and return the result"}
 
     // Ports
-    override public class func registerPorts(context: Context) -> [(name: String, port: Port)] {
-        let ports = super.registerPorts(context: context)
+    override public class func registerPorts() -> [(name: String, port: Port)] {
+        let ports = super.registerPorts()
         
         return ports +
         [

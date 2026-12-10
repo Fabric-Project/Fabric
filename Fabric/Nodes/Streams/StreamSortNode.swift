@@ -19,9 +19,9 @@ public final class StreamSortNode: Node
     override public class var nodeTimeMode: Node.TimeMode { .None }
     override public class var nodeDescription: String { "Orders elements by Keys on the GPU and outputs their indices in that order, smallest key first, or largest with Descending: an Index Stream with the keys' count. Equal keys keep their order. Gather a stream by it to sort that stream, or wire it into Geometry Compose's Connectivity to draw in that order. A count the GPU wrote sorts only the counted keys, which come first. Random keys shuffle." }
 
-    override public class func registerPorts(context: Context) -> [(name: String, port: Port)]
+    override public class func registerPorts() -> [(name: String, port: Port)]
     {
-        super.registerPorts(context: context) + [
+        super.registerPorts() + [
             ("inputKeys", NodePort<GPUStream<Float>>(name: "Keys", kind: .Inlet, description: "One key per element")),
             ("inputDescending", ParameterPort(parameter: BoolParameter("Descending", false, .button, "Orders the largest key first"))),
             ("outputIndices", NodePort<GPUStream<Int>>(name: "Indices", kind: .Outlet, description: "The elements' indices in key order")),

@@ -23,9 +23,9 @@ public final class StreamToArrayNode: StrategyNode, NodeExecutionPolicy
 
     override public class var strategyOptions: [any NodeStrategyOption] { PortType.streamElementTypes }
 
-    override public class func registerPorts(context: Context) -> [(name: String, port: Port)]
+    override public class func registerPorts() -> [(name: String, port: Port)]
     {
-        super.registerPorts(context: context) + [
+        super.registerPorts() + [
             ("inputResultDelivery", Node.ExecutionPolicy.parameterPort(
                 "Synchronous waits for the GPU in the same frame; Asynchronous sends the array in a later frame, once the GPU is done", startingWith: .asynchronous)),
         ]

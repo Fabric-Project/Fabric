@@ -19,9 +19,9 @@ public final class PointsLineNode: Node
     override public class var nodeTimeMode: Node.TimeMode { .None }
     override public class var nodeDescription: String { "Makes Count points evenly spaced along a line Spread long, as one stroke, for Points to Line Geometry or Points to Sweep Geometry to follow. The first and last points sit at the ends; a single point sits at the centre. Up Orientation turns the line, which runs along local +X, into place; every point's normal is local +Z. Built on the CPU when an input changes. Line Points gives the same positions as an array." }
 
-    override public class func registerPorts(context: Context) -> [(name: String, port: Port)]
+    override public class func registerPorts() -> [(name: String, port: Port)]
     {
-        super.registerPorts(context: context) + [
+        super.registerPorts() + [
             ("inputCount", ParameterPort(parameter: IntParameter("Count", 6, 0, StreamElementCount.fieldMaximum, .inputfield, "Number of points"))),
             ("inputSpread", ParameterPort(parameter: FloatParameter("Spread", 1.0, 0.0, 1000.0, .inputfield, "Length of the line, end to end"))),
             ("inputOrientation", ParameterPort(parameter: Float4Parameter("Up Orientation", simd_float4(0, 0, 0, 1), .inputfield, "Quaternion turning the line, along local +X, into place. Same format as the Look At node's Up Orientation, so one source can drive both."))),

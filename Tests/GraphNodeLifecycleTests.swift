@@ -12,9 +12,9 @@ private class LifecycleRecordingNode: Node
     override class var nodeTimeMode: Node.TimeMode { .None }
     override class var nodeDescription: String { "Records lifecycle calls for tests" }
 
-    override class func registerPorts(context: Context) -> [(name: String, port: Fabric.Port)]
+    override class func registerPorts() -> [(name: String, port: Fabric.Port)]
     {
-        super.registerPorts(context: context) + [
+        super.registerPorts() + [
             ("input", NodePort<Float>(name: "Input", kind: .Inlet)),
             ("output", NodePort<Float>(name: "Output", kind: .Outlet)),
         ]

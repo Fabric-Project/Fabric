@@ -19,8 +19,8 @@ private final class PlanningTestNode: Node {
     var second: NodePort<Float> { port(named: "second") }
     var output: NodePort<Float> { port(named: "output") }
 
-    override class func registerPorts(context: Context) -> [(name: String, port: Fabric.Port)] {
-        super.registerPorts(context: context) + [
+    override class func registerPorts() -> [(name: String, port: Fabric.Port)] {
+        super.registerPorts() + [
             ("first", NodePort<Float>(name: "First", kind: .Inlet)),
             ("second", NodePort<Float>(name: "Second", kind: .Inlet)),
             ("output", NodePort<Float>(name: "Output", kind: .Outlet)),

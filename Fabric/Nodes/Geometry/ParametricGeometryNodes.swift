@@ -26,8 +26,8 @@ public class MobiusStripGeometryNode: BaseGeometryNode {
     public override class var name: String { "Mobius Strip Geometry" }
     public override class var nodeDescription: String { "Generates a Möbius strip — a single-sided surface with a half-twist" }
 
-    override public class func registerPorts(context: Context) -> [(name: String, port: Port)] {
-        let ports = super.registerPorts(context: context)
+    override public class func registerPorts() -> [(name: String, port: Port)] {
+        let ports = super.registerPorts()
         return [
             ("inputRadius",      ParameterPort(parameter: FloatParameter("Radius",      1.0,  .inputfield, "Distance from center to the midline of the strip"))),
             ("inputWidth",       ParameterPort(parameter: FloatParameter("Width",        0.35, .inputfield, "Half-width of the strip cross-section"))),
@@ -75,8 +75,8 @@ public class HelicoidGeometryNode: BaseGeometryNode {
     public override class var name: String { "Helicoid Geometry" }
     public override class var nodeDescription: String { "Generates a helicoid — a ruled spiral ramp surface" }
 
-    override public class func registerPorts(context: Context) -> [(name: String, port: Port)] {
-        let ports = super.registerPorts(context: context)
+    override public class func registerPorts() -> [(name: String, port: Port)] {
+        let ports = super.registerPorts()
         return [
             ("inputRadius",      ParameterPort(parameter: FloatParameter("Radius",      1.5, .inputfield, "Outer radius of the helicoid"))),
             ("inputPitch",       ParameterPort(parameter: FloatParameter("Pitch",        0.2, .inputfield, "Vertical rise per radian of rotation"))),
@@ -122,8 +122,8 @@ public class SuperellipsoidGeometryNode: BaseGeometryNode {
     public override class var name: String { "Superellipsoid Geometry" }
     public override class var nodeDescription: String { "Generates a superellipsoid — a generalization of spheres and cylinders controlled by two shape exponents" }
 
-    override public class func registerPorts(context: Context) -> [(name: String, port: Port)] {
-        let ports = super.registerPorts(context: context)
+    override public class func registerPorts() -> [(name: String, port: Port)] {
+        let ports = super.registerPorts()
         return [
             ("inputRadiusX",     ParameterPort(parameter: FloatParameter("Radius X",    1.0, .inputfield, "Scale along the X axis"))),
             ("inputRadiusY",     ParameterPort(parameter: FloatParameter("Radius Y",    1.0, .inputfield, "Scale along the Y axis"))),
@@ -180,8 +180,8 @@ public class KleinBottleGeometryNode: BaseGeometryNode {
     public override class var name: String { "Klein Bottle Geometry" }
     public override class var nodeDescription: String { "Generates a Klein bottle — a non-orientable closed surface with no interior" }
 
-    override public class func registerPorts(context: Context) -> [(name: String, port: Port)] {
-        let ports = super.registerPorts(context: context)
+    override public class func registerPorts() -> [(name: String, port: Port)] {
+        let ports = super.registerPorts()
         return [
             ("inputRadius",      ParameterPort(parameter: FloatParameter("Radius",      2.0,  .inputfield, "Overall scale of the bottle"))),
             ("inputTube",        ParameterPort(parameter: FloatParameter("Tube Radius",  0.55, .inputfield, "Radius of the tubular cross-section"))),
@@ -232,8 +232,8 @@ public class CatenoidGeometryNode: BaseGeometryNode {
     public override class var name: String { "Catenoid Geometry" }
     public override class var nodeDescription: String { "Generates a catenoid — the minimal surface of revolution formed by a catenary" }
 
-    override public class func registerPorts(context: Context) -> [(name: String, port: Port)] {
-        let ports = super.registerPorts(context: context)
+    override public class func registerPorts() -> [(name: String, port: Port)] {
+        let ports = super.registerPorts()
         return [
             ("inputRadius",      ParameterPort(parameter: FloatParameter("Radius",      0.75, .inputfield, "Radius of the waist (narrowest point)"))),
             ("inputHeight",      ParameterPort(parameter: FloatParameter("Height",       2.0,  .inputfield, "Total height of the surface"))),
@@ -280,8 +280,8 @@ public class ParaboloidGeometryNode: BaseGeometryNode {
     public override class var name: String { "Paraboloid Geometry" }
     public override class var nodeDescription: String { "Generates an elliptic paraboloid — a bowl-shaped quadric surface" }
 
-    override public class func registerPorts(context: Context) -> [(name: String, port: Port)] {
-        let ports = super.registerPorts(context: context)
+    override public class func registerPorts() -> [(name: String, port: Port)] {
+        let ports = super.registerPorts()
         return [
             ("inputRadiusX",     ParameterPort(parameter: FloatParameter("Radius X",    1.0, .inputfield, "Horizontal scale along the X axis"))),
             ("inputRadiusY",     ParameterPort(parameter: FloatParameter("Radius Y",    1.0, .inputfield, "Horizontal scale along the Y axis"))),
@@ -327,8 +327,8 @@ public class EnneperSurfaceGeometryNode: BaseGeometryNode {
     public override class var name: String { "Enneper Surface Geometry" }
     public override class var nodeDescription: String { "Generates an Enneper surface — a self-intersecting minimal surface with cubic saddle geometry" }
 
-    override public class func registerPorts(context: Context) -> [(name: String, port: Port)] {
-        let ports = super.registerPorts(context: context)
+    override public class func registerPorts() -> [(name: String, port: Port)] {
+        let ports = super.registerPorts()
         return [
             ("inputScale",       ParameterPort(parameter: FloatParameter("Scale",        0.35, .inputfield, "Uniform scale applied to the surface"))),
             ("inputExtent",      ParameterPort(parameter: FloatParameter("Extent",        2.25, .inputfield, "Parameter domain half-extent for both U and V"))),
@@ -376,8 +376,8 @@ public class PseudosphereGeometryNode: BaseGeometryNode {
     public override class var name: String { "Pseudosphere Geometry" }
     public override class var nodeDescription: String { "Generates a pseudosphere — a surface of constant negative Gaussian curvature" }
 
-    override public class func registerPorts(context: Context) -> [(name: String, port: Port)] {
-        let ports = super.registerPorts(context: context)
+    override public class func registerPorts() -> [(name: String, port: Port)] {
+        let ports = super.registerPorts()
         return [
             ("inputRadius",       ParameterPort(parameter: FloatParameter("Radius",        1.0, .inputfield, "Radius of the pseudosphere"))),
             ("inputHeightExtent", ParameterPort(parameter: FloatParameter("Height Extent",  3.0, .inputfield, "Half-height of the parameter domain along the axis"))),
@@ -424,8 +424,8 @@ public class DupinCyclideGeometryNode: BaseGeometryNode {
     public override class var name: String { "Dupin Cyclide Geometry" }
     public override class var nodeDescription: String { "Generates a Dupin cyclide — a family of surfaces related to tori via sphere inversion" }
 
-    override public class func registerPorts(context: Context) -> [(name: String, port: Port)] {
-        let ports = super.registerPorts(context: context)
+    override public class func registerPorts() -> [(name: String, port: Port)] {
+        let ports = super.registerPorts()
         return [
             ("inputMajorRadius",    ParameterPort(parameter: FloatParameter("Major Radius",    1.5, .inputfield, "Major radius of the base torus before inversion"))),
             ("inputMinorRadius",    ParameterPort(parameter: FloatParameter("Minor Radius",    0.45, .inputfield, "Minor (tube) radius of the base torus before inversion"))),
@@ -480,8 +480,8 @@ public class RomanSurfaceGeometryNode: BaseGeometryNode {
     public override class var name: String { "Roman Surface Geometry" }
     public override class var nodeDescription: String { "Generates Steiner's Roman surface — a self-intersecting immersion of the real projective plane" }
 
-    override public class func registerPorts(context: Context) -> [(name: String, port: Port)] {
-        let ports = super.registerPorts(context: context)
+    override public class func registerPorts() -> [(name: String, port: Port)] {
+        let ports = super.registerPorts()
         return [
             ("inputScale",       ParameterPort(parameter: FloatParameter("Scale",        2.0, .inputfield, "Uniform scale of the surface"))),
             ("inputResolutionU", ParameterPort(parameter: IntParameter("Resolution U", 160, .inputfield, "Segments around the U direction"))),
@@ -523,8 +523,8 @@ public class CrossCapGeometryNode: BaseGeometryNode {
     public override class var name: String { "Cross Cap Geometry" }
     public override class var nodeDescription: String { "Generates a cross-cap — another immersion of the real projective plane with two self-intersection lines" }
 
-    override public class func registerPorts(context: Context) -> [(name: String, port: Port)] {
-        let ports = super.registerPorts(context: context)
+    override public class func registerPorts() -> [(name: String, port: Port)] {
+        let ports = super.registerPorts()
         return [
             ("inputScale",       ParameterPort(parameter: FloatParameter("Scale",        2.0, .inputfield, "Uniform scale of the surface"))),
             ("inputResolutionU", ParameterPort(parameter: IntParameter("Resolution U", 160, .inputfield, "Segments along the U direction"))),
@@ -568,8 +568,8 @@ public class BourSurfaceGeometryNode: BaseGeometryNode {
     public override class var name: String { "Bour Surface Geometry" }
     public override class var nodeDescription: String { "Generates a Bour surface — a minimal surface discovered by Edmond Bour in 1862" }
 
-    override public class func registerPorts(context: Context) -> [(name: String, port: Port)] {
-        let ports = super.registerPorts(context: context)
+    override public class func registerPorts() -> [(name: String, port: Port)] {
+        let ports = super.registerPorts()
         return [
             ("inputRadius",      ParameterPort(parameter: FloatParameter("Radius",      1.35, .inputfield, "Radial extent of the parameter domain"))),
             ("inputTurns",       ParameterPort(parameter: FloatParameter("Turns",        4.0,  .inputfield, "Number of turns (multiples of π) in the angular domain"))),
@@ -620,8 +620,8 @@ public class BreatherSurfaceGeometryNode: BaseGeometryNode {
     public override class var name: String { "Breather Surface Geometry" }
     public override class var nodeDescription: String { "Generates a breather surface — a pseudo-spherical surface related to solutions of the sine-Gordon equation" }
 
-    override public class func registerPorts(context: Context) -> [(name: String, port: Port)] {
-        let ports = super.registerPorts(context: context)
+    override public class func registerPorts() -> [(name: String, port: Port)] {
+        let ports = super.registerPorts()
         return [
             ("inputParameterA",  ParameterPort(parameter: FloatParameter("Parameter A",    0.4,   .inputfield, "Shape parameter in (0, 1); values near 0 or 1 collapse the surface"))),
             ("inputRangeUMin",   ParameterPort(parameter: FloatParameter("Range U Min",   -14.0,  .inputfield, "Lower bound of the U parameter domain"))),
@@ -690,8 +690,8 @@ public class DiniSurfaceGeometryNode: BaseGeometryNode {
     public override class var name: String { "Dini Surface Geometry" }
     public override class var nodeDescription: String { "Generates a Dini surface — a pseudo-spherical surface that looks like a twisted trumpet" }
 
-    override public class func registerPorts(context: Context) -> [(name: String, port: Port)] {
-        let ports = super.registerPorts(context: context)
+    override public class func registerPorts() -> [(name: String, port: Port)] {
+        let ports = super.registerPorts()
         return [
             ("inputRadius",      ParameterPort(parameter: FloatParameter("Radius",       1.0,           .inputfield, "Overall radius of the surface"))),
             ("inputTwist",       ParameterPort(parameter: FloatParameter("Twist",         0.2,           .inputfield, "Axial twist applied per unit of U"))),

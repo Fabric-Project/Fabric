@@ -11,8 +11,8 @@ public final class DepthOfFieldNode: Node
     public override class var nodeTimeMode: Node.TimeMode { .None }
     public override class var nodeDescription: String { "Applies a bokeh depth-of-field pass using a color image and matching depth image." }
 
-    public override class func registerPorts(context: Context) -> [(name: String, port: Port)] {
-        super.registerPorts(context: context) + [
+    public override class func registerPorts() -> [(name: String, port: Port)] {
+        super.registerPorts() + [
             ("inputImage", NodePort<FabricImage>(name: "Image", kind: .Inlet, description: "Input color image to blur")),
             ("inputDepthImage", NodePort<FabricImage>(name: "Depth Image", kind: .Inlet, description: "Input depth image for focus reconstruction")),
             ("inputFocusDistance", ParameterPort(parameter: FloatParameter("Focus Distance", 4.0, 0.001, 1000.0, .slider, "Distance from the camera that stays sharp"))),

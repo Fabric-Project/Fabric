@@ -24,7 +24,7 @@ public final class PointsToLineGeometryNode: BaseGeometryNode
     static let tessellatorGPU = "GPU"
     static let tessellatorCPU = "CPU"
 
-    override public class func registerPorts(context: Context) -> [(name: String, port: Port)]
+    override public class func registerPorts() -> [(name: String, port: Port)]
     {
         [
             ("inputPoints", NodePort<Satin.Points>(name: "Points", kind: .Inlet, description: "The points to stroke, in order, breaking where a point's strokeStart is set. Each point's size multiplies the width, its color blends toward the next, and its normal, or else its rotation turning +z, is the way its ribbon faces")),
@@ -47,7 +47,7 @@ public final class PointsToLineGeometryNode: BaseGeometryNode
             ("inputDashOffset", ParameterPort(parameter: FloatParameter("Dash Offset", 0, -1000, 1000, .inputfield, "Slides the dashes along the line, in world units. Wire time into this to make them march"))),
             ("inputDashesPerSegment", ParameterPort(parameter: IntParameter("Dashes per Segment", 4, .inputfield, "GPU only: the most dashes one segment between two points draws. Raise it for dashes much shorter than the segments"))),
             ("inputPieces", ParameterPort(parameter: StringParameter("Pieces", StrokeGeometryNode.piecesNone, [StrokeGeometryNode.piecesNone, StrokeGeometryNode.piecesStrokes, StrokeGeometryNode.piecesStrokesAndDashes], .dropdown, "CPU only: divides the geometry into pieces for Transform Pieces and Piece Info, one per stroke, or one per stroke with its dashes as children"))),
-        ] + super.registerPorts(context: context)
+        ] + super.registerPorts()
     }
 
     public var inputPoints: NodePort<Satin.Points> { port(named: "inputPoints") }

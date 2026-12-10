@@ -17,7 +17,7 @@ public final class PointsToSweepGeometryNode: BaseGeometryNode
     override public class var nodeTimeMode: Node.TimeMode { .None }
     override public class var nodeDescription: String { "Sweeps a profile along points into tubes on the GPU, one tube per stroke: each point places a ring of the profile, turned along the path without twisting, and neighbouring rings join. Bends keep their width instead of pinching, open strokes are capped flat at their ends, and a stroke whose last point repeats its first point's position closes with no seam. The profile is a stream of 2D points, a closed outline either way round, such as a circle; a last point that repeats the first, as a closed Points Ring's does, is left out. Sizes multiply the radius, Colors color each ring, and Normals, or else Rotations, turn the profile's up to face them. A new stroke starts at each point whose strokeStart attribute is set: branches are separate strokes, so start each inside its parent and it overlaps it; nothing is welded. Connect the geometry to a Mesh, with any material." }
 
-    override public class func registerPorts(context: Context) -> [(name: String, port: Port)]
+    override public class func registerPorts() -> [(name: String, port: Port)]
     {
         [
             ("inputPoints", NodePort<Satin.Points>(name: "Points", kind: .Inlet, description: "The points to sweep along, in order, breaking where a point's strokeStart is set. Each point's size multiplies the radius, its color colors its ring, and its normal, or else its rotation turning +y, is the way the profile's up faces")),
@@ -25,7 +25,7 @@ public final class PointsToSweepGeometryNode: BaseGeometryNode
             ("inputRadius", ParameterPort(parameter: FloatParameter("Radius", 0.05, .inputfield, "Scales the profile, in world units"))),
             ("inputCaps", ParameterPort(parameter: BoolParameter("Caps", true, .button, "When enabled, open strokes are capped flat at their ends"))),
             ("inputClosed", ParameterPort(parameter: BoolParameter("Close All", false, .button, "When enabled, every stroke returns to its first point"))),
-        ] + super.registerPorts(context: context)
+        ] + super.registerPorts()
     }
 
     public var inputPoints: NodePort<Satin.Points> { port(named: "inputPoints") }

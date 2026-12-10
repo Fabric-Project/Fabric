@@ -133,8 +133,8 @@ class SuperShapeGeometryNode : BaseGeometryNode
     override public class var nodeDescription: String { "Provides parametric Geometry based off of the Super Shape formula."}
     
     // Ports
-    override public class func registerPorts(context: Context) -> [(name: String, port: Port)] {
-        let ports = super.registerPorts(context: context)
+    override public class func registerPorts() -> [(name: String, port: Port)] {
+        let ports = super.registerPorts()
         
         return ports +
         [

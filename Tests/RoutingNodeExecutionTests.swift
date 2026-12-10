@@ -48,9 +48,9 @@ private final class CountingProviderNode<PayloadValue: PortValueRepresentable & 
         try super.init(from: decoder)
     }
 
-    override class func registerPorts(context: Context) -> [(name: String, port: Fabric.Port)]
+    override class func registerPorts() -> [(name: String, port: Fabric.Port)]
     {
-        super.registerPorts(context: context) + [
+        super.registerPorts() + [
             ("output", NodePort<PayloadValue>(name: "Output", kind: .Outlet)),
         ]
     }
@@ -82,9 +82,9 @@ private final class CountingFloatConsumerNode: Node
 
     var input: NodePort<Float> { port(named: "input") }
 
-    override class func registerPorts(context: Context) -> [(name: String, port: Fabric.Port)]
+    override class func registerPorts() -> [(name: String, port: Fabric.Port)]
     {
-        super.registerPorts(context: context) + [
+        super.registerPorts() + [
             ("input", NodePort<Float>(name: "Input", kind: .Inlet)),
         ]
     }
@@ -114,9 +114,9 @@ private final class CountingTwoInputConsumerNode: Node
     var inputA: NodePort<Float> { port(named: "inputA") }
     var inputB: NodePort<Float> { port(named: "inputB") }
 
-    override class func registerPorts(context: Context) -> [(name: String, port: Fabric.Port)]
+    override class func registerPorts() -> [(name: String, port: Fabric.Port)]
     {
-        super.registerPorts(context: context) + [
+        super.registerPorts() + [
             ("inputA", NodePort<Float>(name: "Input A", kind: .Inlet)),
             ("inputB", NodePort<Float>(name: "Input B", kind: .Inlet)),
         ]
@@ -145,9 +145,9 @@ private final class AccumulatingFloatNode: Node
     var inputFeedback: NodePort<Float> { port(named: "inputFeedback") }
     var output: NodePort<Float> { port(named: "output") }
 
-    override class func registerPorts(context: Context) -> [(name: String, port: Fabric.Port)]
+    override class func registerPorts() -> [(name: String, port: Fabric.Port)]
     {
-        super.registerPorts(context: context) + [
+        super.registerPorts() + [
             ("inputIncrement", NodePort<Float>(name: "Increment", kind: .Inlet)),
             ("inputFeedback", NodePort<Float>(name: "Feedback", kind: .Inlet)),
             ("output", NodePort<Float>(name: "Output", kind: .Outlet)),
