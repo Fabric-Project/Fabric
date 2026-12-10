@@ -376,9 +376,6 @@ public final class FabricCoreNodesPlugin: NSObject, FabricPlugin
             TweenNode.self,
             RepeatNode.self,
             RippleRepeatNode.self,
-            PairwiseDistanceArrayNode.self,
-            ArrayRangeInterpolateNode.self,
-            ArrayResampleTypeAgnosticNode.self,
 
             // Parameter · Boolean
             BooleanLogicNode.self,
@@ -458,6 +455,10 @@ public final class FabricCoreNodesPlugin: NSObject, FabricPlugin
             ArrayReverseNode.self,
             ArrayShuffleNode.self,
             ArrayQueueNode.self,
+
+            PairwiseDistanceArrayNode.self,
+            ArrayRangeInterpolateNode.self,
+            ArrayResampleTypeAgnosticNode.self,
 
 //            LinePointsNode.self,
 //            RingPointsNode.self,

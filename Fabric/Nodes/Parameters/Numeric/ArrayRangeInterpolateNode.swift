@@ -9,7 +9,7 @@ import Satin
 public final class ArrayRangeInterpolateNode: NumericTypeAgnosticNode
 {
     public override class var name: String { "Array Range Interpolate" }
-    public override class var nodeType: Node.NodeType { .Parameter(parameterType: .Numeric) }
+    public override class var nodeType: Node.NodeType { .Parameter(parameterType: .Array) }
     override public class var nodeExecutionMode: Node.ExecutionMode { .Processor }
     override public class var nodeTimeMode: Node.TimeMode { .None }
     override public class var nodeDescription: String { "Generates an array interpolated from From to To using the selected easing function." }

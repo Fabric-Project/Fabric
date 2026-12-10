@@ -9,7 +9,7 @@ import Satin
 public final class PairwiseDistanceArrayNode: NumericTypeAgnosticNode
 {
     public override class var name: String { "Pairwise Distance Array" }
-    public override class var nodeType: Node.NodeType { .Parameter(parameterType: .Numeric) }
+    public override class var nodeType: Node.NodeType { .Parameter(parameterType: .Array) }
     override public class var nodeExecutionMode: Node.ExecutionMode { .Processor }
     override public class var nodeTimeMode: Node.TimeMode { .None }
     override public class var nodeDescription: String { "Computes one distance per pair of elements from two numeric arrays using zip-shortest." }

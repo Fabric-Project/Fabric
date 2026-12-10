@@ -9,7 +9,7 @@ import Satin
 public final class ArrayResampleTypeAgnosticNode: NumericTypeAgnosticNode
 {
     public override class var name: String { "Array Resample" }
-    public override class var nodeType: Node.NodeType { .Parameter(parameterType: .Numeric) }
+    public override class var nodeType: Node.NodeType { .Parameter(parameterType: .Array) }
     override public class var nodeExecutionMode: Node.ExecutionMode { .Processor }
     override public class var nodeTimeMode: Node.TimeMode { .None }
     override public class var nodeDescription: String { "Resamples a numeric array to a new count using type-appropriate interpolation." }
