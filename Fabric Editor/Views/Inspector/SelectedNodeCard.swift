@@ -4,6 +4,7 @@
 //
 
 import SwiftUI
+import Fabric
 import UniformTypeIdentifiers
 
 /// One inspector card per selected node. A separate view so each card

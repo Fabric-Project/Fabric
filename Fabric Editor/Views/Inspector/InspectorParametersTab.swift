@@ -4,6 +4,7 @@
 //
 
 import SwiftUI
+import Fabric
 import UniformTypeIdentifiers
 
 /// The inspector's first tab: the document's published parameters and a card

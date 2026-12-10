@@ -109,7 +109,7 @@ internal import AnyCodable
     @ObservationIgnored private var cachedPublishedOutputPortsRevision: Int?
     @ObservationIgnored private var cachedPublishedOutputPorts: [Port] = []
   
-    @ObservationIgnored weak var lastNode:(Node)? = nil
+    @ObservationIgnored public internal(set) weak var lastNode:(Node)? = nil
 
     public func markConnectionTopologyChanged()
     {

@@ -34,7 +34,17 @@ struct InspectorHelpTab: View
                     .foregroundStyle(.secondary)
                     .textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
-                
+
+                if !topic.inputs.isEmpty
+                {
+                    HelpPortList(title: "Inputs", ports: topic.inputs)
+                }
+
+                if !topic.outputs.isEmpty
+                {
+                    HelpPortList(title: "Outputs", ports: topic.outputs)
+                }
+
                 Spacer()
                 
                 Divider()

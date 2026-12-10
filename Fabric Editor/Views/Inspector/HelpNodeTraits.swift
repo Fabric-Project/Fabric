@@ -4,6 +4,7 @@
 //
 
 import SwiftUI
+import Fabric
 
 /// The Help tab's node facts, above its source caption: the node type, and
 /// how the renderer schedules the node, by execution mode and time mode.

@@ -538,7 +538,7 @@ open class Node : Codable, Equatable, Identifiable, Hashable, Copyable, CustomDe
         self.invalidatePortCaches()
     }
 
-    internal func inputPorts() -> [Port]
+    public func inputPorts() -> [Port]
     {
         if let cachedInputPorts {
             return cachedInputPorts
@@ -549,7 +549,7 @@ open class Node : Codable, Equatable, Identifiable, Hashable, Copyable, CustomDe
         return inputPorts
     }
 
-    internal func outputPorts() -> [Port]
+    public func outputPorts() -> [Port]
     {
         if let cachedOutputPorts {
             return cachedOutputPorts

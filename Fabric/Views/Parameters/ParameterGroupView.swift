@@ -10,12 +10,18 @@ import SwiftUI
 import Satin
 import UniformTypeIdentifiers
 
-struct ParameterGroupView : View
+public struct ParameterGroupView : View
 {
     let parameterGroup:ParameterGroup
     var fileContentTypes: [UTType] = [.data]
 
-    var body: some View
+    public init(parameterGroup: ParameterGroup, fileContentTypes: [UTType] = [.data])
+    {
+        self.parameterGroup = parameterGroup
+        self.fileContentTypes = fileContentTypes
+    }
+
+    public var body: some View
     {
         VStack(alignment: .leading, spacing:15.0)
         {
@@ -33,7 +39,7 @@ struct ParameterGroupView : View
     /// Whether the view has a control for the parameter. One it has none for
     /// is left out rather than shown as a bare label: a Transform's inlet is
     /// fed from the graph, and an unannotated uniform's name is on its inlet.
-    static func hasEditor(_ param: any Parameter) -> Bool
+    public static func hasEditor(_ param: any Parameter) -> Bool
     {
         Self.editor(for: param) != nil
     }

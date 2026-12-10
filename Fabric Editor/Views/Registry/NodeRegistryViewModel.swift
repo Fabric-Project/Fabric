@@ -35,12 +35,18 @@ import Fabric
         }
     }
 
-    var selection: Set<UUID> = []
+    private var listSnapshot = ListSnapshot(sections: [], selection: [])
 
-    private(set) var sections: [NodeSection] = []
+    var selection: Set<UUID>
+    {
+        get { self.listSnapshot.selection }
+        set { self.listSnapshot.selection = newValue }
+    }
+
+    var sections: [NodeSection] { self.listSnapshot.sections }
 
     /// Every node the sections show, in list order.
-    private(set) var visibleNodes: [NodeClassWrapper] = []
+    var visibleNodes: [NodeClassWrapper] { self.listSnapshot.visibleNodes }
 
     var hasVisibleNodes: Bool { !self.visibleNodes.isEmpty }
 
@@ -100,28 +106,33 @@ import Fabric
 
     private func updateSectionsAndSelection()
     {
-        self.updateSections()
-
-        let visibleNodeIDs = Set(self.visibleNodes.map(\.id))
-        self.selection.formIntersection(visibleNodeIDs)
-
-        if self.selection.isEmpty
-        {
-            self.selectFirstNode()
-        }
+        self.updateSections(reconcileSelection: true)
     }
 
-    private func updateSections()
+    private func updateSections(reconcileSelection: Bool = false)
     {
         let shownNodes = self.availableNodes.filter(self.shows)
         let shownNodesByType = Dictionary(grouping: shownNodes, by: \.nodeType)
 
-        self.sections = self.category.nodeTypes.compactMap { nodeType in
+        let sections = self.category.nodeTypes.compactMap { nodeType -> NodeSection? in
             guard let nodes = shownNodesByType[nodeType] else { return nil }
             return NodeSection(nodeType: nodeType, nodes: nodes)
         }
 
-        self.visibleNodes = self.sections.flatMap(\.nodes)
+        var snapshot = ListSnapshot(sections: sections, selection: self.selection)
+        if reconcileSelection
+        {
+            let visibleNodeIDs = Set(snapshot.visibleNodes.map(\.id))
+            snapshot.selection.formIntersection(visibleNodeIDs)
+
+            if snapshot.selection.isEmpty, let firstNode = snapshot.visibleNodes.first
+            {
+                snapshot.selection = [firstNode.id]
+            }
+        }
+
+        // Publish rows, navigation order and reconciled selection together.
+        self.listSnapshot = snapshot
     }
 
     /// A node shows when its category lists it, it matches the toggle that is

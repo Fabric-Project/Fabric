@@ -4,6 +4,7 @@
 //
 
 import SwiftUI
+import Fabric
 
 /// What the inspector's Help tab describes: the node last chosen in either
 /// the registry sidebar or the canvas, whichever changed or took focus last.
@@ -37,7 +38,9 @@ import SwiftUI
                                executionMode: nodeWrapper.nodeClass.nodeExecutionMode,
                                timeMode: nodeWrapper.nodeClass.nodeTimeMode,
                                source: Self.source(pluginID: nodeWrapper.pluginBundleID,
-                                                   fileURL: nodeWrapper.fileURL)))
+                                                   fileURL: nodeWrapper.fileURL),
+                               inputs: [],
+                               outputs: []))
     }
 
     /// The node selected on the canvas, or nil when none is.
@@ -62,7 +65,9 @@ import SwiftUI
                                executionMode: node.nodeExecutionMode,
                                timeMode: node.nodeTimeMode,
                                source: Self.source(pluginID: pluginID,
-                                                   fileURL: registryEntry?.fileURL)))
+                                                   fileURL: registryEntry?.fileURL),
+                               inputs: node.inputPorts().map(PortSummary.init(port:)),
+                               outputs: node.outputPorts().map(PortSummary.init(port:))))
     }
 
     private func updateTopic(_ newTopic: Topic?)

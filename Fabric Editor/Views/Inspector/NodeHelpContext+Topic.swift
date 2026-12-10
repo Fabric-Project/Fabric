@@ -4,6 +4,7 @@
 //
 
 import Foundation
+import Fabric
 
 extension NodeHelpContext
 {
@@ -16,5 +17,9 @@ extension NodeHelpContext
         public let executionMode: Node.ExecutionMode
         public let timeMode: Node.TimeMode
         public let source: Source
+        /// The instance's ports. Empty for a registry entry, which describes
+        /// the node type rather than an instance.
+        public let inputs: [PortSummary]
+        public let outputs: [PortSummary]
     }
 }
