@@ -8,7 +8,7 @@ import Satin
 
 public final class PairwiseDistanceArrayNode: NumericTypeAgnosticNode
 {
-    public override class var name: String { "Pairwise Distance Array" }
+    public override class var name: String { "Array Pairwise Distance" }
     public override class var nodeType: Node.NodeType { .Parameter(parameterType: .Array) }
     override public class var nodeExecutionMode: Node.ExecutionMode { .Processor }
     override public class var nodeTimeMode: Node.TimeMode { .None }
