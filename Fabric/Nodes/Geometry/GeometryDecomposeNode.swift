@@ -132,7 +132,6 @@ public final class GeometryDecomposeNode: Node
         case .posed: return "A posed view draws another geometry in its own pose; take the source geometry apart instead"
         case .missingPosition: return "The geometry has no positions"
         case let .indexOutOfRange(position, value): return "Index \(position) is \(value), too large for a stream of Ints"
-        case .gpuShortIndices: return "The geometry's 16-bit indices are on the GPU only, and can't be widened without a GPU pass yet"
         }
     }
 }

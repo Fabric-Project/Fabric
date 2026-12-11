@@ -29,31 +29,6 @@ struct StreamReviewRegressionTests {
         }
     }
 
-    @Test("Interleave decodes each input's precision", arguments: [false, true])
-    func mixedPrecision(reversed: Bool) throws {
-        let harness = try #require(GraphExecutionTestHarness())
-        let single = try Float.publishStream([10, 20], allocator: harness.context.gpuAllocator).attribute
-        let halves: [UInt16] = [0x3c00, 0x4000]
-        let buffer = try halves.withUnsafeBytes { bytes in
-            let address = try #require(bytes.baseAddress)
-            return try #require(harness.context.device.makeBuffer(bytes: address, length: bytes.count, options: .storageModeShared))
-        }
-        let half = PublishedAttribute(adopting: buffer, layout: AttributeLayout(scalar: .float16, components: 1, byteOffset: 0, byteStride: 2), count: 2)
-        let node = StreamInterleaveNode(context: harness.context, strategy: PortType.Float)
-        let inputA: NodePort<GPUStream<Float>> = node.port(named: "inputA")
-        let inputB: NodePort<GPUStream<Float>> = node.port(named: "inputB")
-        inputA.value = try GPUStream(attribute: reversed ? half : single)
-        inputB.value = try GPUStream(attribute: reversed ? single : half)
-        let commands = try execute(node, harness: harness)
-        let output: NodePort<GPUStream<Float>> = node.port(named: "outputStream")
-        let attribute = try #require(output.value?.attribute)
-        #expect(attribute.layout.scalar == .float32)
-        // Only decode float32 here; the old reversed path produces half storage.
-        if attribute.layout.scalar == .float32 {
-            #expect(try read(attribute, commands: commands, device: harness.context.device) == (reversed ? [1, 10, 2, 20] : [10, 1, 20, 2]))
-        } else { commands.commit(); commands.waitUntilCompleted() }
-    }
-
     @Test("Transform Points handles singular normals and transforms previous positions")
     func transformedAttributes() throws {
         let harness = try #require(GraphExecutionTestHarness())

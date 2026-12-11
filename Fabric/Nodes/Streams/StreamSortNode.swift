@@ -44,11 +44,11 @@ public final class StreamSortNode: Node
         var capacity: UInt32
         var stride: UInt32
         var offset: UInt32
-        var scalar: UInt32
         var hasGPUCount: UInt32
         var descending: UInt32
         var reserved0: UInt32 = 0
         var reserved1: UInt32 = 0
+        var reserved2: UInt32 = 0
     }
 
     /// Compiles the key kernel and the sort here, never in `execute`.
@@ -126,7 +126,7 @@ public final class StreamSortNode: Node
             let sortKeys = try allocator.makeBuffer(length: capacity * 4, memoryClass: .gpuOnly, label: "Stream Sort Keys")
             let layout = keys.attribute.layout
             var uniforms = SortKeyUniforms(capacity: UInt32(capacity), stride: UInt32(layout.byteStride), offset: UInt32(layout.byteOffset),
-                                           scalar: layout.scalar == .float16 ? 1 : 0, hasGPUCount: 0, descending: inputDescending.value == true ? 1 : 0)
+                                           hasGPUCount: 0, descending: inputDescending.value == true ? 1 : 0)
             var liveCount: DrawArguments?
             if case let .gpu(arguments, _) = keys.count
             {
@@ -163,11 +163,11 @@ public final class StreamSortNode: Node
         uint capacity;
         uint stride;
         uint offset;
-        uint scalar;      // 0 float32, 1 float16
         uint hasGPUCount;
         uint descending;
         uint reserved0;
         uint reserved1;
+        uint reserved2;
     };
 
     kernel void sortStreamKeys(device const uchar *data [[buffer(0)]],
@@ -179,7 +179,7 @@ public final class StreamSortNode: Node
         const uint live = u.hasGPUCount != 0 ? min(gpuCount[0], u.capacity) : u.capacity;
         if (id >= live) { keys[id] = 0xFFFFFFFFu; return; }
         device const uchar *element = data + u.offset + id * u.stride;
-        const float value = u.scalar == 1 ? float(*(device const half *)element) : *(device const float *)element;
+        const float value = *(device const float *)element;
         // Negative floats order backwards as bits, so flip them; positive ones get the top bit.
         const uint bits = as_type<uint>(value);
         const uint ascending = (bits & 0x80000000u) != 0 ? ~bits : (bits | 0x80000000u);

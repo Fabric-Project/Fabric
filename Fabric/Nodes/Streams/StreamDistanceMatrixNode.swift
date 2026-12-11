@@ -154,11 +154,11 @@ public final class StreamDistanceMatrixNode: StrategyNode
         var capacity: UInt32
         var stride: UInt32
         var offset: UInt32
-        var scalar: UInt32
         var components: UInt32
         var hasGPUCount: UInt32
         var metric: UInt32
-        var reserved: UInt32 = 0
+        var reserved0: UInt32 = 0
+        var reserved1: UInt32 = 0
     }
 
     override public func rebuildPorts(forStrategy strategy: (any NodeStrategyOption)?)
@@ -266,7 +266,7 @@ public final class StreamDistanceMatrixNode: StrategyNode
                 livePairs = try DrawArguments(buffer: record, offset: 0)
             }
             var uniforms = DistanceMatrixUniforms(capacity: UInt32(capacity), stride: UInt32(layout.byteStride), offset: UInt32(layout.byteOffset),
-                                                  scalar: layout.scalar == .float16 ? 1 : 0, components: UInt32(layout.components),
+                                                  components: UInt32(layout.components),
                                                   hasGPUCount: liveCount == nil ? 0 : 1, metric: metric)
             guard let encoder = commandBuffer.makeComputeCommandEncoder() else
             {
@@ -312,11 +312,11 @@ public final class StreamDistanceMatrixNode: StrategyNode
         uint capacity;
         uint stride;
         uint offset;
-        uint scalar;      // 0 float32, 1 float16
         uint components;
         uint hasGPUCount;
         uint metric;      // 0 Euclidean, 1 Manhattan, 2 Cosine
-        uint reserved;
+        uint reserved0;
+        uint reserved1;
     };
 
     // An element as a float4, its missing components zero, which no metric counts.
@@ -324,7 +324,7 @@ public final class StreamDistanceMatrixNode: StrategyNode
         device const uchar *element = data + u.offset + index * u.stride;
         float4 value = float4(0.0);
         for (uint component = 0; component < min(u.components, 4u); component++) {
-            value[component] = u.scalar == 1 ? float(((device const half *)element)[component]) : ((device const float *)element)[component];
+            value[component] = ((device const float *)element)[component];
         }
         return value;
     }

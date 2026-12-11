@@ -129,22 +129,6 @@ struct StreamComputeTests
         #expect(compute.status == nil)
     }
 
-    @Test("Stream Compute decodes half-precision input")
-    func readsHalfInput() throws
-    {
-        guard let harness = GraphExecutionTestHarness(renderWidth: 64, renderHeight: 64) else { return }
-        let graph = Graph(context: harness.context)
-        let compute = StreamComputeNode(context: harness.context, settings: Self.doubling)
-        graph.addNode(compute)
-        // 1 and -2.5 as halves.
-        let halves = try PublishedAttribute.publishing(ContiguousArray<UInt16>([0x3C00, 0xC100]), scalar: .float16, components: 1,
-                                                       allocator: harness.context.gpuAllocator)
-        let input = try #require(compute.findPort(named: "inputStream.source.Float") as NodePort<GPUStream<Float>>?)
-        input.value = try GPUStream(attribute: halves)
-
-        #expect(try readBack(compute.port(named: "outputStream.doubled.Float"), as: Float.self, type: .Float, in: graph, harness) == [2, -5])
-    }
-
     @Test("A counted input's GPU count travels to the outputs, and limits what is written")
     func gpuCountTravels() throws
     {

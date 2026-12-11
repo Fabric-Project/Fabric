@@ -86,7 +86,7 @@ A list of Nodes (planned and implemented) for Fabric.
 - [x] Stream Compute (a Metal function writes typed streams from the streams it reads; count from Count or an input, GPU counts included)
 - [x] Stream from Image (an image's colors and texture coordinates as streams, every Step pixels)
 - [x] Stream Feedback (last frame's stream, to keep state such as particle positions; Initial on the first frame and on Reset)
-- [x] Stream Math (elementwise add, subtract, multiply, divide, power, min, max, modulo, multiply add, as Number Math does; dividing or Modulo by 0 gives 0; Operation a parameter; B and C each a value or a stream, chosen in Settings; C used only by Multiply Add)
+- [x] Stream Math (elementwise add, subtract, multiply, divide, power, min, max, modulo, multiply add, as Number Math does; dividing or Modulo by 0 gives 0; Operation a parameter; B and C each a value or a stream, chosen in Settings; C used only by Multiply Add, A × B + C as one fma)
 - [x] Stream Blend (Value Blend for streams: each element of Source toward Target by Blend Amount, extrapolating outside 0 to 1; Target and Blend Amount each a value or a stream, chosen in Settings)
 - [x] Stream Function (Number Function on every element: sine, cosine, tangent, their inverses, log, log10, exp, abs, with the same guards; the function a parameter)
 - [x] Stream Compare (each Float or Int element of A against B: less, less or equal, greater, greater or equal, equal, not equal, an Operation parameter, with Tolerance for Float equality; Bool stream out; B a value or a stream, chosen in Settings)

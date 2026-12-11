@@ -102,7 +102,7 @@ public final class TransformPointsNode: BaseGPUPointsNode
         var byteOffset: UInt32
         var kind: UInt32
         var components: UInt32
-        var isHalf: UInt32
+        var reserved: UInt32 = 0
     }
 
     /// The kernel's code for a kind; `.none` is never moved.
@@ -125,13 +125,11 @@ public final class TransformPointsNode: BaseGPUPointsNode
     {
         let kind = name.transformKind
         let layout = attribute.layout
-        let scalarSize = layout.scalar == .float16 ? 2 : 4
-        let isFloat = layout.scalar == .float32 || layout.scalar == .float16
         let neededComponents = kind == .orientation ? 4 : 3
-        guard isFloat, layout.components >= neededComponents, layout.byteStride % scalarSize == 0, layout.byteOffset % scalarSize == 0 else
+        guard layout.scalar == .float32, layout.components >= neededComponents, layout.byteStride % 4 == 0, layout.byteOffset % 4 == 0 else
         {
             throw FabricError(.execution(.failed), severity: .recoverable,
-                              message: "Points Transform can't move these points' \(name) attribute: it needs \(neededComponents == 4 ? "four" : "three or four") float32 or float16 components.")
+                              message: "Points Transform can't move these points' \(name) attribute: it needs \(neededComponents == 4 ? "four" : "three or four") float32 components.")
         }
 
         // A tangent keeps its handedness and an orientation is a whole quaternion; the rest are three.
@@ -160,8 +158,7 @@ public final class TransformPointsNode: BaseGPUPointsNode
                                                    byteStride: UInt32(layout.byteStride),
                                                    byteOffset: UInt32(layout.byteOffset),
                                                    kind: Self.kernelCode(for: kind),
-                                                   components: UInt32(min(layout.components, 4)),
-                                                   isHalf: layout.scalar == .float16 ? 1 : 0)
+                                                   components: UInt32(min(layout.components, 4)))
             encoder.label = "Points Transform"
             encoder.setBuffer(attribute.buffer, offset: 0, index: 0)
             encoder.setBuffer(output, offset: 0, index: 1)
@@ -189,7 +186,7 @@ public final class TransformPointsNode: BaseGPUPointsNode
         uint byteOffset;
         uint kind;
         uint components;
-        uint isHalf;
+        uint reserved;
     };
 
     /// Element `id`'s components as floats; those it doesn't have read 0, and w 1.
@@ -197,8 +194,7 @@ public final class TransformPointsNode: BaseGPUPointsNode
         device const uchar *element = source + uniforms.byteOffset + id * uniforms.byteStride;
         float4 value = float4(0.0, 0.0, 0.0, 1.0);
         for (uint component = 0; component < uniforms.components; component++) {
-            value[component] = uniforms.isHalf != 0 ? float(((device const half *)element)[component])
-                                                    : ((device const float *)element)[component];
+            value[component] = ((device const float *)element)[component];
         }
         return value;
     }

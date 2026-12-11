@@ -115,9 +115,10 @@ struct StreamPortTests
         #expect(try GPUStream<simd_float3>(attribute: float3).count == .known(3))
         #expect(throws: GPUStreamError.layoutDoesNotMatchElement(.Vector4)) { try GPUStream<simd_float4>(attribute: float3) }
 
+        // Streams carry float32 only: half data is promoted where it enters, never streamed.
         let halves = ContiguousArray<SIMD4<UInt16>>(repeating: .zero, count: 2)
         let half3 = try PublishedAttribute.publishing(halves, scalar: .float16, components: 3, allocator: context.gpuAllocator)
-        #expect(try GPUStream<simd_float3>(attribute: half3).attribute === half3)
+        #expect(throws: GPUStreamError.layoutDoesNotMatchElement(.Vector3)) { try GPUStream<simd_float3>(attribute: half3) }
 
         let floats = try PublishedAttribute.publishing(ContiguousArray<Float>([1, 2]), scalar: .float32, components: 1, allocator: context.gpuAllocator)
         #expect(throws: GPUStreamError.layoutDoesNotMatchElement(.Int)) { try GPUStream<Int>(attribute: floats) }

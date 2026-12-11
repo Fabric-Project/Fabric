@@ -170,64 +170,6 @@ struct StreamNodeTests
         #expect((readback.findPort(named: "outputArray") as NodePort<ContiguousArray<Float>>?)?.value == [1, 2])
     }
 
-    @Test("Stream to Array decodes half-precision storage")
-    func halfStorageDecodes() throws
-    {
-        let harness = try #require(GraphExecutionTestHarness())
-        // 1, -2.5, 65504 and 2⁻²⁴ (the smallest subnormal) as IEEE halves.
-        let halves = ContiguousArray<UInt16>([0x3C00, 0xC100, 0x7BFF, 0x0001])
-        let attribute = try PublishedAttribute.publishing(halves, scalar: .float16, components: 1, allocator: harness.context.gpuAllocator)
-
-        let graph = Graph(context: harness.context)
-        let readback = StreamToArrayNode(context: harness.context, strategy: PortType.Float)
-        readback.executionPolicy = .synchronous
-        let consumer = RecordingConsumer(context: harness.context)
-        graph.addNode(readback)
-        graph.addNode(consumer)
-        graph.connect(readback.port(named: "outputArray"), to: consumer.input)
-        let input = try #require(readback.findPort(named: "inputStream") as NodePort<GPUStream<Float>>?)
-        input.value = try GPUStream(attribute: attribute)
-        try runFrames(graph, harness, frames: 0...0)
-
-        let output = (readback.findPort(named: "outputArray") as NodePort<ContiguousArray<Float>>?)?.value
-        #expect(output == [1, -2.5, 65504, Float(sign: .plus, exponent: -24, significand: 1)])
-    }
-
-    /// A Float stream of `attribute` read back through Stream to Array in one frame.
-    private func readBackFloats(_ attribute: PublishedAttribute, _ harness: GraphExecutionTestHarness) throws -> ContiguousArray<Float>?
-    {
-        let graph = Graph(context: harness.context)
-        let readback = StreamToArrayNode(context: harness.context, strategy: PortType.Float)
-        readback.executionPolicy = .synchronous
-        let consumer = RecordingConsumer(context: harness.context)
-        graph.addNode(readback)
-        graph.addNode(consumer)
-        graph.connect(readback.port(named: "outputArray"), to: consumer.input)
-        let input = try #require(readback.findPort(named: "inputStream") as NodePort<GPUStream<Float>>?)
-        input.value = try GPUStream(attribute: attribute)
-        try runFrames(graph, harness, frames: 0...0)
-        return (readback.findPort(named: "outputArray") as NodePort<ContiguousArray<Float>>?)?.value
-    }
-
-    @Test("Half streams of any length read back, from memory the CPU can see or GPU-only memory")
-    func oddLengthHalvesReadBack() throws
-    {
-        let harness = try #require(GraphExecutionTestHarness())
-        // One half: two bytes, short of a 4-byte copy.
-        let one = try PublishedAttribute.publishing(ContiguousArray<UInt16>([0x3C00]), scalar: .float16, components: 1,
-                                                    allocator: harness.context.gpuAllocator)
-        #expect(try readBackFloats(one, harness) == [1])
-
-        #if os(macOS)
-        // Three halves in six bytes of memory the CPU can't read in place: no aligned window fits,
-        // so the byte-copy kernel takes them.
-        var halves: [UInt16] = [0x3C00, 0xC100, 0x7BFF]
-        let managed = try #require(harness.context.device.makeBuffer(bytes: &halves, length: 6, options: .storageModeManaged))
-        let attribute = PublishedAttribute(adopting: managed, layout: AttributeLayout(scalar: .float16, components: 1, byteOffset: 0, byteStride: 2), count: 3)
-        #expect(try readBackFloats(attribute, harness) == [1, -2.5, 65504])
-        #endif
-    }
-
     @Test("Deferred stream readback delivers each Iterator iteration its own result")
     func iteratorDelivery() throws
     {

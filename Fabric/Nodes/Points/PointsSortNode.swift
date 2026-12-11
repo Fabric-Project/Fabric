@@ -60,11 +60,11 @@ public final class PointsSortNode: Node
         var capacity: UInt32
         var stride: UInt32
         var offset: UInt32
-        var scalar: UInt32
         var hasGPUCount: UInt32
         var mode: UInt32
         var backToFront: UInt32
-        var reserved: UInt32 = 0
+        var reserved0: UInt32 = 0
+        var reserved1: UInt32 = 0
     }
 
     /// Compiles the kernels and the sort here, never in `execute`.
@@ -134,11 +134,11 @@ public final class PointsSortNode: Node
             outputOrder.send(nil)
             return
         }
-        guard position.scalar == .float32 || position.scalar == .float16, position.components >= 3,
-              position.byteStride % 2 == 0, position.byteOffset % 2 == 0
+        guard position.scalar == .float32, position.components >= 3,
+              position.byteStride % 4 == 0, position.byteOffset % 4 == 0
         else
         {
-            setExecutionStatus(.error("Points Sort needs float positions with three components"))
+            setExecutionStatus(.error("Points Sort needs float32 positions with three components"))
             outputOrder.send(nil)
             return
         }
@@ -159,7 +159,7 @@ public final class PointsSortNode: Node
             cameraTransform.columns.3 = simd_float4(cameraPosition, 1)
             var uniforms = SortPointsUniforms(view: cameraTransform.inverse, camera: simd_float4(cameraPosition, 1),
                                               capacity: UInt32(capacity), stride: UInt32(position.byteStride), offset: UInt32(position.byteOffset),
-                                              scalar: position.scalar == .float16 ? 1 : 0, hasGPUCount: points.drawArguments == nil ? 0 : 1,
+                                              hasGPUCount: points.drawArguments == nil ? 0 : 1,
                                               mode: inputMode.value == Self.viewDepthMode ? 1 : 0,
                                               backToFront: inputOrder.value == Self.frontToBack ? 0 : 1)
             guard let encoder = commandBuffer.makeComputeCommandEncoder() else
@@ -196,11 +196,11 @@ public final class PointsSortNode: Node
         uint capacity;
         uint stride;
         uint offset;
-        uint scalar;        // 0 float32, 1 float16
         uint hasGPUCount;
         uint mode;          // 0 Distance, 1 View Depth
         uint backToFront;
-        uint reserved;
+        uint reserved0;
+        uint reserved1;
     };
 
     kernel void sortPointsKeys(device const uchar *positions [[buffer(0)]],
@@ -212,14 +212,7 @@ public final class PointsSortNode: Node
         const uint live = u.hasGPUCount != 0 ? min(gpuCount[0], u.capacity) : u.capacity;
         if (id >= live) { keys[id] = 0xFFFFFFFFu; return; }
         device const uchar *element = positions + u.offset + id * u.stride;
-        float3 p;
-        if (u.scalar == 1) {
-            device const half *h = (device const half *)element;
-            p = float3(h[0], h[1], h[2]);
-        } else {
-            device const float *f = (device const float *)element;
-            p = float3(f[0], f[1], f[2]);
-        }
+        const float3 p = float3(*(device const packed_float3 *)element);
         float depth;
         if (u.mode == 0) {
             const float3 d = p - u.camera.xyz;

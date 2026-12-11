@@ -153,11 +153,12 @@ public protocol GPUStreamElement: PortValueRepresentable
 {
     /// Components per element.
     static var streamComponents: Int { get }
-    /// The scalar storage this element allows. The first is what new streams use.
-    static var streamScalars: [AttributeScalar] { get }
+    /// The one scalar storage this element has. Float elements are float32 only: half data is
+    /// promoted where it enters, never carried in a stream.
+    static var streamScalar: AttributeScalar { get }
 
-    /// Copies `values` into a new attribute in the first of `streamScalars`. `clamped` is true when
-    /// a value didn't fit that storage.
+    /// Copies `values` into a new attribute in `streamScalar`. `clamped` is true when a value
+    /// didn't fit that storage.
     static func publishStream(_ values: ContiguousArray<Self>, allocator: GPUAllocator) throws -> (attribute: PublishedAttribute, clamped: Bool)
 
     /// Reads `count` elements stored in `layout` from `bytes`, which the CPU can read.
@@ -166,10 +167,10 @@ public protocol GPUStreamElement: PortValueRepresentable
 
 extension GPUStreamElement
 {
-    /// Float elements copy as they are: float32, one element per value at the value's stride.
+    /// Float elements copy as they are, in `streamScalar`, one element per value at the value's stride.
     public static func publishStream(_ values: ContiguousArray<Self>, allocator: GPUAllocator) throws -> (attribute: PublishedAttribute, clamped: Bool)
     {
-        let attribute = try PublishedAttribute.publishing(values, scalar: .float32, components: streamComponents,
+        let attribute = try PublishedAttribute.publishing(values, scalar: streamScalar, components: streamComponents,
                                                           allocator: allocator, label: "Stream")
         return (attribute, false)
     }
@@ -178,7 +179,7 @@ extension GPUStreamElement
 extension Swift.Float: GPUStreamElement
 {
     public static var streamComponents: Int { 1 }
-    public static var streamScalars: [AttributeScalar] { [.float32, .float16] }
+    public static var streamScalar: AttributeScalar { .float32 }
 
     public static func readStream(_ bytes: UnsafeRawPointer, layout: AttributeLayout, count: Int) -> ContiguousArray<Float>
     {
@@ -190,7 +191,7 @@ extension Swift.Float: GPUStreamElement
 extension Swift.Int: GPUStreamElement
 {
     public static var streamComponents: Int { 1 }
-    public static var streamScalars: [AttributeScalar] { [.int32] }
+    public static var streamScalar: AttributeScalar { .int32 }
 
     public static func publishStream(_ values: ContiguousArray<Int>, allocator: GPUAllocator) throws -> (attribute: PublishedAttribute, clamped: Bool)
     {
@@ -213,7 +214,7 @@ extension Swift.Int: GPUStreamElement
 extension simd.simd_float4x4: GPUStreamElement
 {
     public static var streamComponents: Int { 16 }
-    public static var streamScalars: [AttributeScalar] { [.float32] }
+    public static var streamScalar: AttributeScalar { .float32 }
 
     public static func readStream(_ bytes: UnsafeRawPointer, layout: AttributeLayout, count: Int) -> ContiguousArray<simd_float4x4>
     {
@@ -231,7 +232,7 @@ extension simd.simd_float4x4: GPUStreamElement
 extension Swift.Bool: GPUStreamElement
 {
     public static var streamComponents: Int { 1 }
-    public static var streamScalars: [AttributeScalar] { [.uint8] }
+    public static var streamScalar: AttributeScalar { .uint8 }
 
     public static func publishStream(_ values: ContiguousArray<Bool>, allocator: GPUAllocator) throws -> (attribute: PublishedAttribute, clamped: Bool)
     {
@@ -249,7 +250,7 @@ extension Swift.Bool: GPUStreamElement
 extension simd.simd_float2: GPUStreamElement
 {
     public static var streamComponents: Int { 2 }
-    public static var streamScalars: [AttributeScalar] { [.float32, .float16] }
+    public static var streamScalar: AttributeScalar { .float32 }
 
     public static func readStream(_ bytes: UnsafeRawPointer, layout: AttributeLayout, count: Int) -> ContiguousArray<simd_float2>
     {
@@ -263,7 +264,7 @@ extension simd.simd_float2: GPUStreamElement
 extension simd.simd_float3: GPUStreamElement
 {
     public static var streamComponents: Int { 3 }
-    public static var streamScalars: [AttributeScalar] { [.float32, .float16] }
+    public static var streamScalar: AttributeScalar { .float32 }
 
     public static func readStream(_ bytes: UnsafeRawPointer, layout: AttributeLayout, count: Int) -> ContiguousArray<simd_float3>
     {
@@ -278,7 +279,7 @@ extension simd.simd_float3: GPUStreamElement
 extension simd.simd_float4: GPUStreamElement
 {
     public static var streamComponents: Int { 4 }
-    public static var streamScalars: [AttributeScalar] { [.float32, .float16] }
+    public static var streamScalar: AttributeScalar { .float32 }
 
     public static func readStream(_ bytes: UnsafeRawPointer, layout: AttributeLayout, count: Int) -> ContiguousArray<simd_float4>
     {
@@ -286,12 +287,10 @@ extension simd.simd_float4: GPUStreamElement
     }
 }
 
-/// One float or half component of one element, as a float.
+/// One float32 component of one element.
 private func streamComponent(_ bytes: UnsafeRawPointer, layout: AttributeLayout, index: Int, component: Int) -> Float
 {
-    let address = bytes + layout.byteOffset + index * layout.byteStride + component * layout.scalar.byteSize
-    if layout.scalar == .float16 { return floatFromHalf(address.loadUnaligned(as: UInt16.self)) }
-    return address.loadUnaligned(as: Float.self)
+    (bytes + layout.byteOffset + index * layout.byteStride + component * MemoryLayout<Float>.stride).loadUnaligned(as: Float.self)
 }
 
 private func streamFloat4(_ bytes: UnsafeRawPointer, layout: AttributeLayout, index: Int) -> simd_float4
@@ -300,26 +299,6 @@ private func streamFloat4(_ bytes: UnsafeRawPointer, layout: AttributeLayout, in
                 streamComponent(bytes, layout: layout, index: index, component: 1),
                 streamComponent(bytes, layout: layout, index: index, component: 2),
                 streamComponent(bytes, layout: layout, index: index, component: 3))
-}
-
-/// IEEE half to float by bits: `Float16` isn't available on Intel Macs.
-private func floatFromHalf(_ bits: UInt16) -> Float
-{
-    let sign = UInt32(bits & 0x8000) << 16
-    let exponent = UInt32(bits >> 10) & 0x1F
-    let mantissa = UInt32(bits & 0x03FF)
-
-    switch exponent
-    {
-    case 0:
-        // Zero or subnormal: mantissa × 2⁻²⁴.
-        return Float(sign: sign == 0 ? .plus : .minus, exponent: -24, significand: Float(mantissa))
-    case 0x1F:
-        // Infinity or NaN.
-        return Float(bitPattern: sign | 0x7F80_0000 | (mantissa << 13))
-    default:
-        return Float(bitPattern: sign | ((exponent + 112) << 23) | (mantissa << 13))
-    }
 }
 
 public enum GPUStreamError: Error, Equatable
@@ -354,7 +333,7 @@ public struct GPUStream<Element: GPUStreamElement>: PortValueRepresentable
 
     public init(attribute: PublishedAttribute, count: GPUStreamCount) throws
     {
-        guard Element.streamScalars.contains(attribute.layout.scalar),
+        guard attribute.layout.scalar == Element.streamScalar,
               attribute.layout.components == Element.streamComponents
         else { throw GPUStreamError.layoutDoesNotMatchElement(Element.portType) }
 

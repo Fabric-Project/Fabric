@@ -64,19 +64,18 @@ struct GPUPointsNodeTests
         #expect(bounds.min.x == 1 && bounds.max.x == 2)
     }
 
-    @Test("Points Transform moves each attribute as its name's transform kind says, from float16 too")
+    @Test("Points Transform moves each attribute as its name's transform kind says")
     func transformMovesEachKind() throws
     {
         guard let harness = GraphExecutionTestHarness(renderWidth: 64, renderHeight: 64) else { return }
         let allocator = harness.context.gpuAllocator
-        // Half bit patterns for (1, 2, 3), so the test needs no Float16 type.
-        let halfPositions: ContiguousArray<SIMD4<UInt16>> = [[0x3C00, 0x4000, 0x4200, 0]]
+        let positions: ContiguousArray<simd_float4> = [[1, 2, 3, 0]]
         let tangents: ContiguousArray<simd_float4> = [[1, 0, 0, -1]]
         let rotations: ContiguousArray<simd_float4> = [[0, 0, 0, 1]]
         let scales: ContiguousArray<simd_float4> = [[1, 2, 3, 0]]
         let color = try PublishedAttribute.publishing(ContiguousArray<simd_float4>([[1, 0, 0, 1]]), scalar: .float32, components: 4, allocator: allocator)
         let input = try Satin.Points(attributes: [
-            (.position, try PublishedAttribute.publishing(halfPositions, scalar: .float16, components: 3, allocator: allocator)),
+            (.position, try PublishedAttribute.publishing(positions, scalar: .float32, components: 3, allocator: allocator)),
             (.tangent, try PublishedAttribute.publishing(tangents, scalar: .float32, components: 4, allocator: allocator)),
             (.rotation, try PublishedAttribute.publishing(rotations, scalar: .float32, components: 4, allocator: allocator)),
             (.scale, try PublishedAttribute.publishing(scales, scalar: .float32, components: 3, allocator: allocator)),

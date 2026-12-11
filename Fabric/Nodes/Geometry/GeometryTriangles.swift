@@ -12,7 +12,7 @@ import simd
 /// coordinates when it has them, through the geometry's own buffers, without copying.
 ///
 /// Every layout a geometry binds is read: separate or interleaved buffers, published attributes at
-/// their offset and stride, float32 or float16, indexed (uint16 or uint32) or not. A GPU-written
+/// their offset and stride, float32, indexed (uint32) or not. A GPU-written
 /// count (`Geometry.drawArguments`) limits the vertices to the live ones, so a geometry a GPU pass
 /// built, such as Points to Line Geometry's, reads no stale tail. Triangle lists only.
 ///
@@ -36,7 +36,7 @@ struct GeometryTriangles
             switch self
             {
             case .notTriangles: return "The geometry isn't a triangle list"
-            case .noPositions: return "The geometry has no positions this node can read (float or half, 3 or 4 components)"
+            case .noPositions: return "The geometry has no positions this node can read (float32, 3 or 4 components)"
             case .noPaletteBuffer: return "Could not upload the geometry's pose"
             }
         }
@@ -48,12 +48,12 @@ struct GeometryTriangles
         var positions: StreamKernel.Layout
         var normals: StreamKernel.Layout
         var texcoords: StreamKernel.Layout
-        /// Joint indices: scalar 3 uint8, 4 uint16, 5 uint32; `reserved1` holds the component count.
+        /// Joint indices: four uint16 per vertex; `reserved1` holds the component count, 4.
         var joints: StreamKernel.Layout
-        /// Joint weights: float or half; `reserved1` holds the component count.
+        /// Joint weights: float32; `reserved1` holds the component count.
         var weights: StreamKernel.Layout
-        /// 0 none, 1 uint16, 2 uint32.
-        var indexType: UInt32
+        /// Nonzero when the geometry draws through its uint32 indices.
+        var hasIndices: UInt32
         var indexCount: UInt32
         var hasNormals: UInt32
         var hasTexcoords: UInt32
@@ -102,12 +102,12 @@ struct GeometryTriangles
         normals = Self.attribute(.normal, of: source, components: 3)
         texcoords = Self.attribute(.texcoord, of: source, components: 2)
 
-        var indexType: UInt32 = 0
+        var hasIndices: UInt32 = 0
         var indexCount = 0
         // A GPU count only draws without indices (Satin draws it unindexed), so indices then don't apply.
-        if liveCount == nil, let buffer = source.indexBuffer, let type = source.indexType
+        if liveCount == nil, let buffer = source.indexBuffer
         {
-            indexType = type == .uint16 ? 1 : 2
+            hasIndices = 1
             indexCount = source.indexCount
             indexBuffer = buffer
         }
@@ -146,37 +146,37 @@ struct GeometryTriangles
                     texcoords: texcoords?.layout ?? empty,
                     joints: joints?.layout ?? empty,
                     weights: weights?.layout ?? empty,
-                    indexType: indexType,
+                    hasIndices: hasIndices,
                     indexCount: UInt32(indexCount),
                     hasNormals: normals == nil ? 0 : 1,
                     hasTexcoords: texcoords == nil ? 0 : 1,
                     empty: source.drawsNothing ? 1 : 0,
                     skinned: palette == nil ? 0 : 1,
                     jointCount: UInt32(jointCount))
-        triangleCapacity = source.drawsNothing ? 0 : (indexType != 0 ? indexCount : Int(positionLayout.capacity)) / 3
+        triangleCapacity = source.drawsNothing ? 0 : (hasIndices != 0 ? indexCount : Int(positionLayout.capacity)) / 3
     }
 
     private enum Layout
     {
-        static let empty = StreamKernel.Layout(capacity: 0, stride: 0, offset: 0, scalar: 0, hasGPUCount: 0)
+        static let empty = StreamKernel.Layout(capacity: 0, stride: 0, offset: 0, hasGPUCount: 0)
     }
 
-    /// The attribute named `name` with at least `components` float or half components: a published
+    /// The attribute named `name` with at least `components` float32 components: a published
     /// one as published, any other through the geometry's vertex layout and buffers.
     private static func attribute(_ name: AttributeName, of geometry: Geometry, components: Int) -> Attribute?
     {
         if let published = geometry.getAttribute(named: name) as? PublishedAttribute
         {
             let layout = published.layout
-            guard layout.components >= components, let scalar = scalarCode(layout.scalar) else { return nil }
+            guard layout.scalar == .float32, layout.components >= components else { return nil }
             return Attribute(buffer: published.buffer,
                              layout: StreamKernel.Layout(capacity: UInt32(published.count), stride: UInt32(layout.byteStride),
-                                                         offset: UInt32(layout.byteOffset), scalar: scalar, hasGPUCount: 0,
+                                                         offset: UInt32(layout.byteOffset), hasGPUCount: 0,
                                                          reserved1: UInt32(min(layout.components, 4))))
         }
 
         guard let location = geometry.location(of: name), let vertexFormat = location.vertexFormat,
-              let format = formatCode(vertexFormat), format.components >= components,
+              let floatComponents = floatComponents(of: vertexFormat), floatComponents >= components,
               let buffer = geometry.vertexBuffers[location.bufferIndex],
               location.byteStride > 0
         else { return nil }
@@ -184,77 +184,38 @@ struct GeometryTriangles
         let count = geometry.getAttribute(named: name)?.count ?? geometry.vertexCount
         return Attribute(buffer: buffer,
                          layout: StreamKernel.Layout(capacity: UInt32(count), stride: UInt32(location.byteStride), offset: UInt32(location.byteOffset),
-                                                     scalar: format.scalar, hasGPUCount: 0, reserved1: UInt32(format.components)))
+                                                     hasGPUCount: 0, reserved1: UInt32(floatComponents)))
     }
 
-    /// The joint indices: unsigned 8, 16 or 32-bit, one to four per vertex.
+    /// The joint indices, four uint16 per vertex, as Satin loads and makes them (`UShort4BufferAttribute`).
     private static func jointAttribute(of geometry: Geometry) -> Attribute?
     {
         if let published = geometry.getAttribute(named: .jointIndices) as? PublishedAttribute
         {
             let layout = published.layout
-            let scalar: UInt32
-            switch layout.scalar
-            {
-            case .uint8: scalar = 3
-            case .uint16: scalar = 4
-            case .uint32: scalar = 5
-            default: return nil
-            }
+            guard layout.scalar == .uint16, layout.components == 4 else { return nil }
             return Attribute(buffer: published.buffer,
                              layout: StreamKernel.Layout(capacity: UInt32(published.count), stride: UInt32(layout.byteStride),
-                                                         offset: UInt32(layout.byteOffset), scalar: scalar, hasGPUCount: 0,
-                                                         reserved1: UInt32(min(layout.components, 4))))
+                                                         offset: UInt32(layout.byteOffset), hasGPUCount: 0, reserved1: 4))
         }
 
-        let format: (scalar: UInt32, components: Int)
-        guard let location = geometry.location(of: .jointIndices), let vertexFormat = location.vertexFormat else { return nil }
-        switch vertexFormat
-        {
-        case .uchar: format = (3, 1)
-        case .uchar2: format = (3, 2)
-        case .uchar3: format = (3, 3)
-        case .uchar4: format = (3, 4)
-        case .ushort: format = (4, 1)
-        case .ushort2: format = (4, 2)
-        case .ushort3: format = (4, 3)
-        case .ushort4: format = (4, 4)
-        case .uint: format = (5, 1)
-        case .uint2: format = (5, 2)
-        case .uint3: format = (5, 3)
-        case .uint4: format = (5, 4)
-        default: return nil
-        }
-        guard let buffer = geometry.vertexBuffers[location.bufferIndex], location.byteStride > 0 else { return nil }
+        guard let location = geometry.location(of: .jointIndices), location.vertexFormat == .ushort4,
+              let buffer = geometry.vertexBuffers[location.bufferIndex], location.byteStride > 0
+        else { return nil }
         return Attribute(buffer: buffer,
                          layout: StreamKernel.Layout(capacity: UInt32(geometry.getAttribute(named: .jointIndices)?.count ?? geometry.vertexCount), stride: UInt32(location.byteStride),
-                                                     offset: UInt32(location.byteOffset),
-                                                     scalar: format.scalar, hasGPUCount: 0, reserved1: UInt32(format.components)))
+                                                     offset: UInt32(location.byteOffset), hasGPUCount: 0, reserved1: 4))
     }
 
-    /// `FabricStreamData`'s scalar codes: 0 float32, 1 float16.
-    private static func scalarCode(_ scalar: AttributeScalar) -> UInt32?
-    {
-        switch scalar
-        {
-        case .float32: return 0
-        case .float16: return 1
-        default: return nil
-        }
-    }
-
-    private static func formatCode(_ format: MTLVertexFormat) -> (scalar: UInt32, components: Int)?
+    /// The components of a float32 vertex format, the only float storage geometry carries; nil otherwise.
+    private static func floatComponents(of format: MTLVertexFormat) -> Int?
     {
         switch format
         {
-        case .float: return (0, 1)
-        case .float2: return (0, 2)
-        case .float3: return (0, 3)
-        case .float4: return (0, 4)
-        case .half: return (1, 1)
-        case .half2: return (1, 2)
-        case .half3: return (1, 3)
-        case .half4: return (1, 4)
+        case .float: return 1
+        case .float2: return 2
+        case .float3: return 3
+        case .float4: return 4
         default: return nil
         }
     }
@@ -309,7 +270,7 @@ struct GeometryTriangles
         FabricStreamLayout texcoords;
         FabricStreamLayout joints;
         FabricStreamLayout weights;
-        uint indexType;
+        uint hasIndices;
         uint indexCount;
         uint hasNormals;
         uint hasTexcoords;
@@ -328,7 +289,7 @@ struct GeometryTriangles
         device const uchar *joints;
         FabricStreamLayout jointLayout;
         device const float4x4 *palette;
-        uint indexType;
+        bool hasIndices;
         uint indexCount;
         uint jointCount;
         bool hasNormals;
@@ -341,24 +302,21 @@ struct GeometryTriangles
 
         uint triangleCount() const {
             if (empty) { return 0; }
-            return (indexType != 0 ? indexCount : vertexCount()) / 3;
+            return (hasIndices ? indexCount : vertexCount()) / 3;
         }
 
         uint index(uint i) const {
-            return indexType == 1 ? uint(((device const ushort *)indices)[i]) : ((device const uint *)indices)[i];
+            return ((device const uint *)indices)[i];
         }
 
         /// Triangle `t`'s vertices in `v`; false when one isn't a live vertex (a restart or bad index).
         bool triangle(uint t, thread uint3 &v) const {
-            v = indexType != 0 ? uint3(index(3 * t), index(3 * t + 1), index(3 * t + 2)) : uint3(3 * t, 3 * t + 1, 3 * t + 2);
+            v = hasIndices ? uint3(index(3 * t), index(3 * t + 1), index(3 * t + 2)) : uint3(3 * t, 3 * t + 1, 3 * t + 2);
             return all(v < uint3(vertexCount()));
         }
 
         uint joint(uint v, uint c) const {
-            device const uchar *element = joints + jointLayout.offset + v * jointLayout.stride;
-            if (jointLayout.scalar == 3) { return uint(element[c]); }
-            if (jointLayout.scalar == 4) { return uint(((device const ushort *)element)[c]); }
-            return ((device const uint *)element)[c];
+            return uint(((device const ushort *)(joints + jointLayout.offset + v * jointLayout.stride))[c]);
         }
 
         /// The vertex's skin matrix: its joints' pose matrices blended by weight, as Satin's shaders do.
@@ -405,7 +363,7 @@ struct GeometryTriangles
         geometry.texcoords.gpuCount = liveCount;
         geometry.texcoords.layout = info.texcoords;
         geometry.indices = indices;
-        geometry.indexType = info.indexType;
+        geometry.hasIndices = info.hasIndices != 0;
         geometry.indexCount = info.indexCount;
         geometry.hasNormals = info.hasNormals != 0;
         geometry.hasTexcoords = info.hasTexcoords != 0;

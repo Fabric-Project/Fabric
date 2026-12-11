@@ -155,7 +155,7 @@ public final class GeometryComposeNode: BaseGeometryNode
                     throw ConnectivityProblem.outOfRange(index: index, value: value)
                 }
             }
-            return (ElementBuffer(adopting: stream.attribute.buffer, type: .uint32, count: count, byteOffset: layout.byteOffset), nil)
+            return (ElementBuffer(adopting: stream.attribute.buffer, count: count, byteOffset: layout.byteOffset), nil)
         }
 
         guard let compiled = indexPreparation.pipelines, let pipelines = GPUIndexPreparation.Pipelines(compiled) else

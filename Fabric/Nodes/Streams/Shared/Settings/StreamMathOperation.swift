@@ -32,7 +32,8 @@ public enum StreamMathOperation: String, CaseIterable
         case .minimum: return BinaryMathOperator.Minimum.metalExpression("a", "b", type: type)
         case .maximum: return BinaryMathOperator.Maximum.metalExpression("a", "b", type: type)
         case .modulo: return BinaryMathOperator.Modulo.metalExpression("a", "b", type: type)
-        case .multiplyAdd: return "a + b * c"
+        // One fused multiply-add instruction: A × B + C, so C = 0 is Multiply and B = 1 is Add.
+        case .multiplyAdd: return "fma(a, b, c)"
         }
     }
 }

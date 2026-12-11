@@ -100,7 +100,7 @@ public enum StreamKernel
         uint capacity;
         uint stride;
         uint offset;
-        uint scalar;
+        uint reserved0;
         uint hasGPUCount;
         uint isWired;
         uint reserved1;
@@ -116,17 +116,18 @@ public enum StreamKernel
             return layout.hasGPUCount != 0 ? min(gpuCount[0], layout.capacity) : layout.capacity;
         }
 
-        // Scalar 0 is float32, 1 float16, 2 int32, 3 uint8.
+        // The first byte of element `id`.
+        device const uchar *element(uint id) const {
+            return data + layout.offset + id * layout.stride;
+        }
+
+        // Component `index` of element `id`, for float32 data read a component at a time.
         float component(uint id, uint index) const {
-            device const uchar *element = data + layout.offset + id * layout.stride;
-            if (layout.scalar == 1) { return float(((device const half *)element)[index]); }
-            if (layout.scalar == 2) { return float(((device const int *)element)[index]); }
-            if (layout.scalar == 3) { return float(element[index]); }
-            return ((device const float *)element)[index];
+            return ((device const float *)element(id))[index];
         }
 
         int integer(uint id) const {
-            return ((device const int *)(data + layout.offset + id * layout.stride))[0];
+            return ((device const int *)element(id))[0];
         }
     };
 
@@ -162,71 +163,69 @@ public enum StreamKernel
     }
 
     // Element `id` of a stream read alongside longer ones: past its end it repeats its last
-    // element, and an empty stream reads as zero.
+    // element, and an empty stream reads as `read` does past the end. The count is read once.
     template <typename Stream>
     auto fabricRepeatLast(thread const Stream &stream, uint id) -> decltype(stream.read(0)) {
         const uint count = stream.count();
-        return stream.read(count > 0 ? min(id, count - 1) : 0u);
+        return count > 0 ? stream.load(min(id, count - 1)) : stream.read(0);
     }
+
+    // Each reader's `load(id)` reads element `id`, which must be below the count, in one load: a
+    // stream's storage is fixed by its element type (float32, int32, or a byte for Bool), so no
+    // reader checks a format.
 
     struct FabricFloatStream {
         FabricStreamData stream;
         uint count() const { return stream.count(); }
-        float read(uint id) const { return id < stream.count() ? stream.component(id, 0) : 0.0; }
+        float read(uint id) const { return id < stream.count() ? load(id) : 0.0; }
+        float load(uint id) const { return *(device const float *)stream.element(id); }
     };
 
     struct FabricIntStream {
         FabricStreamData stream;
         uint count() const { return stream.count(); }
-        int read(uint id) const { return id < stream.count() ? stream.integer(id) : 0; }
+        int read(uint id) const { return id < stream.count() ? load(id) : 0; }
+        int load(uint id) const { return stream.integer(id); }
     };
 
     // One byte per element; any nonzero byte is true.
     struct FabricBoolStream {
         FabricStreamData stream;
         uint count() const { return stream.count(); }
-        bool read(uint id) const { return id < stream.count() && stream.data[stream.layout.offset + id * stream.layout.stride] != 0; }
+        bool read(uint id) const { return id < stream.count() && load(id); }
+        bool load(uint id) const { return stream.element(id)[0] != 0; }
     };
 
     struct FabricFloat2Stream {
         FabricStreamData stream;
         uint count() const { return stream.count(); }
-        float2 read(uint id) const {
-            if (id >= stream.count()) { return float2(0.0); }
-            return float2(stream.component(id, 0), stream.component(id, 1));
-        }
+        float2 read(uint id) const { return id < stream.count() ? load(id) : float2(0.0); }
+        float2 load(uint id) const { return float2(*(device const packed_float2 *)stream.element(id)); }
     };
 
+    // Packed: an element may be 12 bytes apart from the next, or 16.
     struct FabricFloat3Stream {
         FabricStreamData stream;
         uint count() const { return stream.count(); }
-        float3 read(uint id) const {
-            if (id >= stream.count()) { return float3(0.0); }
-            return float3(stream.component(id, 0), stream.component(id, 1), stream.component(id, 2));
-        }
+        float3 read(uint id) const { return id < stream.count() ? load(id) : float3(0.0); }
+        float3 load(uint id) const { return float3(*(device const packed_float3 *)stream.element(id)); }
     };
 
     struct FabricFloat4Stream {
         FabricStreamData stream;
         uint count() const { return stream.count(); }
-        float4 read(uint id) const {
-            if (id >= stream.count()) { return float4(0.0); }
-            return float4(stream.component(id, 0), stream.component(id, 1), stream.component(id, 2), stream.component(id, 3));
-        }
+        float4 read(uint id) const { return id < stream.count() ? load(id) : float4(0.0); }
+        float4 load(uint id) const { return float4(*(device const packed_float4 *)stream.element(id)); }
     };
 
-    // A transform, column by column; identity past the count.
+    // A transform, column by column, one load each; identity past the count.
     struct FabricFloat4x4Stream {
         FabricStreamData stream;
         uint count() const { return stream.count(); }
-        float4x4 read(uint id) const {
-            if (id >= stream.count()) { return float4x4(1.0); }
-            float4x4 value;
-            for (uint column = 0; column < 4; column++) {
-                value[column] = float4(stream.component(id, column * 4), stream.component(id, column * 4 + 1),
-                                       stream.component(id, column * 4 + 2), stream.component(id, column * 4 + 3));
-            }
-            return value;
+        float4x4 read(uint id) const { return id < stream.count() ? load(id) : float4x4(1.0); }
+        float4x4 load(uint id) const {
+            device const packed_float4 *columns = (device const packed_float4 *)stream.element(id);
+            return float4x4(float4(columns[0]), float4(columns[1]), float4(columns[2]), float4(columns[3]));
         }
     };
     """
@@ -272,7 +271,7 @@ public enum StreamKernel
         var capacity: UInt32
         var stride: UInt32
         var offset: UInt32
-        var scalar: UInt32
+        var reserved0: UInt32 = 0
         var hasGPUCount: UInt32
         /// Nonzero for a stream that is wired, zero for the placeholder an unwired input binds.
         var isWired: UInt32 = 0
@@ -325,29 +324,21 @@ public enum StreamKernel
             {
                 encoder.setBuffer(placeholder, offset: 0, index: firstBuffer + 2 * index)
                 encoder.setBuffer(placeholder, offset: 0, index: firstBuffer + 2 * index + 1)
-                layouts.append(Layout(capacity: 0, stride: 0, offset: 0, scalar: 0, hasGPUCount: 0))
+                layouts.append(Layout(capacity: 0, stride: 0, offset: 0, hasGPUCount: 0))
                 continue
             }
             let layout = stream.attribute.layout
-            let scalar: UInt32
-            switch layout.scalar
-            {
-            case .float16: scalar = 1
-            case .int32: scalar = 2
-            case .uint8: scalar = 3
-            default: scalar = 0
-            }
             encoder.setBuffer(stream.attribute.buffer, offset: 0, index: firstBuffer + 2 * index)
             switch stream.count
             {
             case .known(let count):
                 encoder.setBuffer(placeholder, offset: 0, index: firstBuffer + 2 * index + 1)
                 layouts.append(Layout(capacity: UInt32(count), stride: UInt32(layout.byteStride), offset: UInt32(layout.byteOffset),
-                                      scalar: scalar, hasGPUCount: 0, isWired: 1))
+                                      hasGPUCount: 0, isWired: 1))
             case let .gpu(arguments, capacity):
                 encoder.setBuffer(arguments.buffer, offset: arguments.offset, index: firstBuffer + 2 * index + 1)
                 layouts.append(Layout(capacity: UInt32(capacity), stride: UInt32(layout.byteStride), offset: UInt32(layout.byteOffset),
-                                      scalar: scalar, hasGPUCount: 1, isWired: 1))
+                                      hasGPUCount: 1, isWired: 1))
             }
         }
         layouts.withUnsafeBytes { bytes in

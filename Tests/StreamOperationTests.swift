@@ -88,7 +88,7 @@ struct StreamOperationTests
         (multiplyAdd.findPort(named: "inputB") as NodePort<GPUStream<Float>>?)?.value = try stream([2], harness)
         (multiplyAdd.findPort(named: "inputCValue") as ParameterPort<Float>?)?.value = 3
         multiplyGraph.addNode(multiplyAdd)
-        #expect(try readBack(multiplyAdd.port(named: "outputStream"), as: Float.self, type: .Float, in: multiplyGraph, harness) == [7, 8, 9])
+        #expect(try readBack(multiplyAdd.port(named: "outputStream"), as: Float.self, type: .Float, in: multiplyGraph, harness) == [5, 7, 9])
     }
 
     @Test("Stream Math's Power and Modulo, and Divide and Modulo by 0 give 0, as Number Math does")
