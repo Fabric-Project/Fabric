@@ -2,25 +2,31 @@ import SwiftUI
 
 /// View-only transform from unscaled canvas coordinates to its fixed layout frame.
 /// ScrollView positioning remains outside this transform.
-struct GraphCanvasZoomTransform: Equatable
+public struct GraphCanvasZoomTransform: Equatable, Sendable
 {
-    var scale: CGFloat = 1
-    var translation: CGSize = .zero
+    public var scale: CGFloat
+    public var translation: CGSize
 
-    func canvasPosition(at position: CGPoint) -> CGPoint
+    public init(scale: CGFloat = 1, translation: CGSize = .zero)
+    {
+        self.scale = scale
+        self.translation = translation
+    }
+
+    public func canvasPosition(at position: CGPoint) -> CGPoint
     {
         CGPoint(x: (position.x - translation.width) / scale,
                 y: (position.y - translation.height) / scale)
     }
 
-    func position(forCanvasPosition position: CGPoint) -> CGPoint
+    public func position(forCanvasPosition position: CGPoint) -> CGPoint
     {
         CGPoint(x: position.x * scale + translation.width,
                 y: position.y * scale + translation.height)
     }
 
     /// Places an unscaled canvas point at a layout-frame point without changing zoom.
-    func placing(_ canvasPosition: CGPoint, at position: CGPoint) -> Self
+    public func placing(_ canvasPosition: CGPoint, at position: CGPoint) -> Self
     {
         Self(scale: scale,
              translation: CGSize(width: position.x - canvasPosition.x * scale,
@@ -28,7 +34,7 @@ struct GraphCanvasZoomTransform: Equatable
     }
 
     /// Magnification is relative to this snapshot, not the preceding gesture update.
-    func magnified(by magnification: CGFloat,
+    public func magnified(by magnification: CGFloat,
                    around anchor: CGPoint,
                    limits: ClosedRange<CGFloat>) -> Self
     {

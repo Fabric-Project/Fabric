@@ -26,8 +26,8 @@ struct GraphConnectionPair: Identifiable
 }
 
 /// Owns all editor session state for a node canvas: subgraph navigation,
-/// scroll position, drag preview, port hit-testing, selection tracking,
-/// and auto-layout timing for rapid node adds.
+/// the viewport, drag preview, port hit-testing, selection tracking,
+/// and placement of interactively added nodes.
 ///
 /// Views should depend on this single object rather than reaching into
 /// `Graph` for UI concerns. `Graph` remains a pure document model.
@@ -47,17 +47,49 @@ public class GraphCanvasContext
     
     // MARK: - Canvas Interaction State
 
-    /// Canvas scroll position; used to calculate initial offset for newly added nodes.
-    @ObservationIgnored public var currentScrollOffset: CGPoint = .zero
+    /// Backing store for `viewport`. Read it directly only where a view must not
+    /// subscribe to viewport changes, such as port positions drawn by connection views.
+    @ObservationIgnored private var storedViewport = GraphCanvasViewport(canvasSize: .zero,
+                                                                         scrollContentOffset: .zero,
+                                                                         containerSize: .zero,
+                                                                         zoom: GraphCanvasZoomTransform())
 
-    /// Raw scroll view content offset; used by editor gestures without invalidating SwiftUI views.
-    @ObservationIgnored public var currentScrollContentOffset: CGPoint = .zero
+    /// Where the canvas is looking: scroll position, visible size, zoom and canvas size.
+    ///
+    /// Views that read it update when the zoom changes. Scrolling updates it without
+    /// notifying observers, as it changes on every frame of a scroll; a view that must
+    /// follow live scrolling reads the scroll geometry itself.
+    public var viewport: GraphCanvasViewport
+    {
+        get
+        {
+            access(keyPath: \.viewport)
+            return storedViewport
+        }
+        set
+        {
+            withMutation(keyPath: \.viewport) { storedViewport = newValue }
+        }
+    }
 
-    /// Current scroll view container size; used by editor gestures without invalidating SwiftUI views.
-    @ObservationIgnored public var currentScrollContainerSize: CGSize = .zero
+    /// Records the scroll view's position without notifying observers; see `viewport`.
+    public func updateScroll(contentOffset: CGPoint, containerSize: CGSize)
+    {
+        storedViewport.scrollContentOffset = contentOffset
+        storedViewport.containerSize = containerSize
+    }
 
-    /// Fixed graph canvas size; used to translate model-space node positions into canvas coordinates.
-    @ObservationIgnored public var canvasSize: CGSize = .zero
+    /// Records the canvas's fixed size without notifying observers, so a view can call it
+    /// from its init; the size is set once, before anything draws from it.
+    public func setCanvasSize(_ canvasSize: CGSize)
+    {
+        storedViewport.canvasSize = canvasSize
+    }
+
+    public func setZoom(_ zoom: GraphCanvasZoomTransform)
+    {
+        self.viewport.zoom = zoom
+    }
 
     /// Port currently being dragged (for preview line rendering).
     var dragPreviewSourcePortID: UUID? = nil
@@ -144,8 +176,7 @@ public class GraphCanvasContext
 
     private func canvasPosition(forGraphPosition graphPosition: CGPoint) -> CGPoint
     {
-        return CGPoint(x: graphPosition.x + canvasSize.width / 2,
-                       y: graphPosition.y + canvasSize.height / 2)
+        return storedViewport.canvasPosition(forGraphPosition: graphPosition)
     }
 
     public func nearestPortID(to graphPosition: CGPoint, maximumDistance: CGFloat = 25) -> UUID?
@@ -178,12 +209,10 @@ public class GraphCanvasContext
         return closestPort?.id
     }
 
-    // MARK: - Auto-Layout Timing
+    // MARK: - Interactive Placement
 
-    @ObservationIgnored private let nodeOffset = CGSize(width: 20, height: 20)
-    @ObservationIgnored private var currentNodeOffset = CGSize.zero
-    @ObservationIgnored private var lastAddedTime: TimeInterval = .zero
-    @ObservationIgnored private var nodeAddedResetTime: TimeInterval = 10.0
+    /// How far a node added beside the selection sits from it: right and below.
+    @ObservationIgnored private let placementStep = CGSize(width: 20, height: 20)
 
     // MARK: - Init
 
@@ -220,43 +249,70 @@ public class GraphCanvasContext
 
     // MARK: - Interactive Node Addition
 
-    /// Add a node from a registry wrapper via user interaction.
-    /// Positions the node at the current scroll center and staggers
-    /// rapid successive adds so they don't pile on top of each other.
-    public func layoutNode(_ node: Node) throws
+    /// Adds a node made by user interaction to the graph being edited, and selects it.
+    /// It lands one step right and below the selected node, or at the center of the
+    /// view when nothing is selected, moved as needed to be fully visible. Each add
+    /// selects the new node, so rapid adds cascade from one another.
+    public func addNode(_ node: Node)
     {
-        let graph = currentGraph
-        node.offset = self.calcInteractiveOffset(for: node)
+        let graph = self.currentGraph
+        let center = self.viewport.clampedIntoView(graphPosition: self.placementCenter(in: graph),
+                                                   size: node.nodeSize)
+        node.offset = CGSize(width: center.x, height: center.y)
+
+        graph.addNode(node)
+        graph.selectNode(node: node, expandSelection: false)
     }
 
-    /// Calculates the offset for a user-initiated add: centered on the
-    /// current scroll position, plus a stagger when nodes are added in
-    /// quick succession.
-    private func calcInteractiveOffset(for node: Node) -> CGSize
+#if os(macOS)
+    /// Pastes the pasteboard's nodes into the graph being edited, placed as one group
+    /// by the same rule as `addNode(_:)`, keeping their layout relative to one another.
+    /// The pasted nodes come out selected.
+    public func pasteNodes()
     {
-        let base = CGSize(width: currentScrollOffset.x - node.nodeSize.width / 2.0,
-                          height: currentScrollOffset.y - node.nodeSize.height / 4.0)
-        return base + calcRapidAddStagger()
+        let graph = self.currentGraph
+        // The paste selects its nodes, so take the placement from the selection before it.
+        let center = self.placementCenter(in: graph)
+
+        let pastedNodes = graph.pasteNodesFromPasteboard()
+        guard let bounds = Self.bounds(of: pastedNodes) else { return }
+
+        let groupCenter = self.viewport.clampedIntoView(graphPosition: center, size: bounds.size)
+        let shift = CGSize(width: groupCenter.x - bounds.midX,
+                           height: groupCenter.y - bounds.midY)
+
+        for node in pastedNodes
+        {
+            node.offset = node.offset + shift
+        }
+    }
+#endif
+
+    /// The graph point a new node or group is centered on, before it is clamped into view.
+    private func placementCenter(in graph: Graph) -> CGPoint
+    {
+        let selectedNodes = graph.selectedNodes
+        let anchorNode = selectedNodes.first { $0.id == graph.lastNode?.id } ?? selectedNodes.first
+
+        guard let anchorNode else { return self.viewport.visibleGraphCenter }
+
+        return CGPoint(x: anchorNode.offset.width + placementStep.width,
+                       y: anchorNode.offset.height + placementStep.height)
     }
 
-    /// Returns an accumulated offset when nodes are added within
-    /// `nodeAddedResetTime` of each other, so rapid adds fan out
-    /// rather than stacking.
-    private func calcRapidAddStagger() -> CGSize
+    /// The graph-space rect the nodes cover; a node's offset is its center.
+    private static func bounds(of nodes: [Node]) -> CGRect?
     {
-        let deltaTime = Date.now.timeIntervalSinceReferenceDate - lastAddedTime
-        lastAddedTime = Date.now.timeIntervalSinceReferenceDate
-
-        if deltaTime < nodeAddedResetTime
-        {
-            currentNodeOffset += nodeOffset
-        }
-        else
-        {
-            currentNodeOffset = .zero
+        let rects = nodes.map { node in
+            CGRect(x: node.offset.width - node.nodeSize.width / 2,
+                   y: node.offset.height - node.nodeSize.height / 2,
+                   width: node.nodeSize.width,
+                   height: node.nodeSize.height)
         }
 
-        return currentNodeOffset
+        guard let first = rects.first else { return nil }
+
+        return rects.dropFirst().reduce(first) { $0.union($1) }
     }
 
     // MARK: - Private

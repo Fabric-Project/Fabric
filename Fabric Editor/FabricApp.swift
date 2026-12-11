@@ -89,7 +89,7 @@ struct DocumentCommands:Commands
             Button("Paste")
             {
                 if self.isCanvasFocused {
-                    graph?.pasteNodesFromPasteboard()
+                    self.document?.editingContext.pasteNodes()
                 }
                 else
                 {

@@ -159,7 +159,7 @@ import Fabric
     }
 
     /// Makes a node of each selected entry and adds it to the graph being
-    /// edited, laid out beside the canvas's current view.
+    /// edited, in view and selected; each lands beside the one before it.
     func addSelectedNodes(graphRenderer: GraphRenderer, editingContext: GraphCanvasContext)
     {
         for nodeWrapper in self.selectedNodes
@@ -168,9 +168,7 @@ import Fabric
             {
                 let node = try nodeWrapper.initializeNode(context: graphRenderer.context)
 
-                try editingContext.layoutNode(node)
-
-                editingContext.currentGraph.addNode(node)
+                editingContext.addNode(node)
             }
             catch
             {

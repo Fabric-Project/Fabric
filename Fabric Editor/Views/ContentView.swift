@@ -12,7 +12,6 @@ struct ContentView: View {
 
     private struct ScrollMetrics : Equatable
     {
-        let graphOffset: CGPoint
         let contentOffset: CGPoint
         let containerSize: CGSize
         let radialGradientEndRadius: CGFloat
@@ -104,22 +103,14 @@ struct ContentView: View {
                                 .id("canvas")
                                 .frame(width: self.canvasSize, height: self.canvasSize)
                                 .modifier(GraphCanvasZoomModifier(
+                                    editingContext: self.document.editingContext,
                                     canvasSize: CGSize(width: self.canvasSize, height: self.canvasSize),
-                                    commandZoomAnchor: {
-                                        // Read current metrics when invoked; scrolling doesn't
-                                        // need to invalidate the zoom modifier or menu actions.
-                                        let context = self.document.editingContext
-                                        return CGPoint(
-                                            x: context.currentScrollContentOffset.x + context.currentScrollContainerSize.width / 2,
-                                            y: context.currentScrollContentOffset.y + context.currentScrollContainerSize.height / 2
-                                        )
-                                    },
                                     allowsContentHitTesting: self.canvasHitTestingEnabled
                                 ))
                                 .contextMenu(menuItems: {
                                     Button("New Note") {
                                         let currentGraph = self.document.editingContext.currentGraph
-                                        let note = Note(note: "New Note", rect: CGRect(origin: self.document.editingContext.currentScrollOffset, size:CGSize(width: 500, height: 500)))
+                                        let note = Note(note: "New Note", rect: CGRect(origin: self.document.editingContext.viewport.visibleGraphCenter, size:CGSize(width: 500, height: 500)))
                                         currentGraph.addNote(note)
                                     }
                                 })
@@ -143,19 +134,13 @@ struct ContentView: View {
                         }
                     }
                     .onScrollGeometryChange(for: ScrollMetrics.self) { geometry in
-                        let center = CGPoint(x: geometry.contentSize.width / 2,
-                                             y: geometry.contentSize.height / 2)
-                        let offset = (geometry.contentOffset - center) + (geometry.containerSize / 2)
-
-                        return ScrollMetrics(graphOffset: offset,
-                                             contentOffset: geometry.contentOffset,
+                        return ScrollMetrics(contentOffset: geometry.contentOffset,
                                              containerSize: geometry.containerSize,
                                              radialGradientEndRadius: geometry.containerSize.width * 1.5)
 
                     } action: { _, newScrollMetrics in
-                        self.document.editingContext.currentScrollOffset = newScrollMetrics.graphOffset
-                        self.document.editingContext.currentScrollContentOffset = newScrollMetrics.contentOffset
-                        self.document.editingContext.currentScrollContainerSize = newScrollMetrics.containerSize
+                        self.document.editingContext.updateScroll(contentOffset: newScrollMetrics.contentOffset,
+                                                                  containerSize: newScrollMetrics.containerSize)
 
                         if self.radialGradientEndRadius != newScrollMetrics.radialGradientEndRadius
                         {

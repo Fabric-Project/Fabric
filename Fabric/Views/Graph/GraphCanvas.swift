@@ -28,7 +28,7 @@ public struct GraphCanvas : View
         self.focus = focus
         self.canvasSize = canvasSize
         self.connectionsHitTestingEnabled = connectionsHitTestingEnabled
-        self.editingContext.canvasSize = canvasSize
+        self.editingContext.setCanvasSize(canvasSize)
     }
 
     // Marquee (rubber-band) selection
@@ -187,12 +187,11 @@ public struct GraphCanvas : View
                         else { return }
 
                         let node = try wrapper.initializeNode(context: currentGraph.context)
-                        try self.editingContext.layoutNode(node)
-
-                        node.offset.width += location.x - canvasSize.width / 2.0 - self.editingContext.currentScrollOffset.x
-                        node.offset.height += location.y - canvasSize.height / 2.0 - self.editingContext.currentScrollOffset.y - node.nodeSize.height / 4.0
+                        node.offset = CGSize(width: location.x - canvasSize.width / 2.0 - node.nodeSize.width / 2.0,
+                                             height: location.y - canvasSize.height / 2.0 - node.nodeSize.height / 2.0)
 
                         currentGraph.addNode(node)
+                        currentGraph.selectNode(node: node, expandSelection: false)
                     }
                     catch {
                         print("GraphCanvas: failed to create node from registry drag: \(error)")

@@ -15,32 +15,34 @@ extension EnvironmentValues
     }
 }
 
-/// Keeps pinch state in the view layer and preserves the canvas point under the pinch.
+/// Applies the editing context's zoom to the canvas. A pinch in progress stays in the
+/// view layer and commits to the context's viewport when it ends, preserving the canvas
+/// point under the pinch.
 public struct GraphCanvasZoomModifier: ViewModifier
 {
+    private let editingContext: GraphCanvasContext
     private let canvasSize: CGSize
     private let allowsContentHitTesting: Bool
     private let zoomLimits: ClosedRange<CGFloat>
-    private let commandZoomAnchor: () -> CGPoint
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var committedTransform = GraphCanvasZoomTransform()
     @GestureState(resetTransaction: Transaction(animation: nil))
     private var gestureTransform: GraphCanvasZoomTransform?
 
-    public init(canvasSize: CGSize,
-                commandZoomAnchor: @escaping () -> CGPoint,
+    public init(editingContext: GraphCanvasContext,
+                canvasSize: CGSize,
                 allowsContentHitTesting: Bool = true,
                 zoomLimits: ClosedRange<CGFloat> = 0.25...2)
     {
+        self.editingContext = editingContext
         self.canvasSize = canvasSize
-        self.commandZoomAnchor = commandZoomAnchor
         self.allowsContentHitTesting = allowsContentHitTesting
         self.zoomLimits = zoomLimits
     }
 
     public func body(content: Content) -> some View
     {
+        let committedTransform = editingContext.viewport.zoom
         let transform = gestureTransform ?? committedTransform
 
         content
@@ -73,9 +75,9 @@ public struct GraphCanvasZoomModifier: ViewModifier
                                                               limits: zoomLimits)
                     }
                     .onEnded { value in
-                        committedTransform = committedTransform.magnified(by: value.magnification,
-                                                                         around: value.startLocation,
-                                                                         limits: zoomLimits)
+                        editingContext.setZoom(committedTransform.magnified(by: value.magnification,
+                                                                            around: value.startLocation,
+                                                                            limits: zoomLimits))
                     }
             )
     }
@@ -83,20 +85,21 @@ public struct GraphCanvasZoomModifier: ViewModifier
     private func zoom(by magnification: CGFloat)
     {
         guard gestureTransform == nil else { return }
-        committedTransform = committedTransform.magnified(by: magnification,
-                                                         around: commandZoomAnchor(),
-                                                         limits: zoomLimits)
+        let viewport = editingContext.viewport
+        editingContext.setZoom(viewport.zoom.magnified(by: magnification,
+                                                       around: viewport.visibleLayoutCenter,
+                                                       limits: zoomLimits))
     }
 
     private func center(on graphPosition: CGPoint)
     {
         guard gestureTransform == nil else { return }
-        let canvasPosition = CGPoint(x: graphPosition.x + canvasSize.width / 2,
-                                     y: graphPosition.y + canvasSize.height / 2)
+        let viewport = editingContext.viewport
+        let canvasPosition = viewport.canvasPosition(forGraphPosition: graphPosition)
         // Repeated selections retarget the same spring instead of queuing moves.
         withAnimation(reduceMotion ? nil : .spring(duration: 0.16, bounce: 0))
         {
-            committedTransform = committedTransform.placing(canvasPosition, at: commandZoomAnchor())
+            editingContext.setZoom(viewport.zoom.placing(canvasPosition, at: viewport.visibleLayoutCenter))
         }
     }
 }

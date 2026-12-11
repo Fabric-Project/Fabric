@@ -1879,10 +1879,10 @@ extension Graph
         }
     }
 
-    /// Pastes nodes from the system pasteboard into the graph
+    /// Pastes nodes from the system pasteboard into the graph at the positions they were
+    /// copied from; `GraphCanvasContext.pasteNodes()` places them for interactive paste.
     @discardableResult
-    
-    public func pasteNodesFromPasteboard(offset: CGSize = CGSize(width: 20, height: 20)) -> [Node]
+    public func pasteNodesFromPasteboard() -> [Node]
     {
         guard let data = NSPasteboard.general.data(forType: Graph.nodeClipboardType) else
         {
@@ -1933,7 +1933,6 @@ extension Graph
 
                 if let newNode = self.decodeNode(from: rewrittenMap)
                 {
-                    newNode.offset = newNode.offset + offset
                     newNodes.append(newNode)
                 }
             }
