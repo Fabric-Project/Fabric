@@ -12,7 +12,7 @@ import simd
 /// to it, with it (Inclusive) or before it (Exclusive).
 public final class StreamScanNode: StrategyNode
 {
-    override public class var name: String { "Stream Scan" }
+    override public class var name: String { "Stream Sum" }
     override public class var nodeType: Node.NodeType { .Streams }
     override public class var nodeExecutionMode: Node.ExecutionMode { .Processor }
     override public class var nodeTimeMode: Node.TimeMode { .None }
