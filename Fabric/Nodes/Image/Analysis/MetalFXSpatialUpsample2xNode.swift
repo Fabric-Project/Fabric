@@ -13,6 +13,7 @@
 import Foundation
 import Metal
 import MetalFX
+import MetalPerformanceShaders
 import Satin
 
 final class MetalFXSpatialUpsample2xNode: BaseImageNode
@@ -84,7 +85,10 @@ final class MetalFXSpatialUpsample2xNode: BaseImageNode
         scaler.colorTexture = inTex
         scaler.outputTexture = outImage.texture
         
-        scaler.encode(commandBuffer: commandBuffer )
+        // Metal's capture layer sends private messages to the command buffer that an MPSCommandBuffer
+        // does not answer, so MetalFX encodes into the Metal command buffer it wraps.
+        let metalCommandBuffer = (commandBuffer as? MPSCommandBuffer)?.rootCommandBuffer ?? commandBuffer
+        scaler.encode(commandBuffer: metalCommandBuffer)
 
         self.outputTexturePort.send(outImage)
     }
