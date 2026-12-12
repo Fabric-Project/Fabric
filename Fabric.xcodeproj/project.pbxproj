@@ -7,6 +7,8 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		1BA5E0042F9000000000C0F1 /* Samples in Resources */ = {isa = PBXBuildFile; fileRef = 1BA5E0022F9000000000C0F1 /* Samples */; };
+		1BA5E0052F9000000000C0F1 /* Assets in Resources */ = {isa = PBXBuildFile; fileRef = 1BA5E0032F9000000000C0F1 /* Assets */; };
 		1BB453442F42919100F641AE /* Fabric in Frameworks */ = {isa = PBXBuildFile; productRef = 1BB453432F42919100F641AE /* Fabric */; };
 		1BBC136C3017D66F0039260E /* Fabric in Embed Frameworks */ = {isa = PBXBuildFile; productRef = 1BFD79222F367C6E00F84067 /* Fabric */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
 		1BE00A5D2DC936A50061EAFD /* CoreFoundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 1BE00A5B2DC936A50061EAFD /* CoreFoundation.framework */; };
@@ -32,6 +34,8 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		1BA5E0022F9000000000C0F1 /* Samples */ = {isa = PBXFileReference; lastKnownFileType = folder; name = Samples; path = "Fabric-Samples/Samples"; sourceTree = "<group>"; };
+		1BA5E0032F9000000000C0F1 /* Assets */ = {isa = PBXFileReference; lastKnownFileType = folder; name = Assets; path = "Fabric-Samples/Assets"; sourceTree = "<group>"; };
 		1BB12B332E0234FC0075C276 /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS18.4.sdk/System/Library/Frameworks/Foundation.framework; sourceTree = DEVELOPER_DIR; };
 		1BB12B342E0234FC0075C276 /* AVFoundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = AVFoundation.framework; path = Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS18.4.sdk/System/Library/Frameworks/AVFoundation.framework; sourceTree = DEVELOPER_DIR; };
 		1BB12B352E0234FC0075C276 /* CoreFoundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = CoreFoundation.framework; path = Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS18.4.sdk/System/Library/Frameworks/CoreFoundation.framework; sourceTree = DEVELOPER_DIR; };
@@ -100,6 +104,8 @@
 			isa = PBXGroup;
 			children = (
 				1BE007242DBB1FBC0061EAFD /* Fabric Editor */,
+				1BA5E0022F9000000000C0F1 /* Samples */,
+				1BA5E0032F9000000000C0F1 /* Assets */,
 				1BC0A0F32FA000010000C0F1 /* Config */,
 				1BE007602DBC37CE0061EAFD /* Frameworks */,
 				1BE007232DBB1FBC0061EAFD /* Products */,
@@ -205,6 +211,8 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				1BA5E0042F9000000000C0F1 /* Samples in Resources */,
+				1BA5E0052F9000000000C0F1 /* Assets in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

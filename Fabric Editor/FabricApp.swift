@@ -39,6 +39,7 @@ struct FabricApp: App {
 
             ViewCommands()
             GraphCanvasZoomCommands()
+            HelpCommands()
 
             CommandGroup(after: .appInfo)
             {
