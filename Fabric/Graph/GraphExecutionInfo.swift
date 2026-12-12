@@ -100,6 +100,9 @@ public class GraphExecutionInfo : Hashable
     
     public var userInfo: [String: (any Hashable)] = [:]
 
+    /// Exported frames require completed source assets at the requested time.
+    public internal(set) var isExporting = false
+
     public init(timing: GraphExecutionTiming,
                 iterationInfo: GraphIterationInfo? = nil,
                 eventInfo:GraphEventInfo? = nil,
