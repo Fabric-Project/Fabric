@@ -34,6 +34,8 @@ let package = Package(
         .package(url: "https://github.com/orchetect/OSCKit", from: "2.1.1"),
         .package(url: "https://github.com/orchetect/MIDIKit", from: "0.12.0"),
         .package(url: "https://github.com/mchakravarty/CodeEditorView.git", from: "0.7.0"),
+        // Decompresses .splat4d scenes
+        .package(url: "https://github.com/facebook/zstd.git", exact: "1.5.7"),
     ],
     targets: [
         // C++ support for SuperShapeGenerator
@@ -85,6 +87,7 @@ let package = Package(
                 .product(name: "MIDIKit", package: "MIDIKit"),
                 .product(name: "CodeEditorView", package: "CodeEditorView"),
                 .product(name: "LanguageSupport", package: "CodeEditorView"),
+                .product(name: "libzstd", package: "zstd"),
                 .target(name: "Syphon", condition: .when(platforms: [.macOS])),
                 .target(name: "HapInAVFoundation", condition: .when(platforms: [.macOS])),
             ],
