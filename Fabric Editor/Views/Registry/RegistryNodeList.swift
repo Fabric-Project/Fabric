@@ -25,7 +25,7 @@ struct RegistryNodeList: View
                     RegistryNodeSection(section: section)
                 }
             }
-                        // A little room between the tab rows and the first section. Padding
+            // A little room between the tab rows and the first section. Padding
             // the list's frame, not its content: a macOS List is a table view
             // whose section headers float at the top of its clip view and whose
             // scroll insets AppKit adjusts on its own, so content margins hold
@@ -33,7 +33,7 @@ struct RegistryNodeList: View
             .padding(.top, 6)
             // Diagnostic: isolate source-list group-header layout from the
             // same section diffs, without retaining empty sections.
-            .listStyle(.plain)
+            .listStyle(.sidebar)
             .focused(self.focus, equals: .registryList)
             .onAppear()
             {

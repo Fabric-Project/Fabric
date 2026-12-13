@@ -13,6 +13,8 @@ struct MovieExportConfiguration {
     let size: (width: Int, height: Int)
     let frameRate: Double
     let codec: GraphMovieExportCodec
+    let colorOutput: GraphMovieExportColorOutput
+    let includesTransparency: Bool
 }
 
 struct MovieExportSettings {
@@ -139,7 +141,15 @@ enum MovieExportSheetPhase {
     var width: Int
     var height: Int
     var frameRatePreset: MovieExportFrameRatePreset
-    var codec: GraphMovieExportCodec
+    var codec: GraphMovieExportCodec {
+        didSet {
+            if !self.codec.supportedColorOutputs.contains(self.colorOutput) {
+                self.colorOutput = .rec709
+            }
+        }
+    }
+    var colorOutput: GraphMovieExportColorOutput
+    var includesTransparency: Bool
 
     init(initialSettings: MovieExportSettings) {
         self.availableResolutionPresets = MovieExportResolutionPreset.allCases
@@ -150,6 +160,8 @@ enum MovieExportSheetPhase {
         self.height =  1080
         self.frameRatePreset = .fps30
         self.codec = .h264
+        self.colorOutput = .rec709
+        self.includesTransparency = false
         self.applyResolutionPreset()
     }
 
@@ -193,7 +205,9 @@ enum MovieExportSheetPhase {
             duration: self.duration,
             size: (width: self.width, height: self.height),
             frameRate: self.frameRatePreset.frameRate,
-            codec: self.codec
+            codec: self.codec,
+            colorOutput: self.colorOutput,
+            includesTransparency: self.includesTransparency && self.codec.supportsTransparency
         )
     }
 
@@ -409,6 +423,19 @@ struct MovieExportSettingsFormView: View {
                             }
                         }
                         .labelsHidden()
+
+                        LabeledContent("Color") {
+                            Picker("Color", selection: self.$viewModel.colorOutput) {
+                                ForEach(self.viewModel.codec.supportedColorOutputs) { colorOutput in
+                                    Text(colorOutput.label).tag(colorOutput)
+                                }
+                            }
+                        }
+                        .labelsHidden()
+
+                        if self.viewModel.codec.supportsTransparency {
+                            Toggle("Include Transparency", isOn: self.$viewModel.includesTransparency)
+                        }
                     }
                 }
                 .formStyle(.grouped)

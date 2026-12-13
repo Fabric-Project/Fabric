@@ -346,7 +346,9 @@ class FabricDocument: FileDocument
             startTime: exportConfiguration.startTime,
             duration: exportConfiguration.duration,
             frameRate: exportConfiguration.frameRate,
-            codec: exportConfiguration.codec
+            codec: exportConfiguration.codec,
+            colorOutput: exportConfiguration.colorOutput,
+            includesTransparency: exportConfiguration.includesTransparency
         )
 
         let exporter = GraphMovieExporter(
