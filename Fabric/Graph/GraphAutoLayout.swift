@@ -22,9 +22,21 @@ extension Graph {
     /// out to the left. Wraps all moves in a single undo group.
     public func autoLayout() {
         let layout = GraphAutoLayout.compute(graph: self)
-
+        
+        self.applyLayout(layout)
+        
+    }
+    
+    public func autoLayoutSelection()
+    {
+        let layout = GraphAutoLayout.compute(nodes:self.selectedNodes)
+        self.applyLayout(layout)
+    }
+        
+    private func applyLayout(_ layout: [(Node, CGSize)])
+    {
         undoManager?.beginUndoGrouping()
-
+        
         for (node, newOffset) in layout {
             let oldOffset = node.offset
             undoManager?.registerUndo(withTarget: node) { n in
@@ -34,10 +46,11 @@ extension Graph {
             }
             node.offset = newOffset
         }
-
+        
         undoManager?.endUndoGrouping()
         undoManager?.setActionName("Auto Layout")
     }
+
 }
 
 // MARK: - Layout Algorithm
@@ -55,7 +68,7 @@ enum GraphAutoLayout {
         compute(nodes: graph.nodes)
     }
 
-    private static func compute(nodes: [Node]) -> [(Node, CGSize)] {
+    static func compute(nodes: [Node]) -> [(Node, CGSize)] {
         guard !nodes.isEmpty else { return [] }
 
         // Step 1: Assign each node to a column (0 = rightmost)
@@ -73,11 +86,73 @@ enum GraphAutoLayout {
     /// Assign each node to a column by walking upstream from consumer/leaf nodes.
     /// Column 0 is rightmost. Nodes that feed deeper paths get pushed to higher
     /// column numbers (further left). Disconnected nodes go to column 0.
-    private static func assignColumns(nodes: [Node]) -> [Int: [Node]] {
-        var columnForNode: [UUID: Int] = [:]
+    private static func assignColumns(nodes: [Node]) -> [Int: [Node]]
+    {
 
         // Seed: consumer nodes and nodes with no downstream connections at column 0
         let consumerNodes = nodes.filter { $0.nodeExecutionMode == .Consumer }
+        
+        switch consumerNodes.isEmpty
+        {
+        case true:
+            return Self.assignColumnsForNodesNoConsumer(nodes: nodes)
+            
+        case false:
+            return Self.assignColumnsForConsumerNodes(nodes: nodes, consumerNodes: consumerNodes)
+        }
+    }
+    
+    private static func assignColumnsForNodesNoConsumer(nodes: [Node]) -> [Int: [Node]]
+    {
+        var columnForNode: [UUID: Int] = [:]
+
+        let nodesWithNoOutputConnections = nodes.filter { $0.outputNodes.isEmpty }
+        let rightmostNodes = Set(nodes.map(\.id)).union(nodesWithNoOutputConnections.map(\.id))
+
+        for node in nodes where rightmostNodes.contains(node.id) {
+            columnForNode[node.id] = 0
+        }
+
+        // BFS: walk upstream, assigning each input to at least column+1.
+        // If a node is already assigned a deeper column, keep the deeper one.
+        // Re-enqueue when a node's column increases so its inputs propagate.
+        // Cap at node count to handle feedback cycles gracefully.
+        let maxColumn = nodes.count
+        var queue: [Node] = nodes.filter { rightmostNodes.contains($0.id) }
+
+        while !queue.isEmpty {
+            let current = queue.removeFirst()
+            let currentColumn = columnForNode[current.id] ?? 0
+
+            for input in current.inputNodes {
+                let newColumn = currentColumn + 1
+                guard newColumn <= maxColumn else { continue }  // Cycle guard
+                if newColumn > (columnForNode[input.id] ?? 0) {
+                    columnForNode[input.id] = newColumn
+                    queue.append(input)
+                }
+            }
+        }
+
+        // Any node not yet assigned (isolated, no connections at all) goes to column 0
+        for node in nodes where columnForNode[node.id] == nil {
+            columnForNode[node.id] = 0
+        }
+
+        // Group nodes by column
+        var columns: [Int: [Node]] = [:]
+        for node in nodes {
+            let col = columnForNode[node.id] ?? 0
+            columns[col, default: []].append(node)
+        }
+
+        return columns
+    }
+
+    private static func assignColumnsForConsumerNodes(nodes: [Node], consumerNodes: [Node]) -> [Int: [Node]]
+    {
+        var columnForNode: [UUID: Int] = [:]
+
         let nodesWithNoOutputConnections = nodes.filter { $0.outputNodes.isEmpty }
         let rightmostNodes = Set(consumerNodes.map(\.id)).union(nodesWithNoOutputConnections.map(\.id))
 
@@ -120,7 +195,7 @@ enum GraphAutoLayout {
 
         return columns
     }
-
+    
     // MARK: - Vertical Ordering
 
     /// Order nodes within each column to minimise wire crossings.

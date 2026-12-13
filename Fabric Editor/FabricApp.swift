@@ -188,6 +188,17 @@ struct ViewCommands: Commands {
             .disabled(document == nil)
 
             Divider()
+
+            Button("Auto Layout Selected Nodes") {
+                // Operate on the graph the user is currently looking
+                // at (a subgraph if they've drilled in), not the
+                // document's root.
+                document?.editingContext.currentGraph.autoLayoutSelection()
+            }
+            .keyboardShortcut("l", modifiers: [.command, .shift,])
+            .disabled(document?.editingContext.currentGraph.selectedNodes.isEmpty ?? true)
+            
+            Divider()
         }
 
         CommandGroup(after: .windowArrangement) {
