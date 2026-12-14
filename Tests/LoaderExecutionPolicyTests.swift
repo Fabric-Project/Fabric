@@ -94,6 +94,24 @@ final class LoaderExecutionPolicyTests: XCTestCase
         XCTAssertEqual(GaussianSplatLoaderNode(context: harness.context).executionPolicy, .synchronous)
     }
 
+    /// A setting, not an inlet: nothing in the graph drives it, and it saves with the node.
+    func testPolicyIsASettingThatSaves() throws
+    {
+        let harness = try Harness()
+        for node in [PointLoaderNode(context: harness.context), GaussianSplatLoaderNode(context: harness.context)] as [Node & NodeExecutionPolicy]
+        {
+            XCTAssertFalse(node.ports.contains { $0.name == "Execution Policy" })
+            XCTAssertTrue(node.providesSettingsView())
+            node.setSettings(ExecutionPolicySettings(executionPolicy: .asynchronous))
+            XCTAssertEqual(node.executionPolicy, .asynchronous)
+
+            let decoder = JSONDecoder()
+            decoder.context = DecoderContext(documentContext: harness.context)
+            let opened = try decoder.decode(type(of: node) as Node.Type, from: JSONEncoder().encode(node))
+            XCTAssertEqual((opened as? any NodeExecutionPolicy)?.executionPolicy, .asynchronous)
+        }
+    }
+
     func testSynchronousPointsArriveInTheSameFrame() throws
     {
         let harness = try Harness()
@@ -158,6 +176,46 @@ final class LoaderExecutionPolicyTests: XCTestCase
 
         XCTAssertEqual(node.outputPoints.value?.count, 1)
         XCTAssertEqual(node.outputCount.value, 1)
+    }
+
+    /// Turned on and off again while running, in both loaders.
+    func testCenterAndFitAppliesWhenChanged() throws
+    {
+        let sog = try temporaryFile("three.sog", SOGFixtures.version3)
+        let harness = try Harness()
+        let points = try PointLoaderNode(context: harness.context, fileURL: cloud(3))
+        let splats = try GaussianSplatLoaderNode(context: harness.context, fileURL: sog)
+        try harness.start(points)
+        try harness.start(splats)
+
+        func positions(_ points: Satin.Points?) throws -> [Float]
+        {
+            let buffer = try XCTUnwrap(points?.attribute(.position)).buffer
+            return Array(UnsafeBufferPointer(start: buffer.contents().assumingMemoryBound(to: Float.self), count: 9))
+        }
+        func span(_ values: [Float]) -> Float
+        {
+            (0 ..< 3).map { axis in
+                let axis = stride(from: axis, to: 9, by: 3).map { values[$0] }
+                return axis.max()! - axis.min()!
+            }.max()!
+        }
+        try harness.runFrame()
+        let plainPoints = try positions(points.outputPoints.value), plainSplats = try positions(splats.outputPoints.value)
+        XCTAssertEqual(span(plainPoints), 2)
+        XCTAssertGreaterThan(span(plainSplats), 2)
+
+        points.inputCenterAndFit.value = true
+        splats.inputCenterAndFit.value = true
+        try harness.runFrame()
+        XCTAssertEqual(try positions(points.outputPoints.value), [-0.5, 0, 0, 0, 0, 0, 0.5, 0, 0])
+        XCTAssertEqual(span(try positions(splats.outputPoints.value)), 1, accuracy: 1e-5)
+
+        points.inputCenterAndFit.value = false
+        splats.inputCenterAndFit.value = false
+        try harness.runFrame()
+        XCTAssertEqual(try positions(points.outputPoints.value), plainPoints)
+        XCTAssertEqual(try positions(splats.outputPoints.value), plainSplats)
     }
 
     /// At a Time past the first GOP, so the one showing isn't the one a load starts with.

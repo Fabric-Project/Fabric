@@ -137,12 +137,13 @@ final class TrigsTimelineTests: XCTestCase
     }
 
     /// Clip `clip` of `url` evaluated at `time`, read back.
-    private func evaluate(_ url: URL, clip: Int = 0, at time: Double, orientation: SplatOrientation = .asStored) throws -> Evaluated
+    private func evaluate(_ url: URL, clip: Int = 0, at time: Double, orientation: SplatOrientation = .asStored, centerAndFit: Bool = false) throws -> Evaluated
     {
         let device = try device()
         let file = try TrigsbinFile(url: url)
-        let player = try TrigsTimelinePlayer(file: file, device: device, orientation: orientation, maxSHDegree: 3, budget: 1 << 30)
-        let segment = try TrigsClipSegment.load(file: file, index: clip, device: device, flipYZ: orientation != .asStored, maxSHDegree: 3)
+        let player = try TrigsTimelinePlayer(file: file, device: device, orientation: orientation, maxSHDegree: 3, centerAndFit: centerAndFit, budget: 1 << 30)
+        // Through the player's cache, so the clip loads as it does when played.
+        let segment = try XCTUnwrap(player.cache.segment(clip, policy: .synchronous))
         let queue = try XCTUnwrap(device.makeCommandQueue())
         let commands = try XCTUnwrap(queue.makeCommandBuffer())
         let frame = try player.evaluate(segment, at: time, commandBuffer: commands, allocator: GPUAllocator(device: device))
@@ -243,6 +244,24 @@ final class TrigsTimelineTests: XCTestCase
         assertClose(turned.positions[0], [1, -2, -3], "turned 180° about X")
         // q = (w, x, y, z) = (c, 0, 0, s) turned: x' = w, y' = -z, z' = y, w' = -x.
         assertClose(turned.rotations[0], [cos(half), -sin(half), 0, 0], "rotation turned")
+    }
+
+    /// Every clip gets the first one's fit, so the scene doesn't jump between clips.
+    func testCenterAndFitGoesByTheFirstClip() throws
+    {
+        let url = try writeTrigsbin([ClipSpec(frames: 0 ..< 10, dynamic: [Row(means: [10, 0, 0]), Row(means: [14, 2, 1], logScale: [log(2), 0, 0])]),
+                                     ClipSpec(frames: 10 ..< 20, dynamic: [Row(means: [12, 1, 0.5]), Row(means: [16, 1, 0.5])])])
+        let first = try evaluate(url, at: 0, centerAndFit: true)
+        assertClose(first.positions[0], [-0.5, -0.25, -0.125], "least corner")
+        assertClose(first.positions[1], [0.5, 0.25, 0.125], "greatest corner")
+        assertClose(first.scales[1], [0.5, 0.25, 0.25], "scales go with it")
+
+        let turned = try evaluate(url, at: 0, orientation: .automatic, centerAndFit: true)
+        assertClose(turned.positions[0], [-0.5, 0.25, 0.125], "fitted after turning")
+
+        let second = try evaluate(url, clip: 1, at: 1, centerAndFit: true)
+        assertClose(second.positions[0], [0, 0, 0], "the first clip's center")
+        assertClose(second.positions[1], [1, 0, 0], "the first clip's scale")
     }
 
     // MARK: - Streaming

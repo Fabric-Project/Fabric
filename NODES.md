@@ -641,7 +641,9 @@ Splat points carry `position`, `color` (linear opacity in alpha), `scale`, `rota
 
 A .sog is read bundled (one ZIP), versions 2 and 3; version 3's opacity above 1 is clamped to 1, and its fourth SH band dropped. A loose `meta.json` folder and streamed SOG (`lod-meta.json`) are not read.
 
-Both loaders have an Execution Policy, starting Synchronous: the file, and a 4D scene's segment at Time, load before the frame goes on, so an export always has them. Asynchronous keeps rendering and sends them in a later frame; an offscreen render does not wait for them. It runs outside the deferred-result system below, which would hold a frame slot for the whole load.
+Center & Fit on either loader moves the points to the origin and scales their largest side to 1 unit, as on Model Mesh, but into the points themselves, splat sizes included. Splats go by all but the outermost 1% of centers on each axis, so strays don't shrink the subject, and a 4D scene by its first moment.
+
+Both loaders have an Execution Policy in Settings, not an input, starting Synchronous: the file, and a 4D scene's segment at Time, load before the frame goes on, so an export always has them. Asynchronous keeps rendering and sends them in a later frame; an offscreen render does not wait for them. It runs outside the deferred-result system below, which would hold a frame slot for the whole load.
 
 ### Count inputs
 

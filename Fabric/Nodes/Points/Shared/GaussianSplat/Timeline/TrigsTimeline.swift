@@ -71,8 +71,25 @@ final class TrigsClipSegment: SplatSegment, @unchecked Sendable
 
     // MARK: Loading
 
+    /// Where clip `index`'s Gaussians sit, as stored, each at the middle of its own time.
+    static func means(file: TrigsbinFile, index: Int) throws -> [Float]
+    {
+        let clip = file.clips[index]
+        let reader = try TensorReader(url: file.url)
+        var means: [Float] = []
+        for (tensors, rows) in [(clip.staticTensors, clip.staticCount), (clip.dynamic, clip.dynamicCount)] where rows > 0
+        {
+            guard let tensor = tensors["means"], tensor.rows == rows, tensor.valuesPerRow == 3 else { throw TrigsbinError.badManifest("no means") }
+            var values = [Float](repeating: 0, count: rows * 3)
+            try values.withUnsafeMutableBufferPointer { try reader.readFloats(tensor, into: $0.baseAddress!) }
+            means += values
+        }
+        return means
+    }
+
     /// Reads clip `index` of `file` by offset into new buffers on `device`.
-    static func load(file: TrigsbinFile, index: Int, device: MTLDevice, flipYZ: Bool, maxSHDegree: Int) throws -> TrigsClipSegment
+    static func load(file: TrigsbinFile, index: Int, device: MTLDevice, flipYZ: Bool, maxSHDegree: Int,
+                     fitScale: Float = 1) throws -> TrigsClipSegment
     {
         let clip = file.clips[index]
         let reader = try TensorReader(url: file.url)
@@ -117,6 +134,7 @@ final class TrigsClipSegment: SplatSegment, @unchecked Sendable
         try readRows("scales", components: 3, into: scaleValues)
         var scaleCount = Int32(count * 3)
         vvexpf(scaleValues, scaleValues, &scaleCount)
+        for i in 0 ..< count * 3 { scaleValues[i] *= fitScale }
         let scales = PublishedAttribute(adopting: scaleBuffer,
                                         layout: AttributeLayout(scalar: .float32, components: 3, byteOffset: 0, byteStride: 12),
                                         count: count)
@@ -296,23 +314,34 @@ final class TrigsTimelinePlayer: @unchecked Sendable
     let cache: SplatSegmentCache<TrigsClipSegment>
     private let pipeline: MTLComputePipelineState
     private let flipYZ: Bool
+    /// Center & Fit, after orientation.
+    private let fit: PointsFit
 
     var duration: Double { file.duration }
     var frameRate: Double { file.frameRate }
     var frameCount: Int { file.frameCount }
 
-    /// Opens `file` and compiles the evaluation kernel; loads no clip yet.
-    init(file: TrigsbinFile, device: MTLDevice, orientation: SplatOrientation, maxSHDegree: Int, budget: Int) throws
+    /// Opens `file` and compiles the evaluation kernel; loads no clip yet, but `centerAndFit` reads
+    /// where the first one's Gaussians sit.
+    init(file: TrigsbinFile, device: MTLDevice, orientation: SplatOrientation, maxSHDegree: Int, centerAndFit: Bool = false, budget: Int) throws
     {
         self.file = file
         // TRiGS scenes are reconstructed in COLMAP's frame, like 3DGS .ply.
         let flipYZ = orientation != .asStored
         self.flipYZ = flipYZ
+        var fit = PointsFit.identity
+        if centerAndFit
+        {
+            fit = PointsFit(positions: try TrigsClipSegment.means(file: file, index: 0), trimming: PointsFit.splatTrimming)
+            if flipYZ { fit = fit.flippedYZ() }
+        }
+        self.fit = fit
         let library = try device.makeLibrary(source: Self.kernelSource, options: nil)
         guard let function = library.makeFunction(name: "trigsEvaluate") else { throw TrigsbinError.badManifest("kernel missing") }
         pipeline = try device.makeComputePipelineState(function: function)
-        cache = SplatSegmentCache(budget: budget) { index in
-            try TrigsClipSegment.load(file: file, index: index, device: device, flipYZ: flipYZ, maxSHDegree: maxSHDegree)
+        cache = SplatSegmentCache(budget: budget) { [fit] index in
+            try TrigsClipSegment.load(file: file, index: index, device: device, flipYZ: flipYZ, maxSHDegree: maxSHDegree,
+                                      fitScale: fit.scale)
         }
     }
 
@@ -348,6 +377,7 @@ final class TrigsTimelinePlayer: @unchecked Sendable
         var cullThreshold: Float
         var reserved0: Float = 0
         var reserved1: Float = 0
+        var fit: SIMD4<Float>
     }
 
     func evaluate(_ segment: TrigsClipSegment, at time: Double, commandBuffer: MTLCommandBuffer, allocator: GPUAllocator) throws -> Frame
@@ -365,7 +395,7 @@ final class TrigsTimelinePlayer: @unchecked Sendable
             }
             var uniforms = Uniforms(count: UInt32(count), staticCount: UInt32(segment.staticCount),
                                     dynamicCount: UInt32(segment.dynamicCount), flipYZ: flipYZ ? 1 : 0,
-                                    time: Float(time - segment.timeOrigin), cullThreshold: file.temporalCullThreshold)
+                                    time: Float(time - segment.timeOrigin), cullThreshold: file.temporalCullThreshold, fit: fit.packed)
             encoder.label = "TRiGS Evaluate"
             encoder.setComputePipelineState(pipeline)
             encoder.setBytes(&uniforms, length: MemoryLayout<Uniforms>.stride, index: 0)
@@ -415,6 +445,7 @@ final class TrigsTimelinePlayer: @unchecked Sendable
         float cullThreshold;
         float reserved0;
         float reserved1;
+        float4 fit; // offset, then scale
     };
 
     inline float3 trigsBezier(float3 c0, float3 c1, float3 c2, float t) {
@@ -517,7 +548,7 @@ final class TrigsTimelinePlayer: @unchecked Sendable
         } else {
             rotation = float4(q.y, q.z, q.w, q.x);
         }
-        positions[id] = packed_float3(p);
+        positions[id] = packed_float3(p * uniforms.fit.w + uniforms.fit.xyz);
         rotations[id] = rotation;
         colors[id] = color;
     }

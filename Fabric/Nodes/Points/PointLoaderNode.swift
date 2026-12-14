@@ -6,6 +6,7 @@
 import Foundation
 import Metal
 import Satin
+import SwiftUI
 import UniformTypeIdentifiers
 
 /// Loads a point cloud (.ply, .pcd, .xyz, .pts) as Points: position, plus color, normal and
@@ -34,8 +35,7 @@ public final class PointLoaderNode: Node, NodeFileLoadingProtocol, NodeExecution
             ("inputOrientation", ParameterPort(parameter: StringParameter("Orientation", PointOrientation.asStored.rawValue,
                                                                           PointOrientation.allCases.map(\.rawValue), .dropdown,
                                                                           "Turns the cloud into Fabric's y-up: Z Up for scans and ROS/PCL clouds"))),
-            ("inputExecutionPolicy", Node.ExecutionPolicy.parameterPort(
-                "Synchronous loads the file before the frame goes on, so exports always have the points; Asynchronous keeps rendering and sends them in a later frame", startingWith: .synchronous)),
+            ("inputCenterAndFit", ParameterPort(parameter: BoolParameter("Center & Fit", false, .toggle, "Centers the cloud on the origin and scales its largest side to 1 unit, as primitives are; off, it sits where the file puts it. Changing it loads the file again"))),
             ("outputPoints", NodePort<Satin.Points>(name: "Points", kind: .Outlet, description: "The points: position, plus color, normal and intensity when the file has them")),
             ("outputCount", NodePort<Int>(name: "Count", kind: .Outlet, description: "How many points were loaded")),
         ]
@@ -43,15 +43,75 @@ public final class PointLoaderNode: Node, NodeFileLoadingProtocol, NodeExecution
 
     public var inputFilePath: ParameterPort<String> { port(named: "inputFilePath") }
     public var inputOrientation: ParameterPort<String> { port(named: "inputOrientation") }
-    public var inputExecutionPolicy: ParameterPort<String> { port(named: "inputExecutionPolicy") }
+    public var inputCenterAndFit: ParameterPort<Bool> { port(named: "inputCenterAndFit") }
     public var outputPoints: NodePort<Satin.Points> { port(named: "outputPoints") }
     public var outputCount: NodePort<Int> { port(named: "outputCount") }
 
+    // MARK: - Settings
+
+    private var policySettings: ExecutionPolicySettings
+    {
+        didSet
+        {
+            performOnMainAsync { [weak self] in self?.settingsModelStorage?.refreshFromNode() }
+        }
+    }
+
     public var executionPolicy: ExecutionPolicy
     {
-        get { ExecutionPolicy(label: inputExecutionPolicy.value) }
-        set { inputExecutionPolicy.value = newValue.label }
+        get { policySettings.executionPolicy }
+        set { setSettings(ExecutionPolicySettings(executionPolicy: newValue)) }
     }
+
+    public required init(context: Context)
+    {
+        policySettings = .defaults
+        super.init(context: context)
+    }
+
+    public init(context: Context, settings: ExecutionPolicySettings)
+    {
+        policySettings = settings
+        super.init(context: context)
+    }
+
+    public required init(from decoder: any Decoder) throws
+    {
+        policySettings = (try? ExecutionPolicySettings(from: decoder)) ?? .defaults
+        try super.init(from: decoder)
+    }
+
+    override public var settings: (any NodeSettings)? { policySettings }
+
+    override public func apply(_ settings: any NodeSettings)
+    {
+        guard let settings = settings as? ExecutionPolicySettings else { return }
+        policySettings = settings
+        super.apply(settings)
+    }
+
+    /// Nil until a settings view asks for it.
+    private var settingsModelStorage: NodeSettingsModel<ExecutionPolicySettings>?
+
+    private var settingsModel: NodeSettingsModel<ExecutionPolicySettings>
+    {
+        performOnMainSync
+        {
+            if let model = settingsModelStorage { return model }
+            let model = NodeSettingsModel(node: self, settings: policySettings)
+            settingsModelStorage = model
+            return model
+        }
+    }
+
+    override public func providesSettingsView() -> Bool { true }
+
+    override public func settingsView() -> AnyView
+    {
+        performOnMainSync { AnyView(ExecutionPolicySettingsView(model: settingsModel, caption: "Synchronous loads the file before the frame goes on, so exports always have the points. Asynchronous keeps rendering and sends them in a later frame.")) }
+    }
+
+    override public var settingsSize: SettingsViewSize { .Small }
 
     // MARK: - File loading
 
@@ -67,10 +127,11 @@ public final class PointLoaderNode: Node, NodeFileLoadingProtocol, NodeExecution
     }
 
     /// Reads `url` and turns it into Fabric's frame: what a load runs.
-    static func load(url: URL, orientation: PointOrientation) throws -> PointCloud
+    static func load(url: URL, orientation: PointOrientation, centerAndFit: Bool = false) throws -> PointCloud
     {
         var cloud = try SplatLoadError.opening(url) { try PointCloudReader.read(url: url) }
         cloud.reorient(orientation)
+        if centerAndFit { cloud.centerAndFit() }
         return cloud
     }
 
@@ -115,7 +176,7 @@ public final class PointLoaderNode: Node, NodeFileLoadingProtocol, NodeExecution
 
         // Synchronous never leaves a load running: one started Asynchronous is run again here.
         let mustFinishLoad = executionPolicy == .synchronous && loader.isLoading
-        if inputFilePath.valueDidChange || inputOrientation.valueDidChange || reloadWhenEnabled || mustFinishLoad
+        if inputFilePath.valueDidChange || inputOrientation.valueDidChange || inputCenterAndFit.valueDidChange || reloadWhenEnabled || mustFinishLoad
         {
             reloadWhenEnabled = false
             try startLoad()
@@ -154,9 +215,10 @@ public final class PointLoaderNode: Node, NodeFileLoadingProtocol, NodeExecution
         }
 
         let orientation = PointOrientation(rawValue: inputOrientation.value ?? "") ?? .asStored
+        let centerAndFit = inputCenterAndFit.value ?? false
         let device = context.device
         loader.load(executionPolicy) {
-            let cloud = try Self.load(url: url, orientation: orientation)
+            let cloud = try Self.load(url: url, orientation: orientation, centerAndFit: centerAndFit)
             try Task.checkCancellation()
             return try Self.publishable(cloud, device: device)
         }

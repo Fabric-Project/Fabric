@@ -135,6 +135,8 @@ struct NodeSettingsTests
             ("Stream to Array", StreamToArrayNode(context: context), StrategyNodeSettings(strategy: PortType.Transform.rawValue)),
             ("Stream to Image", StreamToImageNode(context: context), StrategyNodeSettings(strategy: PortType.Vector4.rawValue)),
             ("Material", BasicColorMaterialNode(context: context), MaterialSettings(pointSprite: .image)),
+            ("Point Loader", PointLoaderNode(context: context), ExecutionPolicySettings(executionPolicy: .asynchronous)),
+            ("Gaussian Splat Loader", GaussianSplatLoaderNode(context: context), ExecutionPolicySettings(executionPolicy: .asynchronous)),
             ("Light", DirectionalLightNode(context: context), LightShadowSettings(shadowResolution: 2048)),
             ("Stream Feedback", StreamFeedbackNode(context: context), StrategyNodeSettings(strategy: PortType.Vector3.rawValue)),
             ("Stream Math", StreamMathNode(context: context),

@@ -182,6 +182,26 @@ final class Splat4DSegment: SplatSegment, @unchecked Sendable
         byteSize = (keys + deltas).reduce(0) { $0 + ($1?.length ?? 0) }
     }
 
+    /// Where every splat sits in this GOP's key frame, as stored: what the kernel works out for frame 0.
+    func keyFramePositions(of file: Splat4DFile) -> [Float]
+    {
+        var positions = file.basePositions.map { Float($0) * file.steps.basePos }
+        guard let keys = keys[0] else { return positions }
+        let symbols = keys.contents()
+        let width = Int(keyWidths[0])
+        for i in 0 ..< file.count where file.slots[i] >= 0
+        {
+            for c in 0 ..< 3
+            {
+                let offset = (Int(file.slots[i]) * 3 + c) * width
+                var symbol: UInt32 = 0
+                for byte in 0 ..< width { symbol |= UInt32(symbols.load(fromByteOffset: offset + byte, as: UInt8.self)) << (8 * byte) }
+                positions[i * 3 + c] = Float(Splat4DStreams.unzigzag(symbol)) * file.steps.pos
+            }
+        }
+        return positions
+    }
+
     static func load(file: Splat4DFile, index: Int, device: MTLDevice) throws -> Splat4DSegment
     {
         let gop = file.gops[index]
@@ -255,6 +275,8 @@ final class Splat4DTimelinePlayer: SplatTimelinePlayer, @unchecked Sendable
     let cache: SplatSegmentCache<Splat4DSegment>
     private let pipeline: MTLComputePipelineState
     private let flipYZ: Bool
+    /// Center & Fit, after orientation.
+    private let fit: PointsFit
     private let slots: MTLBuffer
     private let basePositions: MTLBuffer
     private let baseLogScales: MTLBuffer
@@ -269,11 +291,21 @@ final class Splat4DTimelinePlayer: SplatTimelinePlayer, @unchecked Sendable
     var frameCount: Int { file.frameCount }
     var segmentCount: Int { file.gops.count }
 
-    init(file: Splat4DFile, device: MTLDevice, orientation: SplatOrientation, budget: Int) throws
+    init(file: Splat4DFile, device: MTLDevice, orientation: SplatOrientation, centerAndFit: Bool = false, budget: Int) throws
     {
         self.file = file
         // splats4D converts COLMAP-frame .splat files.
         flipYZ = orientation != .asStored
+        if centerAndFit
+        {
+            let first = try Splat4DSegment.load(file: file, index: 0, device: device)
+            let fit = PointsFit(positions: first.keyFramePositions(of: file), trimming: PointsFit.splatTrimming)
+            self.fit = flipYZ ? fit.flippedYZ() : fit
+        }
+        else
+        {
+            fit = .identity
+        }
         let library = try device.makeLibrary(source: Self.kernelSource, options: nil)
         guard let function = library.makeFunction(name: "splat4dFrame") else { throw Splat4DError.unsupported("kernel missing") }
         pipeline = try device.makeComputePipelineState(function: function)
@@ -316,6 +348,7 @@ final class Splat4DTimelinePlayer: SplatTimelinePlayer, @unchecked Sendable
         var stepAlpha: Int32
         var stepRot: Int32
         var reserved1: Int32 = 0
+        var fit: SIMD4<Float>
     }
 
     func frame(at time: Double, policy: Node.ExecutionPolicy, commandBuffer: MTLCommandBuffer, allocator: GPUAllocator) throws -> SplatTimelineFrame?
@@ -342,7 +375,7 @@ final class Splat4DTimelinePlayer: SplatTimelinePlayer, @unchecked Sendable
         let local = min(max(frame - segment.gop.firstFrame, 0), segment.gop.lastFrame - segment.gop.firstFrame)
         var uniforms = Uniforms(count: UInt32(count), localFrame: UInt32(local), flipYZ: flipYZ ? 1 : 0,
                                 stepPos: steps.pos, stepBasePos: steps.basePos, stepScaleLog: steps.scaleLog,
-                                stepBaseScaleLog: steps.baseScaleLog, stepRGB: steps.rgb, stepAlpha: steps.alpha, stepRot: steps.rot)
+                                stepBaseScaleLog: steps.baseScaleLog, stepRGB: steps.rgb, stepAlpha: steps.alpha, stepRot: steps.rot, fit: fit.packed)
         // Dynamic counts, then key widths, then delta widths.
         var meta = file.dynamicCounts.map { UInt32($0) } + segment.keyWidths + segment.deltaWidths
         encoder.label = "splat4d Frame"
@@ -403,6 +436,7 @@ final class Splat4DTimelinePlayer: SplatTimelinePlayer, @unchecked Sendable
         int stepAlpha;
         int stepRot;
         int reserved1;
+        float4 fit; // offset, then scale
     };
 
     inline uint splat4dSymbol(device const uchar *symbols, uint width, uint index) {
@@ -500,8 +534,8 @@ final class Splat4DTimelinePlayer: SplatTimelinePlayer, @unchecked Sendable
         } else {
             rotation = float4(q.y, q.z, q.w, q.x);
         }
-        positions[i] = packed_float3(p);
-        scales[i] = packed_float3(s);
+        positions[i] = packed_float3(p * u.fit.w + u.fit.xyz);
+        scales[i] = packed_float3(s * u.fit.w);
         colors[i] = color;
         rotations[i] = rotation;
     }

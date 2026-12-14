@@ -118,6 +118,39 @@ final class Splat4DTimelineTests: XCTestCase
         XCTAssertFalse(player.cache.isResident(0), "GOP 0 was never asked for")
     }
 
+    /// Center & Fit is the plain scene, moved and scaled, whether or not it's turned y-up.
+    func testCenterAndFit() throws
+    {
+        guard let device = MTLCreateSystemDefaultDevice() else { throw XCTSkip("No Metal device") }
+        let file = try Splat4DFile(url: try Self.sample())
+        let queue = try XCTUnwrap(device.makeCommandQueue())
+        let segment = try Splat4DSegment.load(file: file, index: 0, device: device)
+        for orientation in [SplatOrientation.asStored, .automatic]
+        {
+            func values(_ centerAndFit: Bool) throws -> (positions: [Float], scales: [Float])
+            {
+                let player = try Splat4DTimelinePlayer(file: file, device: device, orientation: orientation, centerAndFit: centerAndFit, budget: 1 << 30)
+                let commands = try XCTUnwrap(queue.makeCommandBuffer())
+                let points = try player.rebuild(segment, frame: 0, commandBuffer: commands, allocator: GPUAllocator(device: device)).points
+                commands.commit()
+                commands.waitUntilCompleted()
+                func floats(_ key: AttributeName) throws -> [Float]
+                {
+                    let readback = try self.read(points.attribute(key), device: device, queue: queue)
+                    return (0 ..< points.count).flatMap { i in (0 ..< 3).map { readback.float(i, $0) } }
+                }
+                return (try floats(.position), try floats(SplatPoints.scaleKey))
+            }
+            let plain = try values(false), fitted = try values(true)
+            let fit = PointsFit(positions: plain.positions, trimming: PointsFit.splatTrimming)
+            var expected = plain.positions
+            fit.apply(to: &expected)
+            XCTAssertNotEqual(fit, .identity)
+            XCTAssertLessThan(zip(expected, fitted.positions).map { abs($0 - $1) }.max() ?? 1, 1e-4)
+            XCTAssertLessThan(zip(plain.scales, fitted.scales).map { abs($0 * fit.scale - $1) }.max() ?? 1, 1e-5)
+        }
+    }
+
     // MARK: - Readback
 
     private struct Readback
