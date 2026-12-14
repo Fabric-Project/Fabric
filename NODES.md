@@ -50,7 +50,7 @@ A list of Nodes (planned and implemented) for Fabric.
 - [x] Extruded Text (3D)
 - [x] Stroke Geometry
 - [x] Point Loader (a .ply, .pcd, .xyz or .pts point cloud → points with bounds, plus normals, colors and a custom `intensity` when the file has them; see Point clouds and Gaussian splats)
-- [x] Gaussian Splat Loader (a .ply, .splat or .spz scene → points with colors, scales, rotations and spherical harmonics; a .trigsbin or .splat4d scene plays at Time, streaming from disk)
+- [x] Gaussian Splat Loader (a .ply, .splat, .spz or .sog scene → points with colors, scales, rotations and spherical harmonics; a .trigsbin or .splat4d scene plays at Time, streaming from disk)
 - [x] Splat Geometry (splat points → one camera-facing quad per splat for the Gaussian Splat material, with no size limit, drawn in Order)
 - [x] Points Compose (streams → published points without copying, with optional normals, colors, sizes, texture coordinates, scales, rotations and custom attributes; equal counts, a GPU count draws indirectly)
 - [x] Points Set Attribute (adds or replaces one attribute of published points with a stream, without copying: a canonical attribute takes its own stream type, a custom one a name and 1 to 4 components; one element per point)
@@ -638,6 +638,8 @@ Point Loader publishes only what the file has, so its points draw through Geomet
 XYZ and PTS columns go by their number: 3 `x y z`; 4 adds intensity; 6 adds normals when the sampled rows are unit vectors, else colors; 7 is `x y z intensity r g b`; 9 is `x y z r g b nx ny nz`. PCD may be ascii, binary or binary_compressed. LAS, LAZ, E57 and compressed PLY are not read.
 
 Splat points carry `position`, `color` (linear opacity in alpha), `scale`, `rotation` and, when the scene has them, `sh`, which stays with the points but is too wide for a stream. Draw them with Splat Geometry, Points Sort's Order wired into its Order, and the Gaussian Splat material. Points Sort's camera is in the points' own space. Geometry Compose (Point) also works, but caps splats at 511 pixels.
+
+A .sog is read bundled (one ZIP), versions 2 and 3; version 3's opacity above 1 is clamped to 1, and its fourth SH band dropped. A loose `meta.json` folder and streamed SOG (`lod-meta.json`) are not read.
 
 Both loaders have an Execution Policy, starting Synchronous: the file, and a 4D scene's segment at Time, load before the frame goes on, so an export always has them. Asynchronous keeps rendering and sends them in a later frame; an offscreen render does not wait for them. It runs outside the deferred-result system below, which would hold a frame slot for the whole load.
 

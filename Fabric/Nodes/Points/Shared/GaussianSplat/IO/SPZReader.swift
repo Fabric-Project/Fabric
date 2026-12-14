@@ -208,11 +208,12 @@ enum Gzip
         return try inflate(deflate, expectedSize: Int(isize))
     }
 
-    private static func inflate(_ input: Data, expectedSize: Int) throws -> Data
+    /// Raw DEFLATE, as gzip and ZIP both hold it.
+    static func inflate(_ input: Data, expectedSize: Int) throws -> Data
     {
         let chunk = 1 << 20
         var output = Data()
-        // ISIZE comes from the file, so it's only a hint, and capped like the output.
+        // The size comes from the file, so it's only a hint, and capped like the output.
         output.reserveCapacity(min(max(expectedSize, chunk), maxDecompressedSize))
 
         let streamPointer = UnsafeMutablePointer<compression_stream>.allocate(capacity: 1)

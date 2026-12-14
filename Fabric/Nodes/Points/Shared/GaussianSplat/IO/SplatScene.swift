@@ -82,7 +82,7 @@ let shFlipYZSigns: [Float] = [
 /// How a reader orients a scene.
 enum SplatOrientation: String, CaseIterable, Sendable
 {
-    /// The usual frame for each format: 3DGS .ply and .splat are COLMAP's right-down-forward and
+    /// The usual frame for each format: 3DGS .ply, .splat and .sog are COLMAP's right-down-forward and
     /// are turned to Fabric's y-up; .spz is already right-up-back.
     case automatic = "Auto"
     case asStored = "As Stored"
@@ -274,6 +274,7 @@ enum SplatFileFormat: String, CaseIterable, Sendable
     case ply
     case splat
     case spz
+    case sog
 
     init?(url: URL)
     {
@@ -309,6 +310,9 @@ enum SplatReader
         case .spz:
             scene = try SPZReader.read(data)
             storedIsColmap = false
+        case .sog:
+            scene = try SOGReader.read(data)
+            storedIsColmap = true
         }
 
         switch orientation

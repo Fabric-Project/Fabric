@@ -9,7 +9,7 @@ import Satin
 import simd
 import UniformTypeIdentifiers
 
-/// Loads a Gaussian splat scene (.ply, .splat, .spz) and outputs it as one Points: position, color
+/// Loads a Gaussian splat scene (.ply, .splat, .spz, .sog) and outputs it as one Points: position, color
 /// with opacity, scale, rotation and, when the scene has them, its spherical harmonics (`sh`), all
 /// by name (`SplatPoints`). Execution Policy picks whether the file loads within the frame, or off
 /// the render thread (`BackgroundLoader`).
@@ -32,7 +32,7 @@ public final class GaussianSplatLoaderNode: Node, NodeFileLoadingProtocol, NodeE
     override public class var nodeTimeMode: Node.TimeMode { .None }
     override public class var nodeDescription: String
     {
-        "Loads a Gaussian splat scene (.ply, .splat or .spz) as one Points, with scale, rotation and spherical harmonics, for the Gaussian Splat Material. A 4D scene (.trigsbin or .splat4d) plays at Time, streaming from disk."
+        "Loads a Gaussian splat scene (.ply, .splat, .spz or .sog) as one Points, with scale, rotation and spherical harmonics, for the Gaussian Splat Material. A 4D scene (.trigsbin or .splat4d) plays at Time, streaming from disk."
     }
 
     static let trigsbinExtension = "trigsbin"
@@ -41,10 +41,10 @@ public final class GaussianSplatLoaderNode: Node, NodeFileLoadingProtocol, NodeE
     override public class func registerPorts() -> [(name: String, port: Port)]
     {
         super.registerPorts() + [
-            ("inputFilePath", ParameterPort(parameter: StringParameter("Splat File", "", .filepicker, "The .ply, .splat, .spz, .trigsbin or .splat4d file to load"))),
+            ("inputFilePath", ParameterPort(parameter: StringParameter("Splat File", "", .filepicker, "The .ply, .splat, .spz, .sog, .trigsbin or .splat4d file to load"))),
             ("inputOrientation", ParameterPort(parameter: StringParameter("Orientation", SplatOrientation.automatic.rawValue,
                                                                           SplatOrientation.allCases.map(\.rawValue), .dropdown,
-                                                                          "Auto turns COLMAP-frame .ply and .splat files y-up; .spz is already y-up"))),
+                                                                          "Auto turns COLMAP-frame .ply, .splat and .sog files y-up; .spz is already y-up"))),
             ("inputMinOpacity", ParameterPort(parameter: FloatParameter("Min Opacity", 0, 0, 0.2, .slider, "Drops splats fainter than this when loading a still scene; a 4D scene's opacity changes over time, so it keeps every splat"))),
             ("inputMaxSHDegree", ParameterPort(parameter: IntParameter("Max SH Degree", 3, 0, 3, .slider, "Keeps spherical harmonics up to this degree; lower saves memory"))),
             ("inputTime", ParameterPort(parameter: FloatParameter("Time", 0, .inputfield, "For a 4D scene: the moment to show, in seconds from its start. Wire a clock to play"))),
