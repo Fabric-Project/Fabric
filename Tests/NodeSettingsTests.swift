@@ -137,6 +137,7 @@ struct NodeSettingsTests
             ("Material", BasicColorMaterialNode(context: context), MaterialSettings(pointSprite: .image)),
             ("Point Loader", PointLoaderNode(context: context), ExecutionPolicySettings(executionPolicy: .asynchronous)),
             ("Gaussian Splat Loader", GaussianSplatLoaderNode(context: context), ExecutionPolicySettings(executionPolicy: .asynchronous)),
+            ("Pixel Map", PixelMapNode(context: context), ExecutionPolicySettings(executionPolicy: .synchronous)),
             ("Light", DirectionalLightNode(context: context), LightShadowSettings(shadowResolution: 2048)),
             ("Stream Feedback", StreamFeedbackNode(context: context), StrategyNodeSettings(strategy: PortType.Vector3.rawValue)),
             ("Stream Math", StreamMathNode(context: context),
