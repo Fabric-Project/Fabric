@@ -97,6 +97,8 @@ public final class GraphExportRenderer {
         let frame = self.lastRenderedFrame?.next(time: time, displayTime: time) ?? .first(time: time, displayTime: time)
         let executionInfo = GraphExecutionInfo(timing: frame, iterationInfo: nil, eventInfo: nil)
 
+        executionInfo.isExporting = true
+
         self.renderPassDescriptor.colorAttachments[0].texture = colorTexture
         self.renderPassDescriptor.depthAttachment.texture = depthTexture
         self.renderPassDescriptor.renderTargetWidth = self.size.width

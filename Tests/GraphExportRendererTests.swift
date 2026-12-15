@@ -22,8 +22,40 @@ private func expectExportEqual(_ lhs: Float?, _ rhs: Float, tolerance: Float = 0
     #expect(abs(lhs - rhs) <= tolerance)
 }
 
+private final class ExportProbe: CurrentTimeNode {
+    var exportFrames: [Bool] = []
+
+    override func execute(renderer: GraphRenderer, executionInfo: GraphExecutionInfo,
+                          renderPassDescriptor: MTLRenderPassDescriptor, commandBuffer: MTLCommandBuffer) throws {
+        exportFrames.append(executionInfo.isExporting)
+        try super.execute(renderer: renderer, executionInfo: executionInfo,
+                          renderPassDescriptor: renderPassDescriptor, commandBuffer: commandBuffer)
+    }
+}
+
 @Suite("Graph Export Renderer")
 struct GraphExportRendererTests {
+
+    @Test("Only offline frames tell nodes they are exporting")
+    func signalsExportToNodes() throws {
+        guard let harness = GraphExecutionTestHarness() else { return }
+        let graph = Graph(context: harness.context)
+        let probe = ExportProbe(context: harness.context)
+        graph.addNode(probe)
+        publishExportPort(probe.outputNumber, in: graph)
+
+        let live = harness.graphRenderer(for: graph)
+        try live.startExecution()
+        _ = try harness.execute(graph: graph, executionInfo: harness.makeExecutionInfo())
+        try live.stopExecution()
+        try live.disableExecution()
+        live.teardown()
+
+        let texture = try harness.makeTexture()
+        let exporter = GraphExportRenderer(graph: graph, context: harness.context, size: (320, 180))
+        try exporter.renderSingleFrame(into: texture, time: 0)
+        #expect(probe.exportFrames == [false, true])
+    }
 
     @Test("Single frame export uses explicit graph time")
     func singleFrameExportUsesExplicitGraphTime() throws {
