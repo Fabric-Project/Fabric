@@ -496,6 +496,8 @@ public final class FabricCoreNodesPlugin: NSObject, FabricPlugin
             GameControllerNode.self,
             MIDIInputNode.self,
             OSCReceiveNode.self,
+            DMXInputNode.self,
+            DMXOutputNode.self,
             AudioSpectrumNode.self,
         ])
         return classes

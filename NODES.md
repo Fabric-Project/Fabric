@@ -602,8 +602,8 @@ Array nodes are type-agnostic and can work with any compatible Fabric port type 
 - [ ] NDI Output
 - [x] Syphon Input
 - [x] Syphon Output
-- [ ] Artnet Input
-- [ ] Artnet Output
+- [x] Artnet Input (DMX Input: Art-Net + sACN, answers ArtPoll, sACN priority)
+- [x] Artnet Output (DMX Output: Art-Net + sACN, multi-universe, interface choice, blackout)
 - [ ] Depth Camera Input (Orbec / Kinect)
 
 ###  Info Nodes
