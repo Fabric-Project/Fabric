@@ -2,150 +2,195 @@
 //  DMXTests.swift
 //  FabricTests
 //
-//  Packet bytes, addressing and channel layouts for the DMX nodes. None of
-//  these touch the network or the GPU.
+//  Wire formats, addressing and sACN source rules for DMX Output and DMX
+//  Input. None of these touch the network.
 //
 
-import XCTest
-import simd
+import Testing
+import Foundation
 @testable import Fabric
 
-final class DMXTests: XCTestCase
+@Suite("DMX")
+struct DMXTests
 {
-    // MARK: - Art-Net
+    // MARK: - Addressing
 
-    func testArtNetPortAddressSplitsNetSubNetUniverse()
+    @Test("Art-Net Port-Address from Net:Sub-Net:Universe")
+    func artNetPortAddress()
     {
-        XCTAssertEqual(DMXPackets.artNetPortAddress(net: 0, subNet: 0, universe: 0), 0)
-        XCTAssertEqual(DMXPackets.artNetPortAddress(net: 1, subNet: 2, universe: 3), 0x123)
-        XCTAssertEqual(DMXPackets.artNetPortAddress(net: 0, subNet: 0, universe: 16), 16, "spill-over carries into the Sub-Net")
-        XCTAssertEqual(DMXPackets.artNetPortAddress(net: 200, subNet: 99, universe: 0), 0x7FF0, "Net and Sub-Net clamp")
-        XCTAssertEqual(DMXPackets.artNetLabel(portAddress: 0x123), "1:2:3")
+        #expect(DMXPackets.artNetPortAddress(net: 0, subNet: 0, universe: 0) == 0)
+        #expect(DMXPackets.artNetPortAddress(net: 1, subNet: 2, universe: 3) == 0x123)
+        #expect(DMXPackets.artNetPortAddress(net: 0, subNet: 0, universe: 16) == 16, "spill-over carries into the Sub-Net")
+        #expect(DMXPackets.artNetPortAddress(net: 200, subNet: 99, universe: 0) == 0x7FF0, "Net and Sub-Net clamp")
+        #expect(DMXPackets.artNetLabel(portAddress: 0x123) == "1:2:3")
     }
 
-    func testArtDmxHeaderAndPadding()
+    @Test("sACN universe 0 reads as 1; multicast group")
+    func sACNAddress()
+    {
+        #expect(DMXAddress(dmxProtocol: .sACN, net: 5, subNet: 5, universe: 0).firstUniverse == 1)
+        #expect(DMXPackets.sACNMulticastAddress(universe: 0x0203) == "239.255.2.3")
+        #expect(DMXNetworkInterface.text(DMXPackets.sACNMulticastGroup(universe: 0x0203)) == "239.255.2.3")
+    }
+
+    @Test("Universe plan reports channels it can't send")
+    func universePlan()
+    {
+        let fits = DMXUniversePlan(firstUniverse: 0, startOffset: 0, channelCount: 1024, lastUniverse: 32767)
+        #expect(fits.universeCount == 2 && fits.droppedChannels == 0 && fits.dropReason == nil)
+
+        let tooMany = DMXUniversePlan(firstUniverse: 0, startOffset: 0, channelCount: 64 * 512 + 100, lastUniverse: 32767)
+        #expect(tooMany.universeCount == 64 && tooMany.droppedChannels == 100)
+        #expect(tooMany.dropReason == "past 64 universes")
+
+        let atTheEnd = DMXUniversePlan(firstUniverse: 32767, startOffset: 10, channelCount: 1024, lastUniverse: 32767)
+        #expect(atTheEnd.universeCount == 1 && atTheEnd.droppedChannels == 1024 - 502)
+        #expect(atTheEnd.dropReason == "past the last universe")
+    }
+
+    // MARK: - Art-Net
+
+    @Test("ArtDmx header, padding and round trip")
+    func artDmx()
     {
         var packet: [UInt8] = []
         DMXPackets.writeArtDmx(into: &packet, portAddress: 0x123, sequence: 7, channels: [10, 20, 30][...])
 
-        XCTAssertEqual(Array(packet[0..<8]), Array("Art-Net".utf8) + [0])
-        XCTAssertEqual(packet[8], 0x00); XCTAssertEqual(packet[9], 0x50)       // OpDmx
-        XCTAssertEqual(packet[11], 14)                                           // protocol version
-        XCTAssertEqual(packet[12], 7)                                            // sequence
-        XCTAssertEqual(packet[14], 0x23); XCTAssertEqual(packet[15], 0x01)      // SubUni, Net
-        XCTAssertEqual(packet[16], 0); XCTAssertEqual(packet[17], 4)            // odd length rounds up to even
-        XCTAssertEqual(Array(packet[18...]), [10, 20, 30, 0])
+        #expect(Array(packet[0..<8]) == Array("Art-Net".utf8) + [0])
+        #expect(packet[8] == 0x00 && packet[9] == 0x50)          // OpDmx
+        #expect(packet[11] == 14)                                // protocol version
+        #expect(packet[12] == 7)                                 // sequence
+        #expect(packet[14] == 0x23 && packet[15] == 0x01)        // SubUni, Net
+        #expect(packet[16] == 0 && packet[17] == 4)              // odd length rounds up to even
+        #expect(Array(packet[18...]) == [10, 20, 30, 0])
+
+        guard case .dmx(let portAddress, let channels) = DMXPackets.parseArtNet(packet[...]) else
+        {
+            Issue.record("ArtDmx did not parse")
+            return
+        }
+        #expect(portAddress == 0x123)
+        #expect(Array(channels) == [10, 20, 30, 0])
     }
 
-    func testArtDmxReusesBufferCapacity()
+    @Test("Art-Net writer keeps its buffer's capacity")
+    func artDmxReusesBuffer()
     {
         var packet: [UInt8] = []
         let channels = [UInt8](repeating: 255, count: 512)
         DMXPackets.writeArtDmx(into: &packet, portAddress: 0, sequence: 1, channels: channels[...])
         let capacity = packet.capacity
         DMXPackets.writeArtDmx(into: &packet, portAddress: 0, sequence: 2, channels: channels[...])
-        XCTAssertEqual(packet.count, 18 + 512)
-        XCTAssertEqual(packet.capacity, capacity)
+        #expect(packet.count == 18 + 512)
+        #expect(packet.capacity == capacity)
+    }
+
+    @Test("ArtPollReply carries the port and bind index")
+    func artPollReply()
+    {
+        let reply = DMXPackets.artPollReply(ownAddress: in_addr(s_addr: UInt32(0x0A00_00C0).bigEndian),
+                                            portAddress: 0x123, shortName: "Stage", isReceiving: true,
+                                            bindIndex: 2, replyCount: 1)
+        #expect(reply.count == 239)
+        #expect(reply[8] == 0x00 && reply[9] == 0x21)            // OpPollReply
+        #expect(reply[18] == 0x01 && reply[19] == 0x02)          // NetSwitch, SubSwitch
+        #expect(reply[190] == 0x03)                              // SwOut
+        #expect(reply[182] == 0x80)                              // GoodOutput: data flowing
+        #expect(reply[211] == 2)                                 // BindIndex
+        #expect(Array(reply[26..<31]) == Array("Stage".utf8))
+        #expect(DMXPackets.parseArtNet([UInt8](reply)[...]) == nil, "a reply is not data or a poll")
     }
 
     // MARK: - sACN
 
-    func testSACNPacketLayout()
+    @Test("sACN data packet layout and round trip")
+    func sACNPacket()
     {
         var packet: [UInt8] = []
         DMXPackets.writeSACNData(into: &packet, universe: 0x0102, sequence: 9, priority: 150,
                                  sourceName: "Fabric", channels: [1, 2, 3][...])
 
-        XCTAssertEqual(packet.count, 126 + 512)
-        XCTAssertEqual(Array(packet[4..<16]), DMXPackets.acnPacketIdentifier)
-        XCTAssertEqual(Array(packet[18..<22]), [0, 0, 0, 4])                     // root vector
-        XCTAssertEqual(Array(packet[40..<44]), [0, 0, 0, 2])                     // framing vector
-        XCTAssertEqual(Array(packet[44..<50]), Array("Fabric".utf8))
-        XCTAssertEqual(packet[108], 150)                                         // priority
-        XCTAssertEqual(packet[111], 9)                                           // sequence
-        XCTAssertEqual(packet[113], 0x01); XCTAssertEqual(packet[114], 0x02)    // universe
-        XCTAssertEqual(packet[117], 0x02)                                        // DMP set property
-        XCTAssertEqual((Int(packet[123]) << 8) | Int(packet[124]), 513)          // property value count
-        XCTAssertEqual(packet[125], 0)                                           // start code
-        XCTAssertEqual(Array(packet[126..<130]), [1, 2, 3, 0])
+        #expect(packet.count == 126 + 512)
+        #expect(Array(packet[44..<50]) == Array("Fabric".utf8))
+        #expect(packet[108] == 150)                              // priority
+        #expect(packet[111] == 9)                                // sequence
+        #expect(packet[113] == 0x01 && packet[114] == 0x02)      // universe
+        #expect((Int(packet[123]) << 8) | Int(packet[124]) == 513)
+        #expect(packet[125] == 0)                                // start code
 
-        // Flags + length of each layer covers the rest of the packet.
         func layerLength(at offset: Int) -> Int { (Int(packet[offset] & 0x0F) << 8) | Int(packet[offset + 1]) }
-        XCTAssertEqual(layerLength(at: 16), packet.count - 16)
-        XCTAssertEqual(layerLength(at: 38), packet.count - 38)
-        XCTAssertEqual(layerLength(at: 115), packet.count - 115)
+        #expect(layerLength(at: 16) == packet.count - 16)
+        #expect(layerLength(at: 38) == packet.count - 38)
+        #expect(layerLength(at: 115) == packet.count - 115)
+
+        let parsed = DMXPackets.parseSACN(packet[...])
+        #expect(parsed?.universe == 0x0102)
+        #expect(parsed?.priority == 150)
+        #expect(parsed?.sequence == 9)
+        #expect(parsed.map { Array($0.channels.prefix(4)) } == [1, 2, 3, 0])
+        #expect(parsed?.sourceIdentifier == DMXPackets.componentIdentifier)
     }
 
-    func testSACNMulticastAddress()
+    @Test("sACN stream-terminated option is written and read")
+    func sACNTerminated()
     {
-        XCTAssertEqual(DMXPackets.sACNMulticastAddress(universe: 1), "239.255.0.1")
-        XCTAssertEqual(DMXPackets.sACNMulticastAddress(universe: 0x0203), "239.255.2.3")
+        var packet: [UInt8] = []
+        DMXPackets.writeSACNData(into: &packet, universe: 1, sequence: 1, priority: 100, sourceName: "Fabric",
+                                 options: DMXPackets.sACNStreamTerminatedOption, channels: [][...])
+        #expect(packet[112] == 0x40)
+        #expect(DMXPackets.parseSACN(packet[...])?.isStreamTerminated == true)
     }
 
-    // MARK: - Fixture layout
+    // MARK: - sACN source rules
 
-    func testFixtureLayoutSixteenBitFixedAndSkip()
+    private func data(source: UInt8, priority: Int, sequence: UInt8, level: UInt8, options: UInt8 = 0) -> DMXPackets.SACNData
     {
-        let layout = DMXFixtureLayout(text: "pan16, dimmer; fixed:255, skip, red", knownControlNames: DMXFixtureNode.controlNames)
-        XCTAssertTrue(layout.unknownEntries.isEmpty)
-        XCTAssertEqual(layout.channelCount, 6)
-        XCTAssertEqual(layout.channelMap, "1-2 pan, 3 dimmer, 4 =255, 5 –, 6 red")
-
-        var channels = ContiguousArray<Float>()
-        layout.write(into: &channels) { name in
-            switch name
-            {
-            case "pan": return 0.5
-            case "dimmer": return 1
-            case "red": return 0.25
-            default: return 0
-            }
-        }
-        let bytes = channels.map { Int(($0 * 255).rounded()) }
-        // 0.5 × 65535 = 32768 (rounded) = 0x80 coarse, 0x00 fine.
-        XCTAssertEqual(bytes, [0x80, 0x00, 255, 255, 0, 64])
+        DMXPackets.SACNData(universe: 1, sourceIdentifier: [UInt8](repeating: source, count: 16),
+                            priority: priority, sequence: sequence, options: options, channels: [level][...])
     }
 
-    func testFixtureLayoutReportsUnknownEntries()
+    @Test("Highest priority wins; same priority, latest wins")
+    func sACNPriority()
     {
-        let layout = DMXFixtureLayout(text: "dimmer, sparkle, fixed:abc", knownControlNames: DMXFixtureNode.controlNames)
-        XCTAssertEqual(layout.unknownEntries, ["sparkle", "fixed:abc"])
-        XCTAssertEqual(layout.channelCount, 1)
+        var selection = SACNSourceSelection()
+        selection.receive(self.data(source: 1, priority: 100, sequence: 1, level: 10), from: "a", at: 0)
+        selection.receive(self.data(source: 2, priority: 150, sequence: 1, level: 20), from: "b", at: 0.1)
+        selection.receive(self.data(source: 1, priority: 100, sequence: 2, level: 30), from: "a", at: 0.2)
+        #expect(selection.winner?.channels.first == 20)
+
+        selection.receive(self.data(source: 3, priority: 150, sequence: 1, level: 40), from: "c", at: 0.3)
+        #expect(selection.winner?.channels.first == 40)
     }
 
-    // MARK: - Pixel Map layout
-
-    func testPixelMapLineEndpoints()
+    @Test("Out-of-order packets and preview data are ignored")
+    func sACNSequenceAndPreview()
     {
-        let layout = PixelMapLayout(shape: .line, pixelCount: 3, start: simd_float2(0, 0.5), end: simd_float2(1, 0.5),
-                                    columns: 1, rows: 1, wiring: .rows)
-        XCTAssertEqual(layout.points(), [simd_float2(0, 0.5), simd_float2(0.5, 0.5), simd_float2(1, 0.5)])
+        var selection = SACNSourceSelection()
+        let first = selection.receive(self.data(source: 1, priority: 100, sequence: 10, level: 10), from: "a", at: 0)
+        let behind = selection.receive(self.data(source: 1, priority: 100, sequence: 9, level: 99), from: "a", at: 0.1)
+        let repeated = selection.receive(self.data(source: 1, priority: 100, sequence: 10, level: 99), from: "a", at: 0.1)
+        let restarted = selection.receive(self.data(source: 1, priority: 100, sequence: 200, level: 50), from: "a", at: 0.2)
+        let preview = selection.receive(self.data(source: 2, priority: 200, sequence: 1, level: 77, options: DMXPackets.sACNPreviewOption),
+                                        from: "b", at: 0.3)
+        #expect(first)
+        #expect(!behind)
+        #expect(!repeated)
+        #expect(restarted, "a jump of 20 or more is a restarted source")
+        #expect(!preview)
+        #expect(selection.winner?.channels.first == 50)
     }
 
-    func testPixelMapGridSnakeOrder()
+    @Test("A terminated or silent source is dropped")
+    func sACNSourceLoss()
     {
-        let layout = PixelMapLayout(shape: .grid, pixelCount: 0, start: .zero, end: .one,
-                                    columns: 3, rows: 2, wiring: .rowsSnake)
-        let columnsInOrder = layout.points().map { Int($0.x * 3) }
-        let rowsInOrder = layout.points().map { Int($0.y * 2) }
-        XCTAssertEqual(columnsInOrder, [0, 1, 2, 2, 1, 0])
-        XCTAssertEqual(rowsInOrder, [0, 0, 0, 1, 1, 1])
+        var selection = SACNSourceSelection()
+        selection.receive(self.data(source: 1, priority: 100, sequence: 1, level: 10), from: "a", at: 0)
+        selection.receive(self.data(source: 2, priority: 150, sequence: 1, level: 20), from: "b", at: 0)
+        selection.receive(self.data(source: 2, priority: 150, sequence: 2, level: 0, options: DMXPackets.sACNStreamTerminatedOption),
+                          from: "b", at: 1)
+        #expect(selection.winner?.channels.first == 10)
 
-        let columnSnake = PixelMapLayout(shape: .grid, pixelCount: 0, start: .zero, end: .one,
-                                         columns: 2, rows: 2, wiring: .columnsSnake)
-        XCTAssertEqual(columnSnake.points().map { Int($0.y * 2) }, [0, 1, 1, 0])
-    }
-
-    func testColorOrdersAndWhiteExtraction()
-    {
-        var channels = ContiguousArray<Float>()
-        PixelColorOrder.grb.append(simd_float3(0.1, 0.2, 0.3), to: &channels)
-        XCTAssertEqual(Array(channels), [0.2, 0.1, 0.3])
-
-        channels.removeAll()
-        PixelColorOrder.rgbw.append(simd_float3(1, 0.5, 0.5), to: &channels)
-        XCTAssertEqual(Array(channels), [0.5, 0, 0, 0.5])
-
-        XCTAssertEqual(PixelColorOrder.allCases.map(\.channelsPerPixel), [3, 3, 3, 3, 3, 3, 4, 4, 1])
+        selection.expire(at: 3)
+        #expect(selection.winner == nil)
     }
 }

@@ -3,8 +3,7 @@
 //  Fabric
 //
 //  Sends channel values (0…1) to lights over Art-Net or sACN. Values past
-//  channel 512 continue in the following universes, so one Pixel Map can
-//  drive several universes from one node.
+//  channel 512 continue in the following universes.
 //
 
 import Foundation
@@ -19,11 +18,11 @@ public class DMXOutputNode: Node
     override public class var nodeExecutionMode: Node.ExecutionMode { .Consumer }
     override public class var nodeTimeMode: Node.TimeMode { .TimeBase }
     override public class var nodeDescription: String {
-        "Sends DMX to lights over the network with Art-Net or sACN (E1.31). Channels are 0–1 values (from Pixel Map, DMX Fixture or anything else), placed from Start Channel of the first universe (Art-Net: Net:Sub-Net:Universe; sACN: Universe); past channel 512 they continue in the next universes. Destination: the light or node's IP for unicast, or empty for Art-Net broadcast (255.255.255.255) or sACN multicast. Sends when values change, up to Max Rate, and repeats once a second so receivers don't time out."
+        "Sends DMX to lights over the network with Art-Net or sACN (E1.31). Channels are 0–1 values, placed from Start Channel of the first universe (Art-Net: Net:Sub-Net:Universe; sACN: Universe); past channel 512 they continue in the next universes, up to 64. Destination: the light or node's IP for unicast; empty sends Art-Net to the Interface's broadcast address and sACN to its multicast group. Sends when values change, up to Max Rate, and repeats once a second so receivers don't time out. When Off: Blackout sends zeros (and sACN's stream-terminated) when Enabled goes off or the patch stops; Hold leaves the lights as they are."
     }
 
-    /// Most universes one node sends.
-    private static let maximumUniverses = 64
+    enum WhenOff: String, CaseIterable { case blackout = "Blackout", hold = "Hold" }
+
     /// Receivers drop a source that goes quiet; resend at least this often.
     private static let keepAliveInterval: TimeInterval = 1.0
 
@@ -32,52 +31,64 @@ public class DMXOutputNode: Node
         super.registerPorts() +
         [
             ("inputChannels", NodePort<ContiguousArray<Float>>(name: "Channels", kind: .Inlet, description: "Channel values, 0–1 (sent as 0–255), in order from Start Channel")),
-            ("inputEnabled", ParameterPort(parameter: BoolParameter("Enabled", true, .toggle, "Send DMX. Off: stop sending (most lights hold their last values)"))),
-            ("inputProtocol", ParameterPort(parameter: StringParameter("Protocol", DMXProtocol.artNet.rawValue, DMXProtocol.allCases.map(\.rawValue), .dropdown, "Art-Net or sACN (E1.31): whichever the lighting node or desk expects"))),
-            ("inputDestination", ParameterPort(parameter: StringParameter("Destination", "", .inputfield, "IPv4 address of the node or light (unicast, most reliable). Empty: Art-Net broadcasts to 255.255.255.255, sACN uses its multicast group"))),
-            ("inputNet", ParameterPort(parameter: IntParameter("Net", 0, 0, 127, .inputfield, "Art-Net Net (0–127), the first number of Net:Sub-Net:Universe. Ignored by sACN"))),
-            ("inputSubNet", ParameterPort(parameter: IntParameter("Sub-Net", 0, 0, 15, .inputfield, "Art-Net Sub-Net (0–15), the middle number of Net:Sub-Net:Universe. Ignored by sACN"))),
-            ("inputUniverse", ParameterPort(parameter: IntParameter("Universe", 0, 0, 63999, .inputfield, "First universe. Art-Net: 0–15 within the Sub-Net (higher values carry into the next Sub-Net). sACN: 1–63999 (0 is sent as 1)"))),
+            ("inputEnabled", ParameterPort(parameter: BoolParameter("Enabled", true, .toggle, "Send DMX"))),
+            ("inputWhenOff", ParameterPort(parameter: StringParameter("When Off", WhenOff.blackout.rawValue, WhenOff.allCases.map(\.rawValue), .dropdown, "What the lights do when Enabled goes off or the patch stops: Blackout sends zeros once (and tells sACN receivers the stream ended); Hold sends nothing more"))),
+        ]
+        + DMXAddressPorts.ports(universeHelp: "First universe. Art-Net: 0–15 within the Sub-Net (higher values carry into the next Sub-Net). sACN: 1–63999 (0 is sent as 1)")
+        +
+        [
+            ("inputInterface", ParameterPort(parameter: StringParameter("Interface", DMXNetworkInterface.automaticLabel, [DMXNetworkInterface.automaticLabel], .dropdown, "Network the lights are on. Automatic: the first Ethernet or Wi-Fi network. Choosing one sends only through it"))),
+            ("inputDestination", ParameterPort(parameter: StringParameter("Destination", "", .inputfield, "IPv4 address of the node or light (unicast, most reliable). Empty: Art-Net goes to the Interface's broadcast address, sACN to its multicast group"))),
             ("inputStartChannel", ParameterPort(parameter: IntParameter("Start Channel", 1, 1, 512, .inputfield, "DMX address of the first value in the first universe"))),
             ("inputMaxRate", ParameterPort(parameter: FloatParameter("Max Rate", 40.0, 1.0, 44.0, .inputfield, "Most packets per second per universe (DMX itself runs at about 44)"))),
             ("inputPriority", ParameterPort(parameter: IntParameter("Priority", 100, 0, 200, .inputfield, "sACN: when several sources send the same universe, the highest priority wins"))),
             ("outputUniverses", NodePort<Int>(name: "Universes", kind: .Outlet, description: "Universes being sent")),
-            ("outputStatus", NodePort<String>(name: "Status", kind: .Outlet, description: "What is being sent, or the last network error")),
         ]
     }
 
     public var inputChannels: NodePort<ContiguousArray<Float>>  { port(named: "inputChannels") }
     public var inputEnabled: ParameterPort<Bool>                { port(named: "inputEnabled") }
-    public var inputProtocol: ParameterPort<String>             { port(named: "inputProtocol") }
+    public var inputWhenOff: ParameterPort<String>              { port(named: "inputWhenOff") }
+    public var inputInterface: ParameterPort<String>            { port(named: "inputInterface") }
     public var inputDestination: ParameterPort<String>          { port(named: "inputDestination") }
-    public var inputNet: ParameterPort<Int>                     { port(named: "inputNet") }
-    public var inputSubNet: ParameterPort<Int>                  { port(named: "inputSubNet") }
-    public var inputUniverse: ParameterPort<Int>                { port(named: "inputUniverse") }
     public var inputStartChannel: ParameterPort<Int>            { port(named: "inputStartChannel") }
     public var inputMaxRate: ParameterPort<Float>               { port(named: "inputMaxRate") }
     public var inputPriority: ParameterPort<Int>                { port(named: "inputPriority") }
     public var outputUniverses: NodePort<Int>                   { port(named: "outputUniverses") }
-    public var outputStatus: NodePort<String>                   { port(named: "outputStatus") }
 
     // MARK: - State (buffers are reused frame to frame)
 
+    private let sender = DMXSender()
+    private let presentation = DMXPresentation()
+    private var openedInterfaceLabel: String? = nil
+    private var interface: DMXNetworkInterface? = nil   // resolved when the socket opens
     private var universeBytes: [UInt8] = []          // universeCount × 512, being built
     private var sentUniverseBytes: [UInt8] = []      // what was last sent
     private var packet: [UInt8] = []
     private var lastSendTime: TimeInterval = -.infinity
     private var sequenceNumbers: [Int: UInt8] = [:]
-    private var lastStatus = ""
-    private var problem: NodeStatus? = nil
-    {
-        didSet { if problem != oldValue { invalidatePresentation() } }
-    }
+    /// What the last send went to, for a blackout.
+    private var lastSent: (dmxProtocol: DMXProtocol, unicast: in_addr?, interface: DMXNetworkInterface?, firstUniverse: Int, universeCount: Int)? = nil
 
-    override public func deriveStatuses() -> [NodeStatus] { problem.map { [$0] } ?? [] }
+    override public func deriveSubtitle() -> String? { self.presentation.subtitle }
+    override public func deriveStatuses() -> [NodeStatus] { self.presentation.statuses }
+
+    // MARK: - Lifecycle
+
+    override public func enableExecution(renderer: GraphRenderer) throws
+    {
+        let labels = [DMXNetworkInterface.automaticLabel] + DMXNetworkInterface.available().map(\.label)
+        performOnMainAsync { [weak self] in
+            (self?.inputInterface.parameter as? StringParameter)?.options = labels
+        }
+        try super.enableExecution(renderer: renderer)
+    }
 
     override public func stopExecution(renderer: GraphRenderer) throws
     {
-        self.sentUniverseBytes.removeAll(keepingCapacity: true)
-        self.lastSendTime = -.infinity
+        self.releaseOutput()
+        self.sender.close()
+        self.openedInterfaceLabel = nil
         try super.stopExecution(renderer: renderer)
     }
 
@@ -91,36 +102,53 @@ public class DMXOutputNode: Node
     {
         guard self.inputEnabled.value ?? true else
         {
-            self.problem = nil
-            self.publishStatus("Off")
+            self.releaseOutput()
+            self.present(subtitle: "Off", status: nil)
             return
         }
 
-        let dmxProtocol = DMXProtocol(rawValue: self.inputProtocol.value ?? "") ?? .artNet
-        let universeSetting = max(self.inputUniverse.value ?? 0, 0)
-        let firstUniverse = dmxProtocol == .artNet
-            ? DMXPackets.artNetPortAddress(net: self.inputNet.value ?? 0, subNet: self.inputSubNet.value ?? 0, universe: universeSetting)
-            : max(universeSetting, 1)
+        // A fresh node stays quiet until something is wired to Channels.
+        guard let values = self.inputChannels.value else
+        {
+            self.present(subtitle: nil, status: nil)
+            return
+        }
+
+        let address = DMXAddressPorts.address(of: self)
+        let firstUniverse = address.firstUniverse
         let startOffset = min(max(self.inputStartChannel.value ?? 1, 1), 512) - 1
 
-        // Destination: unicast, or the protocol's broadcast / multicast.
-        let destinationText = (self.inputDestination.value ?? "").trimmingCharacters(in: .whitespaces)
-        var unicastAddress: in_addr? = nil
-        if !destinationText.isEmpty
+        // The socket follows the Interface choice.
+        // The socket follows the Interface choice; interfaces are looked up
+        // only when it (re)opens, not every frame.
+        let interfaceLabel = self.inputInterface.value ?? DMXNetworkInterface.automaticLabel
+        if interfaceLabel != self.openedInterfaceLabel
         {
-            guard let parsedAddress = DMXSender.address(destinationText) else
-            {
-                self.problem = .error("Destination '\(destinationText)' is not an IPv4 address")
-                self.publishStatus(self.problem?.message ?? "")
-                return
-            }
-            unicastAddress = parsedAddress
+            self.interface = DMXNetworkInterface.resolve(interfaceLabel)
+            let bound = interfaceLabel == DMXNetworkInterface.automaticLabel ? nil : self.interface
+            self.sender.open(boundInterface: bound, multicastInterface: self.interface)
+            self.openedInterfaceLabel = interfaceLabel
+        }
+        let interface = self.interface
+
+        // Destination: unicast, or the interface's broadcast / multicast.
+        let destinationText = (self.inputDestination.value ?? "").trimmingCharacters(in: .whitespaces)
+        let unicastAddress = DMXNetworkInterface.address(destinationText)
+        if !destinationText.isEmpty && unicastAddress == nil
+        {
+            self.present(subtitle: nil, status: .error("Destination '\(destinationText)' is not an IPv4 address"))
+            return
+        }
+        if unicastAddress == nil && address.dmxProtocol == .artNet && interface?.broadcast == nil
+        {
+            self.present(subtitle: nil, status: .warning("No network to broadcast on: connect one, or enter a Destination (127.0.0.1 for this Mac)"))
+            return
         }
 
         // Values → bytes, universe after universe, in a reused buffer.
-        let values = self.inputChannels.value ?? []
-        let universeCount = min(max(1, (startOffset + values.count + 511) / 512), Self.maximumUniverses)
-        let byteCount = universeCount * DMXPackets.channelsPerUniverse
+        let plan = DMXUniversePlan(firstUniverse: firstUniverse, startOffset: startOffset,
+                                   channelCount: values.count, lastUniverse: address.dmxProtocol.lastUniverse)
+        let byteCount = plan.universeCount * DMXPackets.channelsPerUniverse
         if self.universeBytes.count != byteCount
         {
             self.universeBytes = [UInt8](repeating: 0, count: byteCount)
@@ -137,55 +165,88 @@ public class DMXOutputNode: Node
         }
 
         // Send on change (rate-limited), and as a keep-alive.
-        let now = executionInfo.timing.systemTime   // wall clock: this times real network traffic
+        let now = executionInfo.timing.systemTime   // wall clock: this paces real network traffic
         let minimumInterval = 1 / TimeInterval(min(max(self.inputMaxRate.value ?? 40, 1), 44))
         let changed = self.universeBytes != self.sentUniverseBytes
         let elapsed = now - self.lastSendTime
-        guard (changed && elapsed >= minimumInterval) || elapsed >= Self.keepAliveInterval else
+        if (changed && elapsed >= minimumInterval) || elapsed >= Self.keepAliveInterval
         {
-            self.outputUniverses.send(universeCount)
-            return
-        }
-
-        let priority = self.inputPriority.value ?? 100
-        for universeIndex in 0..<universeCount
-        {
-            let universe = firstUniverse + universeIndex
-            let channels = self.universeBytes[(universeIndex * 512)..<((universeIndex + 1) * 512)]
-            let address: in_addr?
-            switch dmxProtocol
+            for universeIndex in 0..<plan.universeCount
             {
-            case .artNet:
-                guard universe <= 32767 else { continue }
-                DMXPackets.writeArtDmx(into: &self.packet, portAddress: universe, sequence: self.nextSequence(for: universe), channels: channels)
-                address = unicastAddress ?? DMXSender.address("255.255.255.255")
-            case .sACN:
-                guard universe <= 63999 else { continue }
-                DMXPackets.writeSACNData(into: &self.packet, universe: universe, sequence: self.nextSequence(for: universe),
-                                         priority: priority, sourceName: "Fabric", channels: channels)
-                address = unicastAddress ?? DMXSender.address(DMXPackets.sACNMulticastAddress(universe: universe))
+                let universe = firstUniverse + universeIndex
+                let channels = self.universeBytes[(universeIndex * 512)..<((universeIndex + 1) * 512)]
+                self.send(channels, universe: universe, protocol: address.dmxProtocol, unicast: unicastAddress, interface: interface)
             }
-            if let address { DMXSender.shared.send(self.packet, to: address, port: dmxProtocol.port) }
+            swap(&self.sentUniverseBytes, &self.universeBytes)
+            self.lastSendTime = now
+            self.lastSent = (address.dmxProtocol, unicastAddress, interface, firstUniverse, plan.universeCount)
         }
-        swap(&self.sentUniverseBytes, &self.universeBytes)
-        self.lastSendTime = now
-        self.outputUniverses.send(universeCount)
+        self.outputUniverses.send(plan.universeCount)
 
-        // Status: a send error is a warning on the node; otherwise say what goes where.
-        if let error = DMXSender.shared.lastError
+        // Subtitle says what goes where; problems are the status.
+        let lastUniverse = firstUniverse + plan.universeCount - 1
+        let universes = plan.universeCount == 1 ? address.label(firstUniverse) : "\(address.label(firstUniverse))–\(address.label(lastUniverse))"
+        let target = destinationText.isEmpty ? (address.dmxProtocol == .artNet ? "broadcast" : "multicast") : destinationText
+        let subtitle = "\(address.dmxProtocol.rawValue) → \(target) · \(universes)"
+
+        var status: NodeStatus? = nil
+        if let error = self.sender.lastError
         {
-            let hint = error.localizedStandardContains("route") ? ". Allow Fabric under System Settings → Privacy & Security → Local Network" : ""
-            self.problem = .warning("\(dmxProtocol.rawValue): \(error)\(hint)")
-            self.publishStatus(self.problem?.message ?? "")
+            let hint = error.localizedStandardContains("route") ? ". Check the Interface, or allow Fabric under System Settings › Privacy & Security › Local Network" : ""
+            status = .warning("\(address.dmxProtocol.rawValue): \(error)\(hint)")
         }
-        else
+        else if let reason = plan.dropReason
         {
-            self.problem = nil
-            let lastUniverse = firstUniverse + universeCount - 1
-            let label: (Int) -> String = { dmxProtocol == .artNet ? DMXPackets.artNetLabel(portAddress: $0) : "\($0)" }
-            let universes = universeCount == 1 ? "universe \(label(firstUniverse))" : "universes \(label(firstUniverse))–\(label(lastUniverse))"
-            let target = destinationText.isEmpty ? (dmxProtocol == .artNet ? "broadcast" : "multicast") : destinationText
-            self.publishStatus("\(dmxProtocol.rawValue) → \(target), \(universes), \(values.count) channels")
+            status = .warning("\(plan.droppedChannels) channels not sent: \(reason)")
+        }
+        self.present(subtitle: subtitle, status: status)
+    }
+
+    // MARK: - Sending
+
+    private func send(_ channels: ArraySlice<UInt8>, universe: Int, protocol dmxProtocol: DMXProtocol,
+                      unicast: in_addr?, interface: DMXNetworkInterface?, options: UInt8 = 0)
+    {
+        let destination: in_addr?
+        switch dmxProtocol
+        {
+        case .artNet:
+            DMXPackets.writeArtDmx(into: &self.packet, portAddress: universe, sequence: self.nextSequence(for: universe), channels: channels)
+            destination = unicast ?? interface?.broadcast
+        case .sACN:
+            DMXPackets.writeSACNData(into: &self.packet, universe: universe, sequence: self.nextSequence(for: universe),
+                                     priority: self.inputPriority.value ?? 100, sourceName: "Fabric",
+                                     options: options, channels: channels)
+            destination = unicast ?? DMXPackets.sACNMulticastGroup(universe: universe)
+        }
+        if let destination { self.sender.send(self.packet, to: destination, port: dmxProtocol.port) }
+    }
+
+    /// Enabled off or stop: Blackout sends zeros (sACN also ends its stream,
+    /// three times as E1.31 asks); Hold sends nothing. Once per release.
+    private func releaseOutput()
+    {
+        guard let lastSent = self.lastSent else { return }
+        self.lastSent = nil
+        self.sentUniverseBytes.removeAll(keepingCapacity: true)
+        self.lastSendTime = -.infinity
+
+        guard (WhenOff(rawValue: self.inputWhenOff.value ?? "") ?? .blackout) == .blackout else { return }
+
+        let zeros = [UInt8](repeating: 0, count: DMXPackets.channelsPerUniverse)
+        for universeIndex in 0..<lastSent.universeCount
+        {
+            let universe = lastSent.firstUniverse + universeIndex
+            self.send(zeros[...], universe: universe, protocol: lastSent.dmxProtocol,
+                      unicast: lastSent.unicast, interface: lastSent.interface)
+            if lastSent.dmxProtocol == .sACN
+            {
+                for _ in 0..<3
+                {
+                    self.send(zeros[...], universe: universe, protocol: .sACN, unicast: lastSent.unicast,
+                              interface: lastSent.interface, options: DMXPackets.sACNStreamTerminatedOption)
+                }
+            }
         }
     }
 
@@ -197,10 +258,8 @@ public class DMXOutputNode: Node
         return next
     }
 
-    private func publishStatus(_ status: String)
+    private func present(subtitle: String?, status: NodeStatus?)
     {
-        guard status != self.lastStatus else { return }
-        self.lastStatus = status
-        self.outputStatus.send(status)
+        if self.presentation.update(subtitle: subtitle, status: status) { self.invalidatePresentation() }
     }
 }

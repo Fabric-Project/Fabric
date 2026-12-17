@@ -498,8 +498,6 @@ public final class FabricCoreNodesPlugin: NSObject, FabricPlugin
             OSCReceiveNode.self,
             DMXInputNode.self,
             DMXOutputNode.self,
-            DMXFixtureNode.self,
-            PixelMapNode.self,
             AudioSpectrumNode.self,
         ])
         return classes

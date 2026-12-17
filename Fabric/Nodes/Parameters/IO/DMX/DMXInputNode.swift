@@ -2,9 +2,8 @@
 //  DMXInputNode.swift
 //  Fabric
 //
-//  Receives one DMX universe over Art-Net or sACN (e.g. from a lighting desk)
+//  Receives one DMX universe over Art-Net or sACN from a lighting desk or app,
 //  and outputs its channels as 0…1 values, so desk faders can drive Fabric.
-//  Answers Art-Net polls so the desk lists Fabric as a node.
 //
 
 import Foundation
@@ -19,10 +18,10 @@ public class DMXInputNode: Node
     override public class var nodeExecutionMode: Node.ExecutionMode { .Provider }
     override public class var nodeTimeMode: Node.TimeMode { .TimeBase }
     override public class var nodeDescription: String {
-        "Receives a DMX universe from a lighting desk or app over Art-Net or sACN (E1.31) and outputs its channels as 0–1 values (0–255 ÷ 255), from Start Channel for Channel Count channels. Pick one with Array Value at Index, or feed the whole list on. Art-Net: the desk sees Fabric as a node named Node Name and can send to it directly. Receiving is true while data keeps arriving."
+        "Receives a DMX universe from a lighting desk or app over Art-Net or sACN (E1.31) and outputs its channels as 0–1 values (0–255 ÷ 255), from Start Channel for Channel Count channels. Pick one with Array Value at Index, or feed the whole list on. Art-Net: the desk sees Fabric as a node named Node Name and can send to it directly. sACN: with several sources on one universe the highest priority wins. Receiving is true while data keeps arriving."
     }
 
-    /// Data older than this counts as stopped.
+    /// No new data for this long counts as stopped.
     private static let receivingTimeout: TimeInterval = 2
 
     override public class func registerPorts() -> [(name: String, port: Port)]
@@ -30,10 +29,10 @@ public class DMXInputNode: Node
         super.registerPorts() +
         [
             ("inputEnabled", ParameterPort(parameter: BoolParameter("Enabled", true, .toggle, "Listen for DMX"))),
-            ("inputProtocol", ParameterPort(parameter: StringParameter("Protocol", DMXProtocol.artNet.rawValue, DMXProtocol.allCases.map(\.rawValue), .dropdown, "Art-Net (UDP 6454) or sACN / E1.31 (UDP 5568)"))),
-            ("inputNet", ParameterPort(parameter: IntParameter("Net", 0, 0, 127, .inputfield, "Art-Net Net (0–127). Ignored by sACN"))),
-            ("inputSubNet", ParameterPort(parameter: IntParameter("Sub-Net", 0, 0, 15, .inputfield, "Art-Net Sub-Net (0–15). Ignored by sACN"))),
-            ("inputUniverse", ParameterPort(parameter: IntParameter("Universe", 0, 0, 63999, .inputfield, "Art-Net: 0–15 within the Sub-Net (Net:Sub-Net:Universe). sACN: 1–63999 (0 is read as 1)"))),
+        ]
+        + DMXAddressPorts.ports(universeHelp: "Art-Net: 0–15 within the Sub-Net (Net:Sub-Net:Universe). sACN: 1–63999 (0 is read as 1)")
+        +
+        [
             ("inputStartChannel", ParameterPort(parameter: IntParameter("Start Channel", 1, 1, 512, .inputfield, "First channel to output"))),
             ("inputChannelCount", ParameterPort(parameter: IntParameter("Channel Count", 512, 1, 512, .inputfield, "How many channels to output"))),
             ("inputNodeName", ParameterPort(parameter: StringParameter("Node Name", "Fabric", .inputfield, "Art-Net: the name lighting desks show for this node"))),
@@ -43,15 +42,10 @@ public class DMXInputNode: Node
             ("outputReceiving", NodePort<Bool>(name: "Receiving", kind: .Outlet, description: "True while data keeps arriving")),
             ("outputSource", NodePort<String>(name: "Source", kind: .Outlet, description: "IP address of the sender")),
             ("outputPackets", NodePort<Int>(name: "Packets", kind: .Outlet, description: "Packets received for this universe")),
-            ("outputStatus", NodePort<String>(name: "Status", kind: .Outlet, description: "What is being received, or why not")),
         ]
     }
 
     public var inputEnabled: ParameterPort<Bool>                 { port(named: "inputEnabled") }
-    public var inputProtocol: ParameterPort<String>              { port(named: "inputProtocol") }
-    public var inputNet: ParameterPort<Int>                      { port(named: "inputNet") }
-    public var inputSubNet: ParameterPort<Int>                   { port(named: "inputSubNet") }
-    public var inputUniverse: ParameterPort<Int>                 { port(named: "inputUniverse") }
     public var inputStartChannel: ParameterPort<Int>             { port(named: "inputStartChannel") }
     public var inputChannelCount: ParameterPort<Int>             { port(named: "inputChannelCount") }
     public var inputNodeName: ParameterPort<String>              { port(named: "inputNodeName") }
@@ -60,31 +54,67 @@ public class DMXInputNode: Node
     public var outputReceiving: NodePort<Bool>                   { port(named: "outputReceiving") }
     public var outputSource: NodePort<String>                    { port(named: "outputSource") }
     public var outputPackets: NodePort<Int>                      { port(named: "outputPackets") }
-    public var outputStatus: NodePort<String>                    { port(named: "outputStatus") }
 
     // MARK: - State
 
+    /// This node's key in the shared receiver.
+    private let subscriptionID = UUID()
+    private let presentation = DMXPresentation()
+    private var subscribedProtocol: DMXProtocol? = nil
+    private var subscription: DMXReceiver.Subscription? = nil
     private var lastPacketCount = -1
+    private var lastPacketTime: TimeInterval = -.infinity   // frame clock
     private var lastWindow: (start: Int, count: Int)? = nil
     private var wasReceiving: Bool? = nil
     private var lastSource = ""
-    private var lastStatus = ""
-    private var listeningKey: String? = nil
     private var channels = ContiguousArray<Float>()   // reused frame to frame
-    private var problem: NodeStatus? = nil
-    {
-        didSet { if problem != oldValue { invalidatePresentation() } }
-    }
 
-    override public func deriveStatuses() -> [NodeStatus] { problem.map { [$0] } ?? [] }
+    override public func deriveSubtitle() -> String? { self.presentation.subtitle }
+    override public func deriveStatuses() -> [NodeStatus] { self.presentation.statuses }
+
+    // MARK: - Lifecycle
+
+    override public func startExecution(renderer: GraphRenderer) throws
+    {
+        if self.inputEnabled.value ?? true { self.subscribe(isReceiving: false) }
+        try super.startExecution(renderer: renderer)
+    }
 
     override public func stopExecution(renderer: GraphRenderer) throws
     {
-        DMXReceiver.artNet.advertise(nil)
-        self.lastPacketCount = -1
-        self.listeningKey = nil
+        self.unsubscribe()
         try super.stopExecution(renderer: renderer)
     }
+
+    /// Subscribes with the current settings, or updates the subscription.
+    private func subscribe(isReceiving: Bool)
+    {
+        let address = DMXAddressPorts.address(of: self)
+        let answersPolls = address.dmxProtocol == .artNet && (self.inputAnswerPolls.value ?? true)
+        let subscription = DMXReceiver.Subscription(universe: address.firstUniverse,
+                                                    pollName: answersPolls ? (self.inputNodeName.value ?? "Fabric") : nil,
+                                                    isReceiving: isReceiving)
+        if self.subscribedProtocol != address.dmxProtocol { self.unsubscribe() }
+        guard subscription != self.subscription else { return }
+
+        if subscription.universe != self.subscription?.universe { self.lastPacketCount = -1 }
+        DMXReceiver.shared(for: address.dmxProtocol).subscribe(self.subscriptionID, subscription)
+        self.subscribedProtocol = address.dmxProtocol
+        self.subscription = subscription
+    }
+
+    private func unsubscribe()
+    {
+        if let subscribedProtocol = self.subscribedProtocol
+        {
+            DMXReceiver.shared(for: subscribedProtocol).unsubscribe(self.subscriptionID)
+        }
+        self.subscribedProtocol = nil
+        self.subscription = nil
+        self.lastPacketCount = -1
+    }
+
+    // MARK: - Execute
 
     override public func execute(renderer: GraphRenderer,
                                  executionInfo: GraphExecutionInfo,
@@ -92,44 +122,21 @@ public class DMXInputNode: Node
                                  commandBuffer: MTLCommandBuffer)
     throws
     {
-        let dmxProtocol = DMXProtocol(rawValue: self.inputProtocol.value ?? "") ?? .artNet
         guard self.inputEnabled.value ?? true else
         {
-            if dmxProtocol == .artNet { DMXReceiver.artNet.advertise(nil) }
-            self.publishStatus("Off")
+            self.unsubscribe()
+            self.present(subtitle: "Off", status: nil)
             return
         }
 
-        // The universe to read: Art-Net Port-Address, or sACN universe.
-        let universeSetting = max(self.inputUniverse.value ?? 0, 0)
-        let universe: Int
-        switch dmxProtocol
-        {
-        case .artNet:
-            universe = DMXPackets.artNetPortAddress(net: self.inputNet.value ?? 0, subNet: self.inputSubNet.value ?? 0, universe: universeSetting)
-        case .sACN:
-            universe = min(max(universeSetting, 1), 63999)
-        }
+        let now = executionInfo.timing.systemTime
+        let isReceiving = now - self.lastPacketTime < Self.receivingTimeout
+        self.subscribe(isReceiving: isReceiving)
 
-        let receiver = DMXReceiver.shared(for: dmxProtocol)
-        let key = "\(dmxProtocol.rawValue):\(universe)"
-        if key != self.listeningKey
-        {
-            receiver.listen(universe: universe)
-            self.listeningKey = key
-            self.lastPacketCount = -1
-        }
-
+        let address = DMXAddressPorts.address(of: self)
+        let universe = address.firstUniverse
+        let receiver = DMXReceiver.shared(for: address.dmxProtocol)
         let data = receiver.data(universe: universe)
-        let isReceiving = data.map { Date().timeIntervalSince($0.receivedAt) < Self.receivingTimeout } ?? false
-
-        if dmxProtocol == .artNet
-        {
-            let answersPolls = self.inputAnswerPolls.value ?? true
-            DMXReceiver.artNet.advertise(answersPolls
-                ? DMXReceiver.Advertisement(portAddress: universe, shortName: self.inputNodeName.value ?? "Fabric", isReceiving: isReceiving)
-                : nil)
-        }
 
         // Channels, when new data arrived or the window changed.
         let start = min(max(self.inputStartChannel.value ?? 1, 1), 512) - 1
@@ -137,6 +144,7 @@ public class DMXInputNode: Node
         let windowChanged = self.lastWindow.map { $0.start != start || $0.count != count } ?? true
         if let data, data.packetCount != self.lastPacketCount || windowChanged
         {
+            if data.packetCount != self.lastPacketCount { self.lastPacketTime = now }
             self.lastPacketCount = data.packetCount
             self.lastWindow = (start, count)
             self.channels.removeAll(keepingCapacity: true)
@@ -156,27 +164,15 @@ public class DMXInputNode: Node
             self.outputReceiving.send(isReceiving)
         }
 
-        // Status.
-        let universeLabel = dmxProtocol == .artNet ? DMXPackets.artNetLabel(portAddress: universe) : "\(universe)"
-        self.problem = receiver.lastError.map { .error($0) }
-        if let error = receiver.lastError
-        {
-            self.publishStatus(error)
-        }
-        else if isReceiving, let data
-        {
-            self.publishStatus("\(dmxProtocol.rawValue) universe \(universeLabel) from \(data.source)")
-        }
-        else
-        {
-            self.publishStatus("Listening for \(dmxProtocol.rawValue) universe \(universeLabel) (UDP \(dmxProtocol.port))…")
-        }
+        let label = address.label(universe)
+        let subtitle = isReceiving && data != nil
+            ? "\(address.dmxProtocol.rawValue) \(label) from \(self.lastSource)"
+            : "Listening: \(address.dmxProtocol.rawValue) \(label)"
+        self.present(subtitle: subtitle, status: receiver.lastError.map { .error($0) })
     }
 
-    private func publishStatus(_ status: String)
+    private func present(subtitle: String?, status: NodeStatus?)
     {
-        guard status != self.lastStatus else { return }
-        self.lastStatus = status
-        self.outputStatus.send(status)
+        if self.presentation.update(subtitle: subtitle, status: status) { self.invalidatePresentation() }
     }
 }

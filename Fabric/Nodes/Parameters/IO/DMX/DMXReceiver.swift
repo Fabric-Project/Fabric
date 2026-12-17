@@ -2,34 +2,38 @@
 //  DMXReceiver.swift
 //  Fabric
 //
-//  Receives network DMX for DMX Input. One shared socket per protocol:
-//    Art-Net  UDP 6454: ArtDmx data, and ArtPoll, answered with ArtPollReply
-//             so desks list Fabric as a node
-//    sACN     UDP 5568: E1.31 data, joining each universe's multicast group
-//  The newest data of every universe is kept; nodes read it each frame, so
-//  the render thread never waits on the network. The socket allows other apps
-//  to bind the same port (SO_REUSEPORT): broadcast and multicast reach all of
-//  them, unicast reaches one.
+//  Receives network DMX for DMX Input. One socket per protocol, shared by the
+//  DMX Inputs that subscribe to it:
+//    Art-Net  UDP 6454: ArtDmx, and ArtPoll answered with one ArtPollReply
+//             per subscribed node that answers polls
+//    sACN     UDP 5568: E1.31 data, joining each subscribed universe's
+//             multicast group, with priority, preview and sequence rules
+//  Only subscribed universes are kept. The socket opens with the first
+//  subscription and closes, leaving its groups, with the last. Nodes read
+//  a snapshot each frame, so the render thread never waits on the network.
+//  SO_REUSEPORT lets other apps bind the same port: broadcast and multicast
+//  reach all of them, unicast reaches one.
 //
 
 import Foundation
 import Darwin
+import Synchronization
 
 final class DMXReceiver: @unchecked Sendable
 {
-    struct UniverseData
+    struct UniverseData: Sendable
     {
         var channels: [UInt8]
-        var receivedAt: Date
         var source: String
         var packetCount: Int
     }
 
-    /// What ArtPollReply advertises.
-    struct Advertisement: Equatable
+    /// One DMX Input's interest in a universe.
+    struct Subscription: Equatable, Sendable
     {
-        var portAddress: Int
-        var shortName: String
+        var universe: Int
+        /// Art-Net: answer polls with this name, or nil to stay hidden.
+        var pollName: String?
         var isReceiving: Bool
     }
 
@@ -37,15 +41,23 @@ final class DMXReceiver: @unchecked Sendable
     static let sACN = DMXReceiver(dmxProtocol: .sACN)
     static func shared(for dmxProtocol: DMXProtocol) -> DMXReceiver { dmxProtocol == .artNet ? .artNet : .sACN }
 
+    private struct State
+    {
+        var subscriptions: [UUID: Subscription] = [:]
+        var universes: [Int: UniverseData] = [:]
+        var sACNSources: [Int: SACNSourceSelection] = [:]
+        var errorMessage: String? = nil
+        var pollReplyCount = 0
+
+        var subscribedUniverses: Set<Int> { Set(self.subscriptions.values.map(\.universe)) }
+
+        /// Per packet, so no Set is built.
+        func isSubscribed(_ universe: Int) -> Bool { self.subscriptions.values.contains { $0.universe == universe } }
+    }
+
     let dmxProtocol: DMXProtocol
     private let queue: DispatchQueue
-    private let lock = NSLock()
-
-    // Guarded by `lock`.
-    private var universes: [Int: UniverseData] = [:]
-    private var errorMessage: String? = nil
-    private var advertisement: Advertisement? = nil
-    private var pollReplyCount = 0
+    private let state = Mutex(State())
 
     // Used on `queue` only.
     private var socketDescriptor: Int32 = -1
@@ -61,29 +73,59 @@ final class DMXReceiver: @unchecked Sendable
 
     // MARK: - Node interface
 
-    /// Opens the socket if needed and, for sACN, joins the universe's group.
-    func listen(universe: Int)
+    /// Adds or updates a node's subscription; opens the socket if needed.
+    func subscribe(_ id: UUID, _ subscription: Subscription)
     {
-        self.queue.async { [self] in
-            guard self.openSocketIfNeeded() else { return }
-            if self.dmxProtocol == .sACN { self.joinMulticastGroup(universe: universe) }
+        let changedUniverse = self.state.withLock { state -> Bool in
+            let previous = state.subscriptions[id]
+            state.subscriptions[id] = subscription
+            return previous?.universe != subscription.universe
         }
+        guard changedUniverse else { return }
+        self.queue.async { [self] in self.reconcileSocket() }
     }
 
-    func advertise(_ advertisement: Advertisement?)
+    /// Removes a node's subscription; closes the socket after the last one.
+    func unsubscribe(_ id: UUID)
     {
-        self.lock.withLock { self.advertisement = advertisement }
+        let removed = self.state.withLock { $0.subscriptions.removeValue(forKey: id) != nil }
+        guard removed else { return }
+        self.queue.async { [self] in self.reconcileSocket() }
     }
 
     func data(universe: Int) -> UniverseData?
     {
-        self.lock.withLock { self.universes[universe] }
+        self.state.withLock { $0.universes[universe] }
     }
 
-    var lastError: String? { self.lock.withLock { self.errorMessage } }
-    var pollReplies: Int { self.lock.withLock { self.pollReplyCount } }
+    var lastError: String? { self.state.withLock { $0.errorMessage } }
 
-    // MARK: - Socket
+    // MARK: - Socket (queue)
+
+    /// Opens or closes the socket, joins or leaves groups, and forgets data
+    /// nobody reads, to match the subscriptions.
+    private func reconcileSocket()
+    {
+        let wanted = self.state.withLock { state -> Set<Int> in
+            let wanted = state.subscribedUniverses
+            state.universes = state.universes.filter { wanted.contains($0.key) }
+            state.sACNSources = state.sACNSources.filter { wanted.contains($0.key) }
+            return wanted
+        }
+
+        guard !wanted.isEmpty else
+        {
+            self.closeSocket()
+            return
+        }
+        guard self.openSocketIfNeeded() else { return }
+
+        if self.dmxProtocol == .sACN
+        {
+            for universe in self.joinedGroups.subtracting(wanted) { self.changeMembership(universe: universe, join: false) }
+            for universe in wanted.subtracting(self.joinedGroups) { self.changeMembership(universe: universe, join: true) }
+        }
+    }
 
     private func openSocketIfNeeded() -> Bool
     {
@@ -112,42 +154,52 @@ final class DMXReceiver: @unchecked Sendable
         guard bound == 0 else
         {
             let message = String(cString: strerror(errno))
-            close(descriptor)
+            Darwin.close(descriptor)
             return self.fail("Can't listen on UDP \(self.dmxProtocol.port): \(message)")
         }
 
         let source = DispatchSource.makeReadSource(fileDescriptor: descriptor, queue: self.queue)
         source.setEventHandler { [weak self] in self?.drain() }
-        source.setCancelHandler { close(descriptor) }
+        source.setCancelHandler { Darwin.close(descriptor) }
         source.resume()
 
         self.socketDescriptor = descriptor
         self.readSource = source
-        self.lock.withLock { self.errorMessage = nil }
+        self.state.withLock { $0.errorMessage = nil }
         return true
+    }
+
+    private func closeSocket()
+    {
+        guard self.socketDescriptor >= 0 else { return }
+        for universe in self.joinedGroups { self.changeMembership(universe: universe, join: false) }
+        self.readSource?.cancel()   // its cancel handler closes the descriptor
+        self.readSource = nil
+        self.socketDescriptor = -1
+        self.state.withLock { $0.errorMessage = nil }
     }
 
     private func fail(_ message: String) -> Bool
     {
-        self.lock.withLock { self.errorMessage = message }
+        self.state.withLock { $0.errorMessage = message }
         return false
     }
 
-    private func joinMulticastGroup(universe: Int)
+    private func changeMembership(universe: Int, join: Bool)
     {
-        guard !self.joinedGroups.contains(universe),
-              let group = DMXSender.address(DMXPackets.sACNMulticastAddress(universe: universe)) else { return }
+        let group = DMXPackets.sACNMulticastGroup(universe: universe)
         var request = ip_mreq(imr_multiaddr: group, imr_interface: in_addr(s_addr: INADDR_ANY))
-        if setsockopt(self.socketDescriptor, IPPROTO_IP, IP_ADD_MEMBERSHIP, &request, socklen_t(MemoryLayout<ip_mreq>.size)) == 0
+        let option = join ? IP_ADD_MEMBERSHIP : IP_DROP_MEMBERSHIP
+        if setsockopt(self.socketDescriptor, IPPROTO_IP, option, &request, socklen_t(MemoryLayout<ip_mreq>.size)) == 0 || !join
         {
-            self.joinedGroups.insert(universe)
+            if join { self.joinedGroups.insert(universe) } else { self.joinedGroups.remove(universe) }
         }
     }
 
     /// Reads every waiting datagram.
     private func drain()
     {
-        while true
+        while self.socketDescriptor >= 0
         {
             var sender = sockaddr_in()
             var senderLength = socklen_t(MemoryLayout<sockaddr_in>.size)
@@ -169,101 +221,75 @@ final class DMXReceiver: @unchecked Sendable
         }
     }
 
-    private func store(universe: Int, channels: ArraySlice<UInt8>, from sender: sockaddr_in)
-    {
-        var padded = Array(channels.prefix(DMXPackets.channelsPerUniverse))
-        if padded.count < DMXPackets.channelsPerUniverse
-        {
-            padded += [UInt8](repeating: 0, count: DMXPackets.channelsPerUniverse - padded.count)
-        }
-        var addressText = [CChar](repeating: 0, count: Int(INET_ADDRSTRLEN))
-        var senderAddress = sender.sin_addr
-        inet_ntop(AF_INET, &senderAddress, &addressText, socklen_t(addressText.count))
-        let source = String(decoding: addressText.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }, as: UTF8.self)
-        self.lock.withLock {
-            let packetCount = (self.universes[universe]?.packetCount ?? 0) + 1
-            self.universes[universe] = UniverseData(channels: padded, receivedAt: Date(), source: source, packetCount: packetCount)
-        }
-    }
-
-    // MARK: - Art-Net
+    // MARK: - Art-Net (queue)
 
     private func handleArtNet(_ packet: ArraySlice<UInt8>, from sender: sockaddr_in)
     {
-        guard packet.count >= 10, packet[0..<8].elementsEqual(DMXPackets.artNetIdentifier) else { return }
-        let opCode = Int(packet[8]) | (Int(packet[9]) << 8)
-
-        switch opCode
+        switch DMXPackets.parseArtNet(packet)
         {
-        case 0x5000:   // ArtDmx
-            guard packet.count >= 18 else { return }
-            let portAddress = Int(packet[14]) | (Int(packet[15] & 0x7F) << 8)
-            let length = min((Int(packet[16]) << 8) | Int(packet[17]), packet.count - 18, 512)
-            guard length > 0 else { return }
-            self.store(universe: portAddress, channels: packet[18..<(18 + length)], from: sender)
-
-        case 0x2000:   // ArtPoll: say who we are
+        case .dmx(let portAddress, let channels):
+            self.state.withLock { state in
+                guard state.isSubscribed(portAddress) else { return }
+                var universe = state.universes[portAddress] ?? UniverseData(channels: [], source: "", packetCount: 0)
+                universe.channels.removeAll(keepingCapacity: true)
+                universe.channels.append(contentsOf: channels)
+                universe.channels.append(contentsOf: repeatElement(0, count: 512 - universe.channels.count))
+                universe.source = DMXNetworkInterface.text(sender.sin_addr)
+                universe.packetCount += 1
+                state.universes[portAddress] = universe
+            }
+        case .poll:
             self.replyToPoll(from: sender)
-
-        default:
+        case nil:
             break
         }
     }
 
+    /// One reply per subscribed node that answers polls.
     private func replyToPoll(from poller: sockaddr_in)
     {
-        guard let advertisement = self.lock.withLock({ self.advertisement }),
-              let ownAddress = Self.localIPv4Address(facing: poller.sin_addr) else { return }
-
-        var reply = [UInt8](repeating: 0, count: 239)
-        reply.replaceSubrange(0..<8, with: DMXPackets.artNetIdentifier)
-        reply[8] = 0x00; reply[9] = 0x21                                    // OpPollReply
-        withUnsafeBytes(of: ownAddress.s_addr) { reply.replaceSubrange(10..<14, with: $0) }   // network order
-        reply[14] = 0x36; reply[15] = 0x19                                  // port 6454, little-endian
-        reply[18] = UInt8((advertisement.portAddress >> 8) & 0x7F)          // NetSwitch
-        reply[19] = UInt8((advertisement.portAddress >> 4) & 0x0F)          // SubSwitch
-        reply[20] = 0x00; reply[21] = 0xFF                                  // OEM: unknown
-        let shortName = Array(advertisement.shortName.utf8.prefix(17))
-        reply.replaceSubrange(26..<(26 + shortName.count), with: shortName)
-        let longName = Array("\(advertisement.shortName) (Fabric DMX Input)".utf8.prefix(63))
-        reply.replaceSubrange(44..<(44 + longName.count), with: longName)
-        let report = Array("#0001 [\(self.pollReplies)] Fabric receiving".utf8.prefix(63))
-        reply.replaceSubrange(108..<(108 + report.count), with: report)
-        reply[173] = 1                                                      // one port
-        reply[174] = 0x80                                                   // it outputs DMX512 (from Art-Net)
-        reply[182] = advertisement.isReceiving ? 0x80 : 0x00                // GoodOutput: data flowing
-        reply[190] = UInt8(advertisement.portAddress & 0x0F)               // SwOut: universe
-        reply[200] = 0x00                                                   // StNode
-        withUnsafeBytes(of: ownAddress.s_addr) { reply.replaceSubrange(207..<211, with: $0) }  // BindIp
-        reply[211] = 1                                                      // BindIndex
-        reply[212] = 0x08                                                   // Status2: 15-bit Port-Address
+        let (advertised, replyCount) = self.state.withLock { state -> ([Subscription], Int) in
+            state.pollReplyCount += 1
+            let advertised = state.subscriptions.values
+                .filter { $0.pollName != nil }
+                .sorted { ($0.universe, $0.pollName ?? "") < ($1.universe, $1.pollName ?? "") }
+            return (advertised, state.pollReplyCount)
+        }
+        guard !advertised.isEmpty, let ownAddress = Self.localIPv4Address(facing: poller.sin_addr) else { return }
 
         var destination = poller
         destination.sin_port = DMXProtocol.artNet.port.bigEndian
-        _ = reply.withUnsafeBytes { bytes in
-            withUnsafePointer(to: &destination) {
-                $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
-                    sendto(self.socketDescriptor, bytes.baseAddress, bytes.count, 0, $0, socklen_t(MemoryLayout<sockaddr_in>.size))
+        for (index, subscription) in advertised.enumerated()
+        {
+            let reply = DMXPackets.artPollReply(ownAddress: ownAddress, portAddress: subscription.universe,
+                                                shortName: subscription.pollName ?? "Fabric",
+                                                isReceiving: subscription.isReceiving,
+                                                bindIndex: index + 1, replyCount: replyCount)
+            _ = reply.withUnsafeBytes { bytes in
+                withUnsafePointer(to: &destination) {
+                    $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                        sendto(self.socketDescriptor, bytes.baseAddress, bytes.count, 0, $0, socklen_t(MemoryLayout<sockaddr_in>.size))
+                    }
                 }
             }
         }
-        self.lock.withLock { self.pollReplyCount += 1 }
     }
 
-    /// This Mac's IPv4 address on the same subnet as `peer`, else on Wi-Fi / Ethernet.
+    /// This Mac's IPv4 address on the same subnet as `peer`, else the first
+    /// one (a poll from this Mac, on 127.0.0.1, still gets a real address).
     static func localIPv4Address(facing peer: in_addr) -> in_addr?
     {
-        var interfaces: UnsafeMutablePointer<ifaddrs>? = nil
-        guard getifaddrs(&interfaces) == 0, let first = interfaces else { return nil }
-        defer { freeifaddrs(interfaces) }
+        var list: UnsafeMutablePointer<ifaddrs>? = nil
+        guard getifaddrs(&list) == 0, let first = list else { return nil }
+        defer { freeifaddrs(list) }
 
         var fallback: in_addr? = nil
         for pointer in sequence(first: first, next: { $0.pointee.ifa_next })
         {
-            let interface = pointer.pointee
-            guard let address = interface.ifa_addr, address.pointee.sa_family == UInt8(AF_INET),
-                  let netmask = interface.ifa_netmask else { continue }
-            let flags = Int32(interface.ifa_flags)
+            let entry = pointer.pointee
+            guard let address = entry.ifa_addr, address.pointee.sa_family == UInt8(AF_INET),
+                  let netmask = entry.ifa_netmask else { continue }
+            let flags = Int32(entry.ifa_flags)
             guard flags & IFF_UP != 0, flags & IFF_LOOPBACK == 0 else { continue }
 
             let own = address.withMemoryRebound(to: sockaddr_in.self, capacity: 1) { $0.pointee.sin_addr }
@@ -271,25 +297,30 @@ final class DMXReceiver: @unchecked Sendable
             if own.s_addr & mask.s_addr == peer.s_addr & mask.s_addr { return own }
             if fallback == nil { fallback = own }
         }
-        // A poll from this same Mac (127.0.0.1) still gets a real address.
         return fallback
     }
 
-    // MARK: - sACN
+    // MARK: - sACN (queue)
 
     private func handleSACN(_ packet: ArraySlice<UInt8>, from sender: sockaddr_in)
     {
-        guard packet.count >= 126,
-              packet[4..<16].elementsEqual(DMXPackets.acnPacketIdentifier),
-              packet[18..<22].elementsEqual([0x00, 0x00, 0x00, 0x04]),        // data packet
-              packet[40..<44].elementsEqual([0x00, 0x00, 0x00, 0x02]),        // DMX framing
-              packet[125] == 0x00                                             // start code: dimmer data
-        else { return }
-        if packet[112] & 0x40 != 0 { return }                                 // stream terminated
-        let universe = (Int(packet[113]) << 8) | Int(packet[114])
-        let slotCount = max(((Int(packet[123]) << 8) | Int(packet[124])) - 1, 0)
-        let length = min(slotCount, packet.count - 126, 512)
-        guard length > 0 else { return }
-        self.store(universe: universe, channels: packet[126..<(126 + length)], from: sender)
+        guard let data = DMXPackets.parseSACN(packet) else { return }
+        let now = ProcessInfo.processInfo.systemUptime
+        let address = DMXNetworkInterface.text(sender.sin_addr)
+
+        self.state.withLock { state in
+            guard state.isSubscribed(data.universe) else { return }
+            var selection = state.sACNSources[data.universe] ?? SACNSourceSelection()
+            selection.expire(at: now)
+            let changed = selection.receive(data, from: address, at: now)
+            state.sACNSources[data.universe] = selection
+            guard changed, let winner = selection.winner else { return }
+
+            var universe = state.universes[data.universe] ?? UniverseData(channels: [], source: "", packetCount: 0)
+            universe.channels = winner.channels
+            universe.source = winner.address
+            universe.packetCount += 1
+            state.universes[data.universe] = universe
+        }
     }
 }
